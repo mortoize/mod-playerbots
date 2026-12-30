@@ -9,10 +9,12 @@
 #include <algorithm>
 #include <map>
 
+#include "EncounterMarkers.h"
 #include "ICCActions.h"
 #include "ICCEncounterContext.h"
 #include "ICCScripts.h"
 #include "ICCTriggers.h"
+#include "IccDeathwhisperPolicy.h"
 #include "IccLichKingPolicy.h"
 #include "IccTankAndSporePolicy.h"
 #include "IccTankHandoff.h"
@@ -114,6 +116,8 @@ bool AssignedTankPair(Player& next, Player& current)
 unsigned HandoffStacks(Player& player, Unit& boss)
 {
     uint32 id = boss.GetEntry() == 37813 ? 72410 : sSpellMgr->GetSpellIdForDifficulty(72219, &boss);
+    if (boss.GetEntry() == IccDeathwhisperPolicy::Boss)
+        id = IccDeathwhisperPolicy::Touch;
     auto* aura = player.GetAura(id, boss.GetGUID());
     return aura ? aura->GetStackAmount() : 0;
 }
@@ -129,17 +133,21 @@ bool IccProtectCurrentTank(Player& bot, Unit& boss)
 bool IccNeedsTankHandoff(Player& candidate, Unit& boss)
 {
     auto* instance = candidate.GetInstanceScript();
-    auto selector = boss.GetEntry() == 37813 ? 3u : 4u;
-    if (!instance || candidate.GetMapId() != 631 || (boss.GetEntry() != 37813 && boss.GetEntry() != 36626) ||
+    bool lady = boss.GetEntry() == IccDeathwhisperPolicy::Boss;
+    auto selector = lady ? 1u : boss.GetEntry() == 37813 ? 3u : 4u;
+    if (!instance || candidate.GetMapId() != 631 || (!lady && boss.GetEntry() != 37813 && boss.GetEntry() != 36626) ||
         instance->GetBossState(selector) != IN_PROGRESS || instance->GetGuidData(selector) != boss.GetGUID() ||
         !boss.IsAlive() || !boss.IsInWorld() || !boss.IsInCombatWith(&candidate) || !candidate.IsAlive() ||
         !IccProtectCurrentTank(candidate, boss))
         return false;
 
     Player& current = *boss.GetVictim()->ToPlayer();
-    return IccTankAndSporePolicy::NeedHandoff(boss.GetEntry(), HandoffStacks(current, boss),
-                                              HandoffStacks(candidate, boss)) &&
-           !candidate.HealthBelowPct(70) && candidate.GetExactDist(&current) <= 6.0f &&
+    auto stacks = HandoffStacks(current, boss);
+    auto next = HandoffStacks(candidate, boss);
+    bool needed = lady ? IccDeathwhisperPolicy::Swap(boss.GetMap()->IsHeroic(),
+                                                     boss.HasAura(IccDeathwhisperPolicy::Barrier), stacks, next)
+                       : IccTankAndSporePolicy::NeedHandoff(boss.GetEntry(), stacks, next);
+    return needed && !candidate.HealthBelowPct(70) && candidate.GetExactDist(&current) <= 6.0f &&
            candidate.IsWithinMeleeRange(&boss) && AssignedTankPair(candidate, current);
 }
 
@@ -162,7 +170,9 @@ bool IccCastClassTaunt(Player* bot, PlayerbotAI* botAI, Unit* target)
         (!victim->GetSession() || victim->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
          victim->GetGroup() != bot->GetGroup()))
         return false;
-    if ((target->GetEntry() == 37813 || target->GetEntry() == 36626) && !IccNeedsTankHandoff(*bot, *target))
+    if ((target->GetEntry() == 37813 || target->GetEntry() == 36626 ||
+         target->GetEntry() == IccDeathwhisperPolicy::Boss) &&
+        !IccNeedsTankHandoff(*bot, *target))
         return false;
 
     uint32 id = 0;
@@ -240,34 +250,7 @@ void IccEnsureIconOn(Player* bot, PlayerbotAI* botAI, int8 icon, Unit* target)
 
     Unit* current = botAI->GetUnit(group->GetTargetIcon(icon));
     if (!current || !current->IsAlive() || current != target)
-        group->SetTargetIcon(icon, bot->GetGUID(), target->GetGUID());
-}
-
-void IccApplyHeroicBuffToMember(Player* member, bool applyPainSupp, bool applyNoThreat)
-{
-    uint32 const now = getMSTime();
-    uint32& last = IcecrownHelpers::IccState(member->GetInstanceId()).lastBuffMs[member->GetGUID()];
-    if (last != 0 && getMSTimeDiff(last, now) < 500)
-        return;
-    last = now;
-
-    if (!member->HasAura(SPELL_EXPERIENCED))
-        member->AddAura(SPELL_EXPERIENCED, member);
-
-    if (!member->HasAura(SPELL_AGEIS_OF_DALARAN))
-        member->AddAura(SPELL_AGEIS_OF_DALARAN, member);
-
-    if (applyPainSupp && !member->HasAura(SPELL_PAIN_SUPPRESION))
-        member->AddAura(SPELL_PAIN_SUPPRESION, member);
-
-    if (applyNoThreat && !PlayerbotAI::IsTank(member) && !member->HasAura(SPELL_NO_THREAT))
-        member->AddAura(SPELL_NO_THREAT, member);
-}
-
-void IccStripExperienced(Player* bot)
-{
-    if (bot->HasAura(SPELL_EXPERIENCED))
-        bot->RemoveAura(SPELL_EXPERIENCED);
+        EncounterHelpers::SetBotEncounterIcon(bot, group, icon, target->GetGUID());
 }
 
 bool IccBossCastingBlisteringCold(Unit* boss)

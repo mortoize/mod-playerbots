@@ -6,7 +6,52 @@
 
 #include <gtest/gtest.h>
 
+#include "IccGunshipPolicy.h"
 #include "IccTankAndSporePolicy.h"
+
+TEST(IccTankAndSporePolicyTest, GunshipCaptainKeepsNativeFuryAndTankCoversWithdrawal)
+{
+    using namespace IccGunshipPolicy;
+    EXPECT_EQ(FuryPercent(69637, 1), 0u);
+    EXPECT_EQ(FuryPercent(69638, 6), 60u);
+    EXPECT_EQ(FuryPercent(72306, 5), 50u);
+    EXPECT_EQ(FuryPercent(72307, 5), 60u);
+    EXPECT_EQ(FuryPercent(72308, 4), 48u);
+    EXPECT_EQ(Decide(true, false, false, true, false, false, 0), Order::Board);
+    EXPECT_EQ(Decide(true, false, false, true, false, false, 10), Order::Stay);
+    EXPECT_EQ(Decide(true, false, true, true, false, true, 60), Order::Engage);
+    EXPECT_EQ(Decide(true, false, true, true, false, false, 60), Order::Return);
+    EXPECT_EQ(Decide(true, false, true, false, false, true, 0), Order::Engage);
+    EXPECT_EQ(Decide(true, false, true, false, false, false, 0), Order::Return);
+}
+
+TEST(IccTankAndSporePolicyTest, GunshipBoardersNeedTankThreatAndCurrentFreeze)
+{
+    using namespace IccGunshipPolicy;
+    EXPECT_EQ(Decide(false, true, false, true, false, false, 0), Order::Stay);
+    EXPECT_EQ(Decide(false, true, false, true, true, false, 10), Order::Board);
+    EXPECT_EQ(Decide(false, true, true, true, true, false, 50), Order::Engage);
+    EXPECT_EQ(Decide(false, true, true, true, false, false, 10), Order::Return);
+    EXPECT_EQ(Decide(false, true, true, true, true, false, 60), Order::Return);
+    EXPECT_EQ(Decide(false, true, true, false, true, false, 10), Order::Return);
+    EXPECT_EQ(Decide(false, false, false, true, true, false, 0), Order::Stay);
+    EXPECT_FALSE(OnEnemyDeck(true, false, 2477.2f));
+    EXPECT_FALSE(OnEnemyDeck(true, true, 2445));
+    EXPECT_TRUE(OnEnemyDeck(true, true, 2449.27f));
+    EXPECT_FALSE(OnEnemyDeck(false, true, 2025));
+    EXPECT_TRUE(OnEnemyDeck(false, true, 2022.8f));
+}
+
+TEST(IccTankAndSporePolicyTest, GunshipUsesReachableDeckLegsAndWaitsWithoutPackRange)
+{
+    using namespace IccGunshipPolicy;
+    EXPECT_EQ(NextLeg(56, 24, 0, 39.5f), Leg::Middle);
+    EXPECT_EQ(NextLeg(32.3f, 0, 25, 39.5f), Leg::Finish);
+    EXPECT_EQ(NextLeg(60, 43, 20, 39.5f), Leg::Stage);
+    EXPECT_EQ(NextLeg(60, 42, 0, 39.5f), Leg::Wait);
+    EXPECT_EQ(NextLeg(33, 5, 0, 0), Leg::Wait);
+    EXPECT_EQ(NextLeg(12, 23, 28, 41), Leg::Wait);
+}
 
 namespace
 {

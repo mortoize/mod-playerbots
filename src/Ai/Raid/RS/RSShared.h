@@ -7,13 +7,15 @@
 #ifndef PLAYERBOTS_RSSHARED_H
 #define PLAYERBOTS_RSSHARED_H
 
+#include <vector>
+
+#include "EncounterMarkers.h"
 #include "Group.h"
 #include "MotionMaster.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "RtiTargetValue.h"
 #include "ThreatManager.h"
-#include <vector>
 
 template <typename Pred>
 inline void RsCollectTargets(PlayerbotAI* botAI, std::vector<Unit*>& out, Pred pred)
@@ -22,7 +24,8 @@ inline void RsCollectTargets(PlayerbotAI* botAI, std::vector<Unit*>& out, Pred p
     for (ObjectGuid const& guid : targets)
     {
         Unit* unit = botAI->GetUnit(guid);
-        if (unit && unit->IsAlive() && pred(unit))
+        if (unit && unit->IsAlive() && unit->IsInWorld() && unit->GetMap() == botAI->GetBot()->GetMap() &&
+            unit->InSamePhase(botAI->GetBot()) && pred(unit))
             out.push_back(unit);
     }
 }
@@ -34,20 +37,11 @@ inline Unit* RsFindTarget(PlayerbotAI* botAI, Pred pred)
     for (ObjectGuid const& guid : targets)
     {
         Unit* unit = botAI->GetUnit(guid);
-        if (unit && unit->IsAlive() && pred(unit))
+        if (unit && unit->IsAlive() && unit->IsInWorld() && unit->GetMap() == botAI->GetBot()->GetMap() &&
+            unit->InSamePhase(botAI->GetBot()) && pred(unit))
             return unit;
     }
     return nullptr;
-}
-
-inline void RsForceThreat(Unit* target, Player* bot)
-{
-    if (!target || target->GetVictim() == bot)
-        return;
-
-    ThreatManager& mgr = target->GetThreatMgr();
-    mgr.AddThreat(bot, 1000000.0f, nullptr, true, true);
-    mgr.FixateTarget(bot);
 }
 
 inline bool RsReleaseIfFollowing(Player* bot)
@@ -102,7 +96,7 @@ inline void RsUpdateSkullMarker(Player* bot, Unit* priorityAdd)
         return;
 
     if (group->GetTargetIcon(RtiTargetValue::skullIndex) != priorityAdd->GetGUID())
-        group->SetTargetIcon(RtiTargetValue::skullIndex, bot->GetGUID(), priorityAdd->GetGUID());
+        EncounterHelpers::SetBotEncounterIcon(bot, group, RtiTargetValue::skullIndex, priorityAdd->GetGUID());
 }
 
 #endif

@@ -7209,6 +7209,99 @@
         "src/Ai/Raid/ICC/IccPutricideNativePolicy.h"
       ],
       "behavior": "Consult paired Spell, SpellDifficulty and SpellRadius data for 70917, 70920, 70492 and variables 74118/74119. Select the affected add and move for the native transfer. Health and timing margins are local policy."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "ICC native boarding, tank rotation and infection control",
+      "paths": [
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_icecrown_gunship_battle.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_lady_deathwhisper.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_rotface.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/icecrown_citadel.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Raid/ICC/IccDeathwhisperPolicy.h",
+        "src/Ai/Raid/ICC/IccGunshipPolicy.h",
+        "src/Ai/Raid/ICC/IccRotfacePolicy.h",
+        "src/Ai/Raid/ICC/Action/ICCActions_GSB.cpp",
+        "src/Ai/Raid/ICC/Action/ICCActions_RF.cpp",
+        "src/Ai/Raid/ICC/Action/ICCActions_LDW.cpp"
+      ],
+      "behavior": "Use native rocket pack travel, captain fury, Touch, Dominate, plague and ooze handlers. Paired client SpellDifficulty 2155, 2125, 1991, SpellRadius 69538/69610, 69751/69761 and flood 69833 variants. Movement margins and ownership rules are local decisions."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Vault native overcharge and swap",
+      "paths": [
+        "src/server/scripts/Northrend/VaultOfArchavon/boss_emalon.cpp",
+        "src/server/scripts/Northrend/VaultOfArchavon/boss_toravon.cpp",
+        "src/server/scripts/Northrend/VaultOfArchavon/instance_vault_of_archavon.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Raid/VoA/VoAPolicy.h",
+        "src/Ai/Raid/VoA/VoAActions.cpp"
+      ],
+      "behavior": "Observe actual minion and 64217/64218 effects, 72004/72098 stacks and paired SpellDifficulty 2130. Local thresholds for avoiding damage and exchanging tanks."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Ruby Sanctum native dispels portals and defenses",
+      "paths": [
+        "src/server/scripts/Northrend/ChamberOfAspects/RubySanctum/boss_general_zarithrian.cpp",
+        "src/server/scripts/Northrend/ChamberOfAspects/RubySanctum/boss_baltharus_the_warborn.cpp",
+        "src/server/scripts/Northrend/ChamberOfAspects/RubySanctum/boss_halion.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Raid/RS/RsNativePolicy.h",
+        "src/Ai/Raid/RS/Action/RSActions_HAL.cpp",
+        "src/Ai/Raid/RS/Action/RSActions_ZAR.cpp",
+        "src/Ai/Raid/RS/Action/RSActions_BAL.cpp"
+      ],
+      "behavior": "Paired object templates 202794/202795/202796 and spells 74807/74812, 74562/74792, 74567/74795 and SpellDifficulty 2304/2327 inform actual portal use and dispel selection."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Ulduar native danger response and target selection",
+      "paths": [
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_general_vezax.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_kologarn.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_hodir.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_thorim.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_yoggsaron.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_mimiron.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/instance_ulduar.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Raid/Uld/UldActions.cpp",
+        "src/Ai/Raid/Uld/UldTriggers.cpp",
+        "src/Ai/Raid/Uld/UldVaporPolicy.h",
+        "src/Ai/Raid/Uld/UldMimironPolicy.h",
+        "src/Ai/Raid/Uld/UldYoggPolicy.h",
+        "src/Ai/Raid/Uld/UldTankPolicy.h"
+      ],
+      "behavior": "Use actual vapors (63323/63322), eye beams, tank effects, movement, portal targets, and Mimiron tracker, repairs and phase transitions. Compare paired smart_scripts 33836. Forward sweep projection and resource thresholds are local approximations."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Utgarde Keep stationary native start projection",
+      "paths": [
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Compare native path start and terrain after observed stationary 0.446 yard offset. Half-yard bound is a local UK policy."
     }
   ],
   "external_modules_added": [],

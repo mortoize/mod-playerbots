@@ -8,6 +8,7 @@
 #define PLAYERBOTS_VOAACTIONS_H
 
 #include "Action.h"
+#include "AttackAction.h"
 #include "Event.h"
 #include "MovementActions.h"
 #include "PlayerbotAI.h"
@@ -15,6 +16,17 @@
 //
 //  Emalon the Storm Watcher
 //
+
+class VoATauntAction : public Action
+{
+public:
+    VoATauntAction(PlayerbotAI* botAI) : Action(botAI, "voa assigned taunt") {}
+    Unit* GetTarget() override;
+    uint32 GetSupportSpellId() override;
+    bool isUseful() override;
+    bool isPossible() override;
+    bool Execute(Event event) override;
+};
 
 class EmalonMarkBossAction : public MovementAction
 {
@@ -32,18 +44,19 @@ public:
     bool isUseful() override;
 };
 
-class EmalonOverchargeAction : public Action
+class EmalonOverchargeAction : public AttackAction
 {
 public:
-    EmalonOverchargeAction(PlayerbotAI* botAI) : Action(botAI, "emalon overcharge action") {}
+    Unit* GetTarget() override;
+    EmalonOverchargeAction(PlayerbotAI* botAI) : AttackAction(botAI, "emalon overcharge action") {}
     bool Execute(Event event) override;
     bool isUseful() override;
 };
 
-class EmalonFallFromFloorAction : public Action
+class EmalonFallFromFloorAction : public MovementAction
 {
 public:
-    EmalonFallFromFloorAction(PlayerbotAI* botAI) : Action(botAI, "emalon fall from floor action") {}
+    EmalonFallFromFloorAction(PlayerbotAI* botAI) : MovementAction(botAI, "emalon fall from floor action") {}
     bool Execute(Event event) override;
     bool isUseful() override;
 };

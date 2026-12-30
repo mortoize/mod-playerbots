@@ -123,22 +123,22 @@ float RsZarithrianTankSwapMultiplier::GetValue(Action* action)
     if (!PlayerbotAI::IsTank(bot))
         return 1.0f;
 
-    Unit* boss = AI_VALUE2(Unit*, "find target", "general zarithrian");
-    if (!boss)
-        return 1.0f;
-
-    Aura* aura = botAI->GetAura("cleave armor", bot, false, true);
-    if (!aura || aura->GetStackAmount() < RS_ZARITHRIAN_CLEAVE_SWAP_STACKS)
-        return 1.0f;
-
+    // Leave swaps to the encounter action. The incumbent continues using normal mitigation and threat.
     if (dynamic_cast<CastTauntAction*>(action) || dynamic_cast<CastDarkCommandAction*>(action) ||
         dynamic_cast<CastHandOfReckoningAction*>(action) || dynamic_cast<CastGrowlAction*>(action))
-        return 0.0f;
+    {
+        Unit* boss = AI_VALUE2(Unit*, "find target", "general zarithrian");
+        if ((boss && boss->IsInCombat()) || RsHalionEngaged(botAI) ||
+            RsFindTarget(botAI,
+                         [](Unit* unit)
+                         {
+                             return unit->IsInCombat() && (unit->GetEntry() == NPC_BALTHARUS_THE_WARBORN ||
+                                                           unit->GetEntry() == NPC_BALTHARUS_THE_WARBORN_CLONE);
+                         }))
+            return 0.0f;
+    }
 
-    if (dynamic_cast<MovementAction*>(action) || dynamic_cast<RsZarithrianTankAction*>(action))
-        return 1.0f;
-
-    return 0.0f;
+    return 1.0f;
 }
 
 float RsHalionCombustionMultiplier::GetValue(Action* action)
@@ -146,8 +146,8 @@ float RsHalionCombustionMultiplier::GetValue(Action* action)
 
     if (RsHalionEngaged(botAI) && RsHalionCombustionNotClear(bot))
     {
-        if (dynamic_cast<CurePartyMemberAction*>(action) || dynamic_cast<CastDispelMagicAction*>(action) ||
-            dynamic_cast<CastCleanseMagicAction*>(action) || dynamic_cast<CastCleanseSpiritAction*>(action))
+        if (dynamic_cast<CurePartyMemberAction*>(action) ||
+            (dynamic_cast<CastCureSpellAction*>(action) && (RsHalionHasCombustion(bot) || RsHalionHasConsumption(bot))))
             return 0.0f;
     }
 
@@ -338,8 +338,8 @@ float RsHalionP2Multiplier::GetValue(Action* action)
 
     if (RsHalionConsumptionNotClear(botAI))
     {
-        if (dynamic_cast<CurePartyMemberAction*>(action) || dynamic_cast<CastDispelMagicAction*>(action) ||
-            dynamic_cast<CastCleanseMagicAction*>(action) || dynamic_cast<CastCleanseSpiritAction*>(action))
+        if (dynamic_cast<CurePartyMemberAction*>(action) ||
+            (dynamic_cast<CastCureSpellAction*>(action) && (RsHalionHasCombustion(bot) || RsHalionHasConsumption(bot))))
             return 0.0f;
     }
 

@@ -9,16 +9,78 @@
 #include <algorithm>
 
 #include "Creature.h"
+#include "EncounterMarkers.h"
+#include "EncounterTank.h"
 #include "Group.h"
 #include "GroupRosterStore.h"
 #include "Map.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
+#include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
+#include "SupportExecutionPolicy.h"
 #include "WorldSession.h"
 
 namespace EncounterHelpers
 {
+bool IsFreeEncounterTank(Player* player)
+{
+    auto* ai = player ? sPlayerbotsMgr.GetLifecycleAI(player) : nullptr;
+    return ai && player->IsAlive() && PlayerbotAI::IsTank(player) && !ai->GetMaster() && player->GetSession() &&
+           player->GetSession()->GetSessionOrigin() == SessionOrigin::Headless && !ai->GetSupportState().IsPaused() &&
+           !ai->GetSupportState().Intent() && !ai->GetSupportState().DueIntent() && !player->GetCharmerGUID() &&
+           !player->GetVehicle() && !PlayerbotAdmin::IsBlocked(player->GetGUID()) &&
+           !PlayerbotAdmin::IsHeld(player->GetGUID()) && !PlayerbotAdmin::IsSaving(player->GetGUID());
+}
+
+std::uint32_t EncounterTauntSpell(Player const& player)
+{
+    switch (player.getClass())
+    {
+        case CLASS_WARRIOR:
+            return 355;
+        case CLASS_DRUID:
+            return 6795;
+        case CLASS_PALADIN:
+            return 62124;
+        case CLASS_DEATH_KNIGHT:
+            return 56222;
+        default:
+            return 0;
+    }
+}
+
+// A missing member can be a human marking targets from another map.
+// Only a completely observed bot party may update shared raid icons.
+bool MayMarkEncounter(Player& bot)
+{
+    Group* group = bot.GetGroup();
+    if (!group || !group->IsMember(bot.GetGUID()) || group->GetMembersCount() > 40)
+        return false;
+    for (auto const& slot : group->GetMemberSlots())
+    {
+        auto* member = ObjectAccessor::GetPlayer(bot, slot.guid);
+        if (!member || member->GetGroup() != group || !member->IsInWorld() || !member->InSamePhase(&bot) ||
+            member->IsDuringRemoveFromWorld() || member->IsBeingTeleported() || !member->GetSession() ||
+            member->GetSession()->IsLoggingOut() || member->GetSession()->GetSessionOrigin() != SessionOrigin::Headless)
+            return false;
+        auto* ai = sPlayerbotsMgr.GetLifecycleAI(member);
+        if (!ai || ai->GetMaster())
+            return false;
+    }
+    return true;
+}
+
+bool SetBotEncounterIcon(Player* bot, Group* group, std::uint8_t icon, ObjectGuid target)
+{
+    if (!bot || !group || bot->GetGroup() != group || icon >= 8 || !MayMarkEncounter(*bot))
+        return false;
+    if (group->GetTargetIcon(icon) != target)
+        group->SetTargetIcon(icon, bot->GetGUID(), target);
+    return true;
+}
+
 Creature* FindNativeMainGuardian(Player const& owner)
 {
     auto pet = owner.GetPetGUID();

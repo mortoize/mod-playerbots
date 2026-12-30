@@ -75,8 +75,8 @@ bool RsZarithrianTankAction::HoldBoss(Unit* boss)
 {
     bot->SetTarget(boss->GetGUID());
 
-    if (boss->GetVictim() != bot)
-        RsCastClassTaunt(botAI, bot, boss);
+    if (RsCastClassTaunt(botAI, bot, boss))
+        return true;
 
     bool const onSpot = bot->GetExactDist2d(RS_ZARITHRIAN_TANK_POSITION.GetPositionX(),
                                             RS_ZARITHRIAN_TANK_POSITION.GetPositionY()) <= 3.0f;
@@ -100,8 +100,8 @@ bool RsZarithrianTankAction::RunAddsToBoss(Unit* boss, std::vector<Unit*> const&
         if (!add || !add->IsAlive())
             continue;
 
-        if (add->GetVictim() != bot)
-            RsCastClassTaunt(botAI, bot, add);
+        if (RsCastClassTaunt(botAI, bot, add))
+            return true;
     }
 
     Unit* nearest = nullptr;
@@ -176,8 +176,8 @@ bool RsZarithrianTankAction::Execute(Event )
     {
         for (Unit* add : adds)
         {
-            if (add && add->IsAlive() && add->GetVictim() != bot)
-                RsCastClassTaunt(botAI, bot, add);
+            if (RsCastClassTaunt(botAI, bot, add))
+                return true;
         }
         return HoldBoss(boss);
     }
@@ -186,7 +186,7 @@ bool RsZarithrianTankAction::Execute(Event )
     {
 
         if (boss->GetVictim() == bot)
-            bot->AttackStop();
+            return HoldBoss(boss);
 
         return RunAddsToBoss(boss, adds);
     }

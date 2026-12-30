@@ -204,7 +204,7 @@ Unit* RsTrashAddsAction::FindPriorityAdd()
 }
 
 bool RsTrashTankAction::HoldAt(std::vector<Unit*> const& assigned, float spotX, float spotY, float spotZ,
-                               bool moveToSpot, bool hasAway, float awayOri)
+                               bool moveToSpot, bool /*hasAway*/, float /*awayOri*/)
 {
     Unit* nearest = nullptr;
     float best = std::numeric_limits<float>::max();
@@ -213,11 +213,8 @@ bool RsTrashTankAction::HoldAt(std::vector<Unit*> const& assigned, float spotX, 
         if (!mob || !mob->IsAlive())
             continue;
 
-        if (botAI->HasCheat(BotCheatMask::raid) && mob->IsInCombat())
-            RsForceThreat(mob, bot);
-
-        if (hasAway)
-            mob->SetFacingTo(awayOri);
+        if (RsCastClassTaunt(botAI, bot, mob))
+            return true;
 
         float const d = bot->GetExactDist2d(mob);
         if (d < best)

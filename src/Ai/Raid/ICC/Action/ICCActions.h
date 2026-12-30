@@ -263,8 +263,7 @@ private:
 
     GunshipSide DetectShip() const;
     Item* FindRocketPack() const;
-    bool UseRocketPack(Position const& destination, bool walkIfOutOfRange);
-    bool RocketPackJumpToward(Position const& target);
+    bool UseRocketPack(Position const& destination);
     bool ExitCannonIfSeated();
     bool CleanupSkullIcon(uint8 skullIconIndex);
     bool UpdateBossSkullIcon(Unit* boss, uint8 skullIconIndex);
@@ -366,7 +365,6 @@ public:
         : AttackAction(botAI, name) {}
     bool Execute(Event event) override;
 
-    bool MarkBossWithSkull(Unit* boss);
     bool PositionMainTankAndMelee(Unit* boss, Unit* smallOoze = nullptr);
     bool HandleAssistTankPositioning(Unit* boss);
     Unit* FindAssignedBigOoze(Unit* boss, std::vector<Unit*>& bigOozes);
@@ -380,11 +378,6 @@ public:
         : AttackAction(botAI, name) {}
     bool Execute(Event event) override;
 
-    //bool MoveAwayFromBigOoze(Unit* bigOoze);
-    bool HandlePuddleAvoidance(Unit* boss);
-    bool MoveAwayFromPuddle(Unit* boss, Unit* puddle, float puddleDistance);
-    bool HandleOozeTargeting();
-    bool HandleOozeMemberPositioning(Unit* mySmallOoze);
     bool PositionRangedAndHealers(Unit* boss,Unit* smallOoze);
     bool PositionHeroicGrid(Unit* boss);
 };
@@ -392,31 +385,24 @@ public:
 class IccRotfaceMoveAwayFromExplosionAction : public MovementAction
 {
 public:
-    IccRotfaceMoveAwayFromExplosionAction(PlayerbotAI* botAI, std::string const name = "icc rotface move away from explosion")
-        : MovementAction(botAI, name),
-          _escapePosition(0.0f, 0.0f, 0.0f),
-          _hasEscape(false),
-          _holdUntil(0) {}
+    IccRotfaceMoveAwayFromExplosionAction(PlayerbotAI* botAI,
+                                          std::string const name = "icc rotface move away from explosion")
+        : MovementAction(botAI, name)
+    {
+    }
     bool Execute(Event event) override;
-
-private:
-    Position _escapePosition;
-    bool _hasEscape;
-    uint32 _holdUntil;
+    static bool Threatened(Player& player);
 };
 
 class IccRotfaceAvoidVileGasAction : public MovementAction
 {
 public:
     IccRotfaceAvoidVileGasAction(PlayerbotAI* botAI, std::string const name = "icc rotface avoid vile gas")
-        : MovementAction(botAI, name),
-          _safeSpot(0.0f, 0.0f, 0.0f),
-          _hasSafeSpot(false) {}
+        : MovementAction(botAI, name)
+    {
+    }
     bool Execute(Event event) override;
-
-private:
-    Position _safeSpot;
-    bool _hasSafeSpot;
+    static bool Targeted(Player& player);
 };
 
 //PP

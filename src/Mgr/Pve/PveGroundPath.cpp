@@ -138,13 +138,32 @@ std::optional<PveGroundPathObservation> ObserveGroundPath(Player& player, std::a
         {
             // FindSmoothPath may project its first point onto the navmesh polygon. Native
             // MoveSplineInit::Launch replaces that point with the real source position.
-            // Validate that same first segment; accept only a tiny XY projection and the
-            // native half-yard height offset, after both original ground checks above.
+            // On UK forge stairs a stationary caster may stand just outside the
+            // walk polygon after combat. Keep the actual spline source. For a
+            // larger offset require a short, unobstructed, walkable connection
+            // in addition to the complete native path and real first segment.
             if (diagnostic)
                 diagnostic->NativeStart = current;
-            if (std::hypot(current[0] - start[0], current[1] - start[1]) > 0.01f ||
-                std::abs(current[2] - start[2]) > 0.5f)
+            auto offset = std::hypot(current[0] - start[0], current[1] - start[1]);
+            auto rise = std::abs(current[2] - start[2]);
+            if (rise > 0.5f || offset > 0.5f)
                 return fail("ground-start-projection");
+            if (offset > 0.01f)
+            {
+                if (corpseReturn || raidApproach || map->GetId() != 574 || player.IsInCombat() || !player.IsStopped() ||
+                    player.IsFalling() ||
+                    !path.IsWalkableClimb(start[0], start[1], start[2], current[0], current[1], current[2]))
+                    return fail("ground-start-projection");
+                std::array middle{(start[0] + current[0]) * 0.5f, (start[1] + current[1]) * 0.5f,
+                                  (start[2] + current[2]) * 0.5f};
+                if (!ground(middle, "ground-start-midpoint"))
+                    return std::nullopt;
+                for (auto height : {0.25f, player.GetCollisionHeight()})
+                    if (!map->isInLineOfSight(start[0], start[1], start[2] + height, current[0], current[1],
+                                              current[2] + height, result.Phase, LINEOFSIGHT_ALL_CHECKS,
+                                              VMAP::ModelIgnoreFlags::Nothing))
+                        return fail("ground-start-los");
+            }
             if (diagnostic)
                 diagnostic->StartRebased = current != start;
             current = start;

@@ -5,28 +5,45 @@
  */
 
 #include "UldActions.h"
+
+#include <cmath>
+#include <list>
+#include <tuple>
+
 #include "AiObjectContext.h"
 #include "CombatStrategy.h"
 #include "DBCEnums.h"
+#include "EncounterMarkers.h"
 #include "FollowMasterStrategy.h"
 #include "GameObject.h"
 #include "Group.h"
+#include "InstanceScript.h"
 #include "LastMovementValue.h"
+#include "Map.h"
+#include "NativeMapParty.h"
 #include "ObjectGuid.h"
+#include "PathGenerator.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
 #include "Position.h"
+#include "PveGroundPath.h"
 #include "RtiTargetValue.h"
 #include "RtiValue.h"
 #include "ScriptedCreature.h"
 #include "ServerFacade.h"
+#include "Spell.h"
+#include "SpellAuras.h"
+#include "SupportExecutionPolicy.h"
 #include "TankAssistStrategy.h"
+#include "TemporarySummon.h"
 #include "UldBossHelper.h"
+#include "UldMimironPolicy.h"
 #include "UldScripts.h"
+#include "UldVaporPolicy.h"
+#include "UldYoggPolicy.h"
 #include "Unit.h"
 #include "Vehicle.h"
-#include <cmath>
 
 const std::string ADD_STRATEGY_CHAR = "+";
 const std::string REMOVE_STRATEGY_CHAR = "-";
@@ -536,7 +553,7 @@ bool RazorscaleAvoidSentinelAction::Execute(Event /*event*/)
 
                     // If there's no skull set yet, or the skull is on a different target, set the sentinel
                     if (!currentSkullTarget || (lowestHealthSentinel->GetGUID() != currentSkullTarget))
-                        group->SetTargetIcon(skullIndex, bot->GetGUID(), lowestHealthSentinel->GetGUID());
+                        EncounterHelpers::SetBotEncounterIcon(bot, group, skullIndex, lowestHealthSentinel->GetGUID());
                 }
                 break;  // Stop after finding the first valid bot tank
             }
@@ -552,7 +569,7 @@ bool RazorscaleAvoidSentinelAction::Execute(Event /*event*/)
 
             // If there's no skull set yet, or the skull is on a different target, set the sentinel
             if (!currentSkullTarget || (lowestHealthSentinel->GetGUID() != currentSkullTarget))
-                group->SetTargetIcon(skullIndex, bot->GetGUID(), lowestHealthSentinel->GetGUID());
+                EncounterHelpers::SetBotEncounterIcon(bot, group, skullIndex, lowestHealthSentinel->GetGUID());
         }
     }
 
@@ -744,7 +761,7 @@ bool RazorscaleIgnoreBossAction::Execute(Event /*event*/)
         {
             if (PlayerbotAI::IsAssistTankOfIndex(bot, i) && GET_PLAYERBOT_AI(bot))  // Bot is a valid tank
             {
-                group->SetTargetIcon(moonIndex, bot->GetGUID(), boss->GetGUID());
+                EncounterHelpers::SetBotEncounterIcon(bot, group, moonIndex, boss->GetGUID());
                 SetNextMovementDelay(1000);
                 break;  // Assign the moon marker and stop
             }
@@ -752,7 +769,7 @@ bool RazorscaleIgnoreBossAction::Execute(Event /*event*/)
     }
     else if (mainTankUnit == bot)  // If this bot is the main tank
     {
-        group->SetTargetIcon(moonIndex, bot->GetGUID(), boss->GetGUID());
+        EncounterHelpers::SetBotEncounterIcon(bot, group, moonIndex, boss->GetGUID());
         SetNextMovementDelay(1000);
     }
 
@@ -870,7 +887,7 @@ bool RazorscaleGroundedAction::Execute(Event /*event*/)
                 // If the moon marker is set to the boss, reset it
                 if (currentMoonTarget == boss->GetGUID())
                 {
-                    group->SetTargetIcon(moonIndex, bot->GetGUID(), ObjectGuid::Empty);
+                    EncounterHelpers::SetBotEncounterIcon(bot, group, moonIndex, ObjectGuid::Empty);
                     SetNextMovementDelay(1000);
                     return true;
                 }
@@ -885,7 +902,7 @@ bool RazorscaleGroundedAction::Execute(Event /*event*/)
         // If the moon marker is set to the boss, reset it
         if (currentMoonTarget == boss->GetGUID())
         {
-            group->SetTargetIcon(moonIndex, bot->GetGUID(), ObjectGuid::Empty);
+            EncounterHelpers::SetBotEncounterIcon(bot, group, moonIndex, ObjectGuid::Empty);
             SetNextMovementDelay(1000);
             return true;
         }
@@ -1239,12 +1256,13 @@ bool KologarnMarkDpsTargetAction::Execute(Event /*event*/)
                 Group* group = bot->GetGroup();
                 if (group)
                 {
-                    group->SetTargetIcon(skullIndex, bot->GetGUID(), targetToMark->GetGUID());
+                    EncounterHelpers::SetBotEncounterIcon(bot, group, skullIndex, targetToMark->GetGUID());
                     if (targetToCcMark)
-                        group->SetTargetIcon(moonIndex, bot->GetGUID(), targetToCcMark->GetGUID());
+                        EncounterHelpers::SetBotEncounterIcon(bot, group, moonIndex, targetToCcMark->GetGUID());
 
                     if (additionalTargetToMark)
-                        group->SetTargetIcon(crossIndex, bot->GetGUID(), additionalTargetToMark->GetGUID());
+                        EncounterHelpers::SetBotEncounterIcon(bot, group, crossIndex,
+                                                              additionalTargetToMark->GetGUID());
 
                     return true;
                 }
@@ -1257,12 +1275,12 @@ bool KologarnMarkDpsTargetAction::Execute(Event /*event*/)
         Group* group = bot->GetGroup();
         if (group)
         {
-            group->SetTargetIcon(skullIndex, bot->GetGUID(), targetToMark->GetGUID());
+            EncounterHelpers::SetBotEncounterIcon(bot, group, skullIndex, targetToMark->GetGUID());
             if (targetToCcMark)
-                group->SetTargetIcon(moonIndex, bot->GetGUID(), targetToCcMark->GetGUID());
+                EncounterHelpers::SetBotEncounterIcon(bot, group, moonIndex, targetToCcMark->GetGUID());
 
             if (additionalTargetToMark)
-                group->SetTargetIcon(crossIndex, bot->GetGUID(), additionalTargetToMark->GetGUID());
+                EncounterHelpers::SetBotEncounterIcon(bot, group, crossIndex, additionalTargetToMark->GetGUID());
 
             return true;
         }
@@ -1277,12 +1295,13 @@ bool KologarnMarkDpsTargetAction::Execute(Event /*event*/)
                 Group* group = bot->GetGroup();
                 if (group)
                 {
-                    group->SetTargetIcon(skullIndex, bot->GetGUID(), targetToMark->GetGUID());
+                    EncounterHelpers::SetBotEncounterIcon(bot, group, skullIndex, targetToMark->GetGUID());
                     if (targetToCcMark)
-                        group->SetTargetIcon(moonIndex, bot->GetGUID(), targetToCcMark->GetGUID());
+                        EncounterHelpers::SetBotEncounterIcon(bot, group, moonIndex, targetToCcMark->GetGUID());
 
                     if (additionalTargetToMark)
-                        group->SetTargetIcon(crossIndex, bot->GetGUID(), additionalTargetToMark->GetGUID());
+                        EncounterHelpers::SetBotEncounterIcon(bot, group, crossIndex,
+                                                              additionalTargetToMark->GetGUID());
 
                     return true;
                 }
@@ -1296,10 +1315,13 @@ bool KologarnMarkDpsTargetAction::Execute(Event /*event*/)
 
 bool KologarnFallFromFloorAction::Execute(Event /*event*/)
 {
-    return bot->TeleportTo(bot->GetMapId(), ULDUAR_KOLOGARN_RESTORE_POSITION.GetPositionX(),
-                           ULDUAR_KOLOGARN_RESTORE_POSITION.GetPositionY(),
-                           ULDUAR_KOLOGARN_RESTORE_POSITION.GetPositionZ(),
-                           ULDUAR_KOLOGARN_RESTORE_POSITION.GetOrientation());
+    if (bot->GetMapId() != 603 || bot->IsFalling() || !KologarnFallFromFloorTrigger(botAI).IsActive())
+        return false;
+    Position const& goal = ULDUAR_KOLOGARN_RESTORE_POSITION;
+    auto path =
+        PlayerbotPve::ObservePveGroundPath(*bot, {goal.GetPositionX(), goal.GetPositionY(), goal.GetPositionZ()});
+    return path && MoveTo(603, goal.GetPositionX(), goal.GetPositionY(), goal.GetPositionZ(), false, false, false, true,
+                          MovementPriority::MOVEMENT_COMBAT);
 }
 
 bool KologarnFallFromFloorAction::isUseful()
@@ -1325,38 +1347,49 @@ bool KologarnRubbleSlowdownAction::Execute(Event /*event*/)
 
 bool KologarnEyebeamAction::Execute(Event /*event*/)
 {
-    float distanceToLeftPoint = bot->GetExactDist(ULDUAR_KOLOGARN_EYEBEAM_LEFT_POSITION);
-    float distanceToRightPoint = bot->GetExactDist(ULDUAR_KOLOGARN_EYEBEAM_RIGHT_POSITION);
-
-    bool runToLeftSide;
-    if (!distanceToLeftPoint)
-        runToLeftSide = true;
-    else if (!distanceToRightPoint)
-        runToLeftSide = false;
-    else
-        runToLeftSide = distanceToRightPoint > distanceToLeftPoint;
-
-    bool teleportedToPoint;
-    KologarnEyebeamTrigger kologarnEyebeamTrigger(botAI);
-    if (runToLeftSide)
+    if (!isUseful() || bot->IsFalling() || bot->HasUnitState(UNIT_STATE_NOT_MOVE))
+        return false;
+    std::list<Creature*> eyes;
+    bot->GetCreatureListWithEntryInGrid(eyes, std::vector<uint32>{33632, 33802}, 32.0f);
+    eyes.remove_if([&](Creature* eye) { return !eye || !eye->IsAlive() || !eye->InSamePhase(bot); });
+    if (eyes.empty() || eyes.size() > 8)
+        return false;
+    auto first = ULDUAR_KOLOGARN_EYEBEAM_LEFT_POSITION;
+    auto second = ULDUAR_KOLOGARN_EYEBEAM_RIGHT_POSITION;
+    if (bot->GetExactDist(first) > bot->GetExactDist(second))
+        std::swap(first, second);
+    for (auto const& goal : {first, second})
     {
-        teleportedToPoint = bot->TeleportTo(bot->GetMapId(), ULDUAR_KOLOGARN_EYEBEAM_LEFT_POSITION.GetPositionX(),
-                                            ULDUAR_KOLOGARN_EYEBEAM_LEFT_POSITION.GetPositionY(),
-                                            ULDUAR_KOLOGARN_EYEBEAM_LEFT_POSITION.GetPositionZ(),
-                                            ULDUAR_KOLOGARN_EYEBEAM_LEFT_POSITION.GetOrientation());
+        auto path =
+            PlayerbotPve::ObservePveGroundPath(*bot, {goal.GetPositionX(), goal.GetPositionY(), goal.GetPositionZ()});
+        if (!path || path->Length < 2)
+            continue;
+        bool clear = true;
+        for (auto* eye : eyes)
+        {
+            if (eye->GetExactDist2d(&goal) < 8)
+                clear = false;
+            auto floor = std::min(5.0f, bot->GetExactDist2d(eye));
+            auto previous = path->Start;
+            for (auto const& point : path->Points)
+            {
+                float dx = point[0] - previous[0], dy = point[1] - previous[1];
+                float squared = dx * dx + dy * dy;
+                float t = squared > 0 ? std::clamp(((eye->GetPositionX() - previous[0]) * dx +
+                                                    (eye->GetPositionY() - previous[1]) * dy) /
+                                                       squared,
+                                                   0.0f, 1.0f)
+                                      : 0;
+                if (eye->GetExactDist2d(previous[0] + t * dx, previous[1] + t * dy) + 0.1f < floor)
+                    clear = false;
+                previous = point;
+            }
+        }
+        if (clear)
+            return MoveTo(603, goal.GetPositionX(), goal.GetPositionY(), goal.GetPositionZ(), false, false, false, true,
+                          MovementPriority::MOVEMENT_FORCED);
     }
-    else
-    {
-        teleportedToPoint = bot->TeleportTo(bot->GetMapId(), ULDUAR_KOLOGARN_EYEBEAM_RIGHT_POSITION.GetPositionX(),
-                                            ULDUAR_KOLOGARN_EYEBEAM_RIGHT_POSITION.GetPositionY(),
-                                            ULDUAR_KOLOGARN_EYEBEAM_RIGHT_POSITION.GetPositionZ(),
-                                            ULDUAR_KOLOGARN_EYEBEAM_RIGHT_POSITION.GetOrientation());
-    }
-
-    if (teleportedToPoint)
-        SetNextMovementDelay(5000);
-
-    return teleportedToPoint;
+    return false;
 }
 
 bool KologarnEyebeamAction::isUseful()
@@ -1386,30 +1419,26 @@ bool KologarnRtiTargetAction::Execute(Event /*event*/)
     return true;
 }
 
-bool KologarnCrunchArmorAction::isUseful()
-{
-    KologarnCrunchArmorTrigger kologarnCrunchArmorTrigger(botAI);
-    if (!kologarnCrunchArmorTrigger.IsActive())
-        return false;
-
-    return botAI->HasCheat(BotCheatMask::raid);
-}
+bool KologarnCrunchArmorAction::isUseful() { return KologarnCrunchArmorTrigger(botAI).IsActive(); }
 
 bool KologarnCrunchArmorAction::Execute(Event /*event*/)
 {
-    bot->RemoveAura(SPELL_CRUNCH_ARMOR);
-    return true;
+    return UlduarTankHandoff(botAI, AI_VALUE2(Unit*, "find target", "kologarn"), 32930, true);
 }
 
 bool AuriayaFallFromFloorAction::Execute(Event /*event*/)
 {
-    Player* master = botAI->GetMaster();
-
-    if (!master)
+    if (bot->GetMapId() != 603 || bot->IsFalling() || !AuriayaFallFromFloorTrigger(botAI).IsActive())
         return false;
-
-    return bot->TeleportTo(bot->GetMapId(), master->GetPositionX(), master->GetPositionY(), master->GetPositionZ(),
-                           master->GetOrientation());
+    Player* guide = botAI->GetMaster();
+    if (!guide || !guide->IsAlive() || guide->FindMap() != bot->FindMap() || !guide->InSamePhase(bot) ||
+        guide->GetPositionZ() < ULDUAR_AURIAYA_AXIS_Z_PATHING_ISSUE_DETECT)
+        return false;
+    Position const& goal = *guide;
+    auto path =
+        PlayerbotPve::ObservePveGroundPath(*bot, {goal.GetPositionX(), goal.GetPositionY(), goal.GetPositionZ()});
+    return path && MoveTo(603, goal.GetPositionX(), goal.GetPositionY(), goal.GetPositionZ(), false, false, false, true,
+                          MovementPriority::MOVEMENT_COMBAT);
 }
 
 bool AuriayaFallFromFloorAction::isUseful()
@@ -1453,42 +1482,29 @@ bool HodirMoveSnowpackedIcicleAction::Execute(Event /*event*/)
 
 bool HodirBitingColdJumpAction::Execute(Event /*event*/)
 {
-    bot->RemoveAurasDueToSpell(SPELL_BITING_COLD_PLAYER_AURA);
-
-    return true;
-
-    // Backup when the overall strategy without cheat will be more vialable
-
-    // int mapId = bot->GetMap()->GetId();
-    // int x = bot->GetPositionX();
-    // int y = bot->GetPositionY();
-    // int z = bot->GetPositionZ() + 3.98f;
-    // float speed = 7.96f;
-
-    // UpdateMovementState();
-    // if (!IsMovingAllowed(mapId, x, y, z))
-    //{
-    //     return false;
-    // }
-    // MovementPriority priority;
-    // if (IsWaitingForLastMove(priority))
-    //{
-    //     return false;
-    // }
-
-    // MotionMaster& mm = *bot->GetMotionMaster();
-    // mm.Clear();
-    // mm.MoveJump(x, y, z, speed, speed, 1, AI_VALUE(Unit*, "current target"));
-    // mm.MoveFall(0, true);
-    // AI_VALUE(LastMovement&, "last movement").Set(mapId, x, y, z, bot->GetOrientation(), 1000, priority);
-
-    // return true;
+    if (!isUseful() || bot->isMoving() || bot->IsFalling() || bot->HasUnitState(UNIT_STATE_NOT_MOVE) ||
+        bot->IsNonMeleeSpellCast(false))
+        return false;
+    auto* boss = AI_VALUE2(Unit*, "find target", "hodir");
+    if (!boss)
+        return false;
+    // boss_hodir.cpp reduces one stack per pair of moving ticks. Stay
+    // tangential to the boss and yield to Flash Freeze shelter movement.
+    auto angle = boss->GetAngle(bot);
+    for (float turn : {1.57f, -1.57f})
+    {
+        float distance = PlayerbotAI::IsTank(bot) ? 3.0f : 5.0f;
+        std::array point{bot->GetPositionX() + distance * std::cos(angle + turn),
+                         bot->GetPositionY() + distance * std::sin(angle + turn), bot->GetPositionZ()};
+        auto path = PlayerbotPve::ObservePveGroundPath(*bot, point);
+        if (!path || path->Length > distance + 1.0f)
+            continue;
+        return MoveTo(603, point[0], point[1], point[2], false, false, false, true, MovementPriority::MOVEMENT_COMBAT);
+    }
+    return false;
 }
 
-bool HodirBitingColdJumpAction::isUseful()
-{
-    return botAI->HasCheat(BotCheatMask::raid);
-}
+bool HodirBitingColdJumpAction::isUseful() { return HodirBitingColdTrigger(botAI).IsActive(); }
 
 bool FreyaMoveAwayNatureBombAction::isUseful()
 {
@@ -1623,8 +1639,8 @@ bool FreyaMarkDpsTargetAction::Execute(Event /*event*/)
 
                     if (!currentSkullTarget || (targetToMark->GetGUID() != currentSkullTarget))
                     {
-                        group->SetTargetIcon(skullIndex, bot->GetGUID(), targetToMark->GetGUID());
-                        group->SetTargetIcon(squareIndex, bot->GetGUID(), boss->GetGUID());
+                        EncounterHelpers::SetBotEncounterIcon(bot, group, skullIndex, targetToMark->GetGUID());
+                        EncounterHelpers::SetBotEncounterIcon(bot, group, squareIndex, boss->GetGUID());
                         return true;
                     }
                 }
@@ -1641,8 +1657,8 @@ bool FreyaMarkDpsTargetAction::Execute(Event /*event*/)
 
             if (!currentSkullTarget || (targetToMark->GetGUID() != currentSkullTarget))
             {
-                group->SetTargetIcon(skullIndex, bot->GetGUID(), targetToMark->GetGUID());
-                group->SetTargetIcon(squareIndex, bot->GetGUID(), boss->GetGUID());
+                EncounterHelpers::SetBotEncounterIcon(bot, group, skullIndex, targetToMark->GetGUID());
+                EncounterHelpers::SetBotEncounterIcon(bot, group, squareIndex, boss->GetGUID());
                 botAI->GetAiObjectContext()->GetValue<std::string>("rti")->Set("square");
                 return true;
             }
@@ -1689,19 +1705,11 @@ bool FreyaMoveToHealingSporeAction::Execute(Event /*event*/)
                   nearestSpore->GetPositionZ(), false, false, false, true, MovementPriority::MOVEMENT_COMBAT);
 }
 
-bool ThorimUnbalancingStrikeAction::isUseful()
-{
-    ThorimUnbalancingStrikeTrigger thorimUnbalancingStrikeTrigger(botAI);
-    if (!thorimUnbalancingStrikeTrigger.IsActive())
-        return false;
-
-    return botAI->HasCheat(BotCheatMask::raid);
-}
+bool ThorimUnbalancingStrikeAction::isUseful() { return ThorimUnbalancingStrikeTrigger(botAI).IsActive(); }
 
 bool ThorimUnbalancingStrikeAction::Execute(Event /*event*/)
 {
-    bot->RemoveAura(SPELL_UNBALANCING_STRIKE);
-    return true;
+    return UlduarTankHandoff(botAI, AI_VALUE2(Unit*, "find target", "thorim"), 32865, true);
 }
 
 bool ThorimMarkDpsTargetAction::isUseful()
@@ -1723,13 +1731,13 @@ bool ThorimMarkDpsTargetAction::Execute(Event /*event*/)
     Unit* boss = AI_VALUE2(Unit*, "find target", "thorim");
     if (!currentMoonUnit && boss && boss->IsAlive() && boss->GetPositionZ() > ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD)
     {
-        group->SetTargetIcon(RtiTargetValue::moonIndex, bot->GetGUID(), boss->GetGUID());
+        EncounterHelpers::SetBotEncounterIcon(bot, group, RtiTargetValue::moonIndex, boss->GetGUID());
     }
 
     if (currentMoonUnit && boss && currentMoonUnit->GetEntry() == boss->GetEntry() &&
         boss->GetPositionZ() < ULDUAR_THORIM_AXIS_Z_FLOOR_THRESHOLD)
     {
-        group->SetTargetIcon(RtiTargetValue::skullIndex, bot->GetGUID(), boss->GetGUID());
+        EncounterHelpers::SetBotEncounterIcon(bot, group, RtiTargetValue::skullIndex, boss->GetGUID());
         return true;
     }
 
@@ -1792,13 +1800,13 @@ bool ThorimMarkDpsTargetAction::Execute(Event /*event*/)
 
     if (PlayerbotAI::IsMainTank(bot))
     {
-        group->SetTargetIcon(RtiTargetValue::skullIndex, bot->GetGUID(), targetToMark->GetGUID());
+        EncounterHelpers::SetBotEncounterIcon(bot, group, RtiTargetValue::skullIndex, targetToMark->GetGUID());
         return true;
     }
 
     if (PlayerbotAI::IsAssistTankOfIndex(bot, 0))
     {
-        group->SetTargetIcon(RtiTargetValue::crossIndex, bot->GetGUID(), targetToMark->GetGUID());
+        EncounterHelpers::SetBotEncounterIcon(bot, group, RtiTargetValue::crossIndex, targetToMark->GetGUID());
         return true;
     }
 
@@ -2009,13 +2017,13 @@ bool ThorimGauntletPositioningAction::Execute(Event /*event*/)
 
 bool ThorimFallFromFloorAction::Execute(Event /*event*/)
 {
-    Player* master = botAI->GetMaster();
-
-    if (!master)
+    if (bot->GetMapId() != 603 || bot->IsFalling() || !ThorimFallFromFloorTrigger(botAI).IsActive())
         return false;
-
-    return bot->TeleportTo(bot->GetMapId(), master->GetPositionX(), master->GetPositionY(), master->GetPositionZ(),
-                           master->GetOrientation());
+    Position const& goal = ULDUAR_THORIM_NEAR_ARENA_CENTER;
+    auto path =
+        PlayerbotPve::ObservePveGroundPath(*bot, {goal.GetPositionX(), goal.GetPositionY(), goal.GetPositionZ()});
+    return path && MoveTo(603, goal.GetPositionX(), goal.GetPositionY(), goal.GetPositionZ(), false, false, false, true,
+                          MovementPriority::MOVEMENT_COMBAT);
 }
 
 bool ThorimFallFromFloorAction::isUseful()
@@ -2084,409 +2092,412 @@ bool ThorimPhase2PositioningAction::isUseful()
     return thorimPhase2PositioningTrigger.IsActive();
 }
 
-bool MimironShockBlastAction::Execute(Event /*event*/)
+namespace
 {
-    Unit* leviathanMkII = nullptr;
-    Unit* vx001 = nullptr;
-    Unit* aerialCommandUnit = nullptr;
+using namespace UldMimiron;
 
-    float radius = 20.0f;
+// ulduar.h and instance_ulduar.cpp: exact current parts and the moving DB Target.
+struct MimironRoom
+{
+    Creature* Chassis;
+    Creature* Turret;
+    Creature* Head;
+    Creature* Tracker;
 
-    GuidVector targets = AI_VALUE(GuidVector, "possible targets");
-    Unit* target = nullptr;
-    for (auto i = targets.begin(); i != targets.end(); ++i)
+    bool Combined() const
     {
-        target = botAI->GetUnit(*i);
-        if (!target || !target->IsAlive())
-            continue;
-
-        if (target->GetEntry() == NPC_LEVIATHAN_MKII)
-            leviathanMkII = target;
-        else if (target->GetEntry() == NPC_VX001)
-            vx001 = target;
-        else if (target->GetEntry() == NPC_AERIAL_COMMAND_UNIT)
-            aerialCommandUnit = target;
+        return Chassis && Turret && Head && Turret->GetVehicleBase() == Chassis && Head->GetVehicleBase() == Turret;
     }
+};
 
-    if (!leviathanMkII)
-        return false;
-
-    if (!vx001 && !aerialCommandUnit)
+std::optional<MimironRoom> ObserveMimiron(Player* player)
+{
+    if (!player || !player->IsAlive() || !player->IsInWorld() || player->IsBeingTeleported() ||
+        player->IsDuringRemoveFromWorld() || !player->IsInCombat() || player->GetMapId() != 603 ||
+        !player->GetGroup() || !player->GetGroup()->isRaidGroup() || player->GetVehicle() || player->GetCharmerGUID() ||
+        player->GetExactDist2d(2744.65f, 2569.46f) > 85.0f || std::abs(player->GetPositionZ() - 364.4f) > 8)
+        return std::nullopt;
+    auto* instance = player->GetInstanceScript();
+    if (!instance || instance->GetBossState(10) != IN_PROGRESS)
+        return std::nullopt;
+    auto source = [&](uint32 id, uint32 entry) -> Creature*
     {
-        float currentDistance = bot->GetDistance2d(leviathanMkII);
+        auto* unit = instance->GetCreature(id);
+        return unit && unit->GetEntry() == entry && unit->IsInWorld() && unit->IsAlive() && unit->InSamePhase(player) &&
+                       unit->FindMap() == player->FindMap()
+                   ? unit
+                   : nullptr;
+    };
+    return MimironRoom{source(301, NPC_LEVIATHAN_MKII), source(302, NPC_VX001), source(303, NPC_AERIAL_COMMAND_UNIT),
+                       source(304, 33576)};
+}
 
-        MoveAway(leviathanMkII, radius - currentDistance);
+Point PositionOf(Unit const& unit) { return {unit.GetPositionX(), unit.GetPositionY()}; }
 
-        if (PlayerbotAI::IsMelee(bot))
-            botAI->SetNextCheckDelay(100);
+struct MimironThreats
+{
+    std::vector<Danger> Disks;
+    std::optional<Barrage> Beam;
+    bool Urgent = false;
+};
 
-        return true;
-    }
-    else
+std::optional<MimironThreats> ObserveMimironThreats(Player& player, MimironRoom const& room)
+{
+    MimironThreats result;
+    Point start = PositionOf(player);
+    auto add = [&](Creature& source, float radius)
     {
-        float init_angle = leviathanMkII->GetAngle(bot);
-        float distance = radius - bot->GetDistance2d(leviathanMkII);
-        for (float delta = 0; delta <= M_PI / 2; delta += M_PI / 8)
+        auto center = PositionOf(source);
+        result.Disks.push_back({center, radius});
+        result.Urgent |= Distance(start, center) <= radius;
+    };
+    if (room.Chassis && room.Chassis->FindCurrentSpellBySpellId(SPELL_SHOCK_BLAST))
+        add(*room.Chassis, 18.0f);
+    if (auto* vx = room.Turret)
+    {
+        auto* spin = vx->FindCurrentSpellBySpellId(SPELL_SPINNING_UP);
+        // 63274 parks effect zero on the DB Target. Its linked 63300 also
+        // continues without an active spell cast (2026_08_22_02.sql).
+        if (spin || vx->HasAura(63274) || vx->HasAura(63300) ||
+            (room.Tracker && room.Tracker->HasAura(63274, vx->GetGUID())))
         {
-            float angle = init_angle + delta;
-            float dx = bot->GetPositionX() + cos(angle) * distance;
-            float dy = bot->GetPositionY() + sin(angle) * distance;
-            float dz = bot->GetPositionZ();
-            if (bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                               bot->GetPositionZ(), dx, dy, dz))
-            {
-                bot->TeleportTo(target->GetMapId(), dx, dy, dz, target->GetOrientation());
-                return true;
-            }
+            if (!room.Tracker || room.Tracker->GetSpawnId() != 13395)
+                return std::nullopt;
+            result.Beam = Barrage{PositionOf(*vx), PositionOf(*room.Tracker),
+                                  spin ? std::clamp(spin->GetCastTimeRemaining() / 1000.0f, 0.0f, 4.0f) : 0.0f};
+            for (float horizon : {0.0f, 0.5f, 1.0f, 1.5f, 2.0f})
+                result.Urgent |= Margin(*result.Beam, start, result.Beam->WindupSeconds + horizon) < 3.0f;
         }
-        return false;
     }
+    std::list<Creature*> sources;
+    player.GetCreatureListWithEntryInGrid(
+        sources, std::vector<uint32>{NPC_PROXIMITY_MINE, NPC_BOMB_BOT, NPC_ROCKET_STRIKE_N, 34121, 34149}, 45.0f);
+    if (sources.size() > 128)
+        return std::nullopt;
+    for (auto* unit : sources)
+    {
+        if (!unit || !unit->IsAlive() || !unit->IsInWorld() || !unit->InSamePhase(&player))
+            continue;
+        // Paired Spell.dbc: 66351, 63801, 63041 and 64626/65333 plus clearance.
+        switch (unit->GetEntry())
+        {
+            case NPC_PROXIMITY_MINE:
+                add(*unit, 4.0f);
+                break;
+            case NPC_BOMB_BOT:
+                add(*unit, 8.0f);
+                break;
+            case NPC_ROCKET_STRIKE_N:
+                add(*unit, 5.0f);
+                break;
+            case 34121:
+                add(*unit, 5.0f);
+                break;
+            case 34149:
+                add(*unit, 32.0f);
+                break;
+        }
+    }
+    return result;
 }
 
-bool MimironShockBlastAction::isUseful()
+struct MimironMotion
 {
-    MimironShockBlastTrigger mimironShockBlastTrigger(botAI);
-    return mimironShockBlastTrigger.IsActive();
+    MimironThreats Threats;
+    std::vector<Point> Party;
+};
+
+std::optional<MimironMotion> MimironMotionFor(PlayerbotAI* ai, bool spacing)
+{
+    auto* player = ai->GetBot();
+    auto room = ObserveMimiron(player);
+    if (!room || player->IsFalling() || player->GetTransport() || player->IsCrowdControlled() ||
+        player->HasUnitState(UNIT_STATE_NOT_MOVE) || ai->GetSupportState().IsPaused())
+        return std::nullopt;
+    if (spacing && (!PlayerbotAI::IsRanged(player) || PlayerbotAI::IsTank(player) ||
+                    (!room->Chassis && !room->Turret) || player->IsNonMeleeSpellCast(false)))
+        return std::nullopt;
+    auto hazards = ObserveMimironThreats(*player, *room);
+    if (!hazards || hazards->Urgent == spacing)
+        return std::nullopt;
+    MimironMotion result{std::move(*hazards), {}};
+    auto party = EncounterHelpers::ObserveCurrentMapParty(player, 25);
+    bool crowded = false;
+    if (party)
+        for (auto* other : *party)
+            if (other != player && other->IsAlive() && other->InSamePhase(player) &&
+                other->IsWithinDistInMap(player, 15.0f))
+            {
+                result.Party.push_back(PositionOf(*other));
+                crowded |= other->GetExactDist2d(player) < 5.0f;
+            }
+    if (spacing && !crowded)
+        return std::nullopt;
+    return result;
 }
 
-bool MimironPhase1PositioningAction::Execute(Event /*event*/)
+float Separation(Point point, std::vector<Point> const& others)
 {
-    SET_AI_VALUE(float, "disperse distance", 6.0f);
+    float nearest = 7;
+    for (auto const& other : others)
+        nearest = std::min(nearest, Distance(point, other));
+    return nearest;
+}
+
+std::optional<float> MimironRouteScore(MimironMotion const& motion, Point start, Point end, float seconds, bool spacing)
+{
+    if (Distance(end, {2744.65f, 2569.46f}) > 55 || seconds > 2.5f)
+        return std::nullopt;
+    float gain = Separation(end, motion.Party) - Separation(start, motion.Party);
+    if (spacing && gain < 0.5f)
+        return std::nullopt;
+    float score = gain * 0.15f;
+    bool improves = spacing;
+    for (auto const& disk : motion.Threats.Disks)
+    {
+        if (!Clear(start, end, disk))
+            return std::nullopt;
+        float from = Distance(start, disk.Center);
+        if (from <= disk.Radius)
+        {
+            float delta = Distance(end, disk.Center) - from;
+            improves |= delta > 0.5f;
+            score += delta;
+        }
+    }
+    if (auto const& beam = motion.Threats.Beam)
+    {
+        float worst = 100;
+        float after = 100;
+        for (float look : {0.0f, 0.5f, 1.0f, 1.5f, 2.0f})
+        {
+            float t = beam->WindupSeconds + look;
+            worst = std::min(worst, Margin(*beam, start, t));
+            after = std::min(after, Margin(*beam, end, t));
+        }
+        if (worst >= 0 && after < 0)
+            return std::nullopt;
+        improves |= after > worst + 0.5f;
+        score += 2.0f * (after - worst);
+    }
+    return improves && score > 0 ? std::optional{score} : std::nullopt;
+}
+
+bool MimironPathClear(MimironThreats const& threats, PlayerbotPve::PveGroundPathObservation const& path, float speed)
+{
+    Point previous{path.Start[0], path.Start[1]};
+    float elapsed = 0;
+    for (auto const& point : path.Points)
+    {
+        Point next{point[0], point[1]};
+        for (auto const& disk : threats.Disks)
+            if (!Clear(previous, next, disk))
+                return false;
+        if (auto const& beam = threats.Beam)
+        {
+            float length = Distance(previous, next);
+            auto count = std::max(1, static_cast<int>(std::ceil(length / 0.4f)));
+            for (int i = 1; i <= count; ++i)
+            {
+                float t = static_cast<float>(i) / count;
+                Point here{std::lerp(previous.X, next.X, t), std::lerp(previous.Y, next.Y, t)};
+                float when = elapsed + t * length / speed;
+                if (when >= beam->WindupSeconds && Margin(*beam, here, when) < 0 &&
+                    Margin(*beam, here, when) < Margin(*beam, previous, elapsed))
+                    return false;
+            }
+            elapsed += length / speed;
+        }
+        previous = next;
+    }
     return true;
 }
 
-bool MimironPhase1PositioningAction::isUseful()
+std::optional<std::array<float, 3>> MimironStep(PlayerbotAI* ai, bool spacing)
 {
-    MimironPhase1PositioningTrigger mimironPhase1PositioningTrigger(botAI);
-    return mimironPhase1PositioningTrigger.IsActive();
-}
-
-bool MimironP3Wx2LaserBarrageAction::Execute(Event /*event*/)
-{
-    auto master = botAI->GetMaster();
-    if (!master || !master->IsAlive())
-        return false;
-
-    if (bot->GetDistance2d(master) > 15.0f)
-        return bot->TeleportTo(master->GetMapId(), master->GetPositionX(), master->GetPositionY(),
-                               master->GetPositionZ(), master->GetOrientation());
-
-    return MoveTo(master->GetMapId(), master->GetPositionX(), master->GetPositionY(), master->GetPositionZ(), false,
-                  false, false, true, MovementPriority::MOVEMENT_COMBAT, true);
-}
-
-bool MimironRapidBurstAction::isUseful()
-{
-    MimironRapidBurstTrigger mimironRapidBurstTrigger(botAI);
-    return mimironRapidBurstTrigger.IsActive();
-}
-
-bool MimironRapidBurstAction::Execute(Event /*event*/)
-{
-    Unit* leviathanMkII = nullptr;
-
-    GuidVector targets = AI_VALUE(GuidVector, "possible targets");
-    Unit* target = nullptr;
-    for (auto i = targets.begin(); i != targets.end(); ++i)
+    auto motion = MimironMotionFor(ai, spacing);
+    if (!motion)
+        return std::nullopt;
+    auto* player = ai->GetBot();
+    auto speed = player->GetSpeed(MOVE_RUN);
+    if (!std::isfinite(speed) || speed <= 0)
+        return std::nullopt;
+    struct Option
     {
-        target = botAI->GetUnit(*i);
-        if (!target || !target->IsAlive())
+        Point End;
+        float Score;
+    };
+    Point start = PositionOf(*player);
+    std::vector<Option> options;
+    for (auto radius : {5.5f, 3.0f})
+        for (unsigned i = 0; i < 16; ++i)
+        {
+            float a = i * std::numbers::pi_v<float> / 8;
+            Point end{start.X + radius * std::cos(a), start.Y + radius * std::sin(a)};
+            if (auto score = MimironRouteScore(*motion, start, end, radius / speed, spacing))
+                options.push_back({end, *score});
+        }
+    std::stable_sort(options.begin(), options.end(), [](auto const& a, auto const& b) { return a.Score > b.Score; });
+    for (std::size_t i = 0; i < options.size() && i < 6; ++i)
+    {
+        auto [x, y] = options[i].End;
+        float z = player->FindMap()->GetHeight(player->GetPhaseMask(), x, y, player->GetPositionZ() + 1, true, 3.0f);
+        if (!std::isfinite(z) || std::abs(z - player->GetPositionZ()) > 1.5f)
             continue;
-
-        if (target->GetEntry() == NPC_LEVIATHAN_MKII)
-            leviathanMkII = target;
-    }
-
-    Position targetPosition;
-
-    Group* group = bot->GetGroup();
-    if (!group)
-        return false;
-
-    uint32 memberSpotNumber = 0;
-    for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
-    {
-        Player* member = gref->GetSource();
-        if (!member)
+        auto path = PlayerbotPve::ObservePveGroundPath(*player, {x, y, z});
+        if (!path || path->Length > 6.0f || path->Length / speed > 2.5f ||
+            !MimironPathClear(motion->Threats, *path, speed))
             continue;
-
-        if (bot->GetGUID() == member->GetGUID())
-        {
-            if (PlayerbotAI::IsRanged(bot))
-            {
-                switch (memberSpotNumber)
-                {
-                    case 0:
-                        targetPosition = ULDUAR_MIMIRON_PHASE2_SIDE1RANGE_SPOT;
-                        break;
-                    case 1:
-                        targetPosition = ULDUAR_MIMIRON_PHASE2_SIDE2RANGE_SPOT;
-                        break;
-                    case 2:
-                        targetPosition = ULDUAR_MIMIRON_PHASE2_SIDE3RANGE_SPOT;
-                        break;
-                    default:
-                        break;
-                }
-            }
-            else if (PlayerbotAI::IsMainTank(bot) && leviathanMkII)
-            {
-                targetPosition = ULDUAR_MIMIRON_PHASE4_TANK_SPOT;
-            }
-            else
-            {
-                switch (memberSpotNumber)
-                {
-                    case 0:
-                        targetPosition = ULDUAR_MIMIRON_PHASE2_SIDE1MELEE_SPOT;
-                        break;
-                    case 1:
-                        targetPosition = ULDUAR_MIMIRON_PHASE2_SIDE2MELEE_SPOT;
-                        break;
-                    case 2:
-                        targetPosition = ULDUAR_MIMIRON_PHASE2_SIDE3MELEE_SPOT;
-                        break;
-                    default:
-                        break;
-                }
-            }
-        }
-
-        memberSpotNumber++;
-
-        if (memberSpotNumber == 3)
-            memberSpotNumber = 0;
+        return path->Destination;
     }
-
-    MoveTo(bot->GetMapId(), targetPosition.GetPositionX(), targetPosition.GetPositionY(), targetPosition.GetPositionZ(),
-           false, false, false, true, MovementPriority::MOVEMENT_FORCED, true, false);
-
-    if (AI_VALUE(float, "disperse distance") != 0.0f)
-        SET_AI_VALUE(float, "disperse distance", 0.0f);
-
-    TankFaceStrategy tankFaceStrategy(botAI);
-    if (botAI->HasStrategy(tankFaceStrategy.getName(), BotState::BOT_STATE_COMBAT))
-        botAI->ChangeStrategy(REMOVE_STRATEGY_CHAR + tankFaceStrategy.getName(), BotState::BOT_STATE_COMBAT);
-
-    if (botAI->HasStrategy(tankFaceStrategy.getName(), BotState::BOT_STATE_NON_COMBAT))
-        botAI->ChangeStrategy(REMOVE_STRATEGY_CHAR + tankFaceStrategy.getName(), BotState::BOT_STATE_NON_COMBAT);
-
-    if (bot->GetDistance(targetPosition) > 1.0f)
-        return false;
-
-    return true;
+    return std::nullopt;
 }
 
-bool MimironAerialCommandUnitAction::Execute(Event /*event*/)
+bool MimironCanAttack(Player& player, Creature* source)
 {
-    Unit* boss = nullptr;
-    Unit* bombBot = nullptr;
-    Unit* assaultBot = nullptr;
+    return source && source->IsAlive() && source->IsInWorld() && source->InSamePhase(&player) && source->IsInCombat() &&
+           !source->IsEvadingAttacks() && !source->FindCurrentSpellBySpellId(64383) &&
+           !source->HasBreakableByDamageCrowdControlAura() && player.IsValidAttackTarget(source);
+}
+}  // namespace
 
-    GuidVector targets = AI_VALUE(GuidVector, "possible targets");
-    Unit* target = nullptr;
-    for (auto i = targets.begin(); i != targets.end(); ++i)
+bool MimironMoveNeeded(PlayerbotAI* ai, bool spacing) { return MimironMotionFor(ai, spacing).has_value(); }
+
+bool MimironAvoidanceAction::Execute(Event /*event*/)
+{
+    if (!PlayerbotPve::SupportExecutionPolicy::AllowAction(*botAI, *this))
+        return false;
+    auto step = MimironStep(botAI, false);
+    return step && MoveTo(bot->GetMapId(), (*step)[0], (*step)[1], (*step)[2], false, true, true, true,
+                          MovementPriority::MOVEMENT_FORCED, true);
+}
+
+bool MimironSpacingAction::Execute(Event /*event*/)
+{
+    if (!PlayerbotPve::SupportExecutionPolicy::AllowAction(*botAI, *this))
+        return false;
+    auto step = MimironStep(botAI, true);
+    return step && MoveTo(bot->GetMapId(), (*step)[0], (*step)[1], (*step)[2], false, false, true, true,
+                          MovementPriority::MOVEMENT_COMBAT, true);
+}
+
+Unit* MimironFocus(PlayerbotAI* ai)
+{
+    auto* player = ai->GetBot();
+    auto room = ObserveMimiron(player);
+    if (!room || !room->Head || ai->GetSupportState().IsPaused() || PlayerbotAI::IsHeal(player) ||
+        !ai->GetAiObjectContext()->GetValue<GuidVector>("prioritized targets")->Get().empty())
+        return nullptr;
+    bool tank = PlayerbotAI::IsTank(player);
+    bool ranged = PlayerbotAI::IsRangedDps(player);
+    if (!tank && !PlayerbotAI::IsDps(player))
+        return nullptr;
+    if (room->Combined())
     {
-        target = botAI->GetUnit(*i);
-        if (!target || !target->IsAlive())
+        std::array<Creature*, 3> pieces{room->Chassis, room->Turret, room->Head};
+        std::array<UldMimiron::Part, 3> health{};
+        for (unsigned i = 0; i < pieces.size(); ++i)
+            health[i] = {pieces[i]->GetHealth(), pieces[i]->GetMaxHealth(), !MimironCanAttack(*player, pieces[i])};
+        auto index = UldMimiron::Focus(health, tank, ranged);
+        return index < pieces.size() ? pieces[index] : nullptr;
+    }
+    if (!MimironCanAttack(*player, room->Head))
+        return nullptr;
+    // SmartAI 33836: 63801 detonates within five yards; only ranged
+    // damage may switch to a live, actually engaged Bomb Bot.
+    std::list<Creature*> adds;
+    player->GetCreatureListWithEntryInGrid(adds, std::vector<uint32>{NPC_BOMB_BOT, NPC_ASSAULT_BOT}, 70.0f);
+    if (adds.size() > 32)
+        return nullptr;
+    Creature* bomb = nullptr;
+    Creature* assault = nullptr;
+    for (auto* add : adds)
+    {
+        if (!MimironCanAttack(*player, add))
             continue;
-
-        if (target->GetEntry() == NPC_AERIAL_COMMAND_UNIT)
-            boss = target;
-        else if (target->GetEntry() == NPC_BOMB_BOT)
-            bombBot = target;
-        else if (target->GetEntry() == NPC_ASSAULT_BOT)
-            assaultBot = target;
-    }
-
-    if (PlayerbotAI::IsMainTank(bot) || PlayerbotAI::IsAssistTankOfIndex(bot, 0))
-    {
-        Group* group = bot->GetGroup();
-        if (!group)
-            return false;
-
-        if (bombBot)
-            group->SetTargetIcon(RtiTargetValue::crossIndex, bot->GetGUID(), bombBot->GetGUID());
-        else if (boss)
-            group->SetTargetIcon(RtiTargetValue::crossIndex, bot->GetGUID(), boss->GetGUID());
-
-        if (assaultBot)
+        if (add->GetEntry() == NPC_BOMB_BOT)
         {
-            ObjectGuid skullTarget = group->GetTargetIcon(RtiTargetValue::skullIndex);
-            Unit* skullUnit = botAI->GetUnit(skullTarget);
-            if (!skullTarget || !skullUnit || !skullUnit->IsAlive())
-                group->SetTargetIcon(RtiTargetValue::skullIndex, bot->GetGUID(), assaultBot->GetGUID());
+            auto* summon = add->ToTempSummon();
+            if (ranged && !tank && summon && summon->GetSummonerGUID() == room->Head->GetGUID() &&
+                player->GetExactDist2d(add) > 8 &&
+                (!bomb || player->GetExactDist2d(add) < player->GetExactDist2d(bomb)))
+                bomb = add;
         }
-
-        return true;
+        else if (auto* victim = add->GetVictim() ? add->GetVictim()->ToPlayer() : nullptr;
+                 victim && victim->GetGroup() == player->GetGroup() &&
+                 (!assault || player->GetExactDist2d(add) < player->GetExactDist2d(assault)))
+            assault = add;
     }
-
-    if (AI_VALUE(float, "disperse distance") != 5.0f)
-        SET_AI_VALUE(float, "disperse distance", 5.0f);
-
-    botAI->GetAiObjectContext()->GetValue<std::string>("rti")->Set("cross");
-    return true;
+    if (ranged && !tank)
+        return bomb ? bomb : room->Head;
+    return assault ? assault : !tank && player->IsWithinMeleeRange(room->Head) ? room->Head : nullptr;
 }
 
-bool MimironRocketStrikeAction::isUseful()
+Unit* MimironFocusAction::GetTarget() { return MimironFocus(botAI); }
+bool MimironFocusAction::Execute(Event /*event*/)
 {
-    MimironRocketStrikeTrigger mimironRocketStrikeTrigger(botAI);
-    return mimironRocketStrikeTrigger.IsActive();
+    auto* target = GetTarget();
+    return target && AI_VALUE(Unit*, "current target") != target && Attack(target);
 }
 
-bool MimironRocketStrikeAction::Execute(Event /*event*/)
+bool VezaxVaporAction::Execute(Event /*event*/)
 {
-    Unit* vx001 = nullptr;
-    Unit* aerialCommandUnit = nullptr;
-
-    GuidVector targets = AI_VALUE(GuidVector, "possible targets");
-    Unit* target = nullptr;
-    for (auto i = targets.begin(); i != targets.end(); ++i)
+    auto* boss = AI_VALUE2(Unit*, "find target", "general vezax");
+    if (!boss || boss->GetEntry() != 33271 || !boss->IsAlive() || !boss->IsInCombat() || !bot->IsInCombat() ||
+        bot->GetMapId() != 603 || bot->FindMap() != boss->FindMap() || !bot->InSamePhase(boss) || bot->HasAura(63276) ||
+        bot->IsCrowdControlled() || bot->GetVehicle() || !bot->IsAlive() || boss->GetVictim() == bot ||
+        bot->HasUnitState(UNIT_STATE_NOT_MOVE))
+        return false;
+    // boss_general_vezax.cpp: killing a living vapor disables hard mode. Only
+    // consider the periodic aura on an already defeated summon of this boss.
+    std::list<Creature*> sources;
+    bot->GetCreatureListWithEntryInGrid(sources, 33488, 30.0f);
+    sources.remove_if(
+        [&](Creature* pool)
+        {
+            return !pool || pool->IsAlive() || !pool->IsInWorld() || !pool->InSamePhase(bot) || !pool->ToTempSummon() ||
+                   pool->ToTempSummon()->GetSummonerGUID() != boss->GetGUID() || !pool->HasAura(63323) ||
+                   std::abs(bot->GetPositionZ() - pool->GetPositionZ()) > 3.0f;
+        });
+    if (sources.empty() || sources.size() > 8)
+        return false;
+    auto* nearest = *std::min_element(sources.begin(), sources.end(), [&](Creature* a, Creature* b)
+                                      { return bot->GetExactDist2d(a) < bot->GetExactDist2d(b); });
+    auto* aura = bot->GetAura(63322);
+    auto decision =
+        UldVapor::Decide(bot->GetHealth(), bot->GetMaxHealth(), bot->GetPower(POWER_MANA), bot->GetMaxPower(POWER_MANA),
+                         aura ? aura->GetStackAmount() : 0, bot->GetExactDist2d(nearest), PlayerbotAI::IsTank(bot));
+    if (decision == UldVapor::Step::Wait)
+        return false;
+    bool leave = decision == UldVapor::Step::Leave;
+    if (!leave && (bot->IsNonMeleeSpellCast(false) || !bot->IsWithinLOSInMap(nearest)))
+        return false;
+    float angle = nearest->GetAngle(bot);
+    for (float turn : {0.0f, 0.6f, -0.6f, 1.2f, -1.2f})
     {
-        target = botAI->GetUnit(*i);
-        if (!target || !target->IsAlive())
+        auto radius = leave ? 12.0f : 4.0f;
+        std::array point{nearest->GetPositionX() + radius * std::cos(angle + turn),
+                         nearest->GetPositionY() + radius * std::sin(angle + turn), nearest->GetPositionZ()};
+        auto path = PlayerbotPve::ObservePveGroundPath(*bot, point);
+        if (!path || path->Length > 20 || path->Length < 1)
             continue;
-
-        if (target->GetEntry() == NPC_VX001)
-            vx001 = target;
-        else if (target->GetEntry() == NPC_AERIAL_COMMAND_UNIT)
-            aerialCommandUnit = target;
-    }
-
-    Creature* rocketStrikeN = bot->FindNearestCreature(NPC_ROCKET_STRIKE_N, 100.0f);
-
-    if (!rocketStrikeN)
-        return false;
-
-    if (!vx001 && !aerialCommandUnit)
-    {
-        MoveAway(rocketStrikeN, 10.0f);
-        return true;
-    }
-    else
-    {
-        float init_angle = rocketStrikeN->GetAngle(bot);
-        float distance = 10.0f - bot->GetDistance2d(rocketStrikeN);
-        for (float delta = 0; delta <= M_PI / 2; delta += M_PI / 8)
+        bool clear = true;
+        for (auto* pool : sources)
         {
-            float angle = init_angle + delta;
-            float dx = bot->GetPositionX() + cos(angle) * distance;
-            float dy = bot->GetPositionY() + sin(angle) * distance;
-            float dz = bot->GetPositionZ();
-            if (bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
-                                                               bot->GetPositionZ(), dx, dy, dz))
-            {
-                bot->TeleportTo(target->GetMapId(), dx, dy, dz, target->GetOrientation());
-                return true;
-            }
+            if (!leave && pool == nearest)
+                continue;
+            auto start = pool->GetExactDist2d(bot);
+            if (pool->GetExactDist2d(point[0], point[1]) < 11.0f)
+                clear = false;
+            for (auto const& node : path->Points)
+                if (pool->GetExactDist2d(node[0], node[1]) + 0.1f < std::min(start, 10.0f))
+                    clear = false;
         }
-        return false;
+        if (clear)
+            return MoveTo(603, point[0], point[1], point[2], false, false, false, true,
+                          leave ? MovementPriority::MOVEMENT_FORCED : MovementPriority::MOVEMENT_COMBAT);
     }
-}
-
-bool MimironPhase4MarkDpsAction::Execute(Event /*event*/)
-{
-    Unit* leviathanMkII = nullptr;
-    Unit* vx001 = nullptr;
-    Unit* aerialCommandUnit = nullptr;
-
-    Group* group = bot->GetGroup();
-    if (!group)
-    {
-        return false;
-    }
-
-    GuidVector targets = AI_VALUE(GuidVector, "possible targets");
-    Unit* target = nullptr;
-    for (auto i = targets.begin(); i != targets.end(); ++i)
-    {
-        target = botAI->GetUnit(*i);
-        if (!target || !target->IsAlive())
-            continue;
-
-        if (target->GetEntry() == NPC_LEVIATHAN_MKII)
-            leviathanMkII = target;
-        else if (target->GetEntry() == NPC_VX001)
-            vx001 = target;
-        else if (target->GetEntry() == NPC_AERIAL_COMMAND_UNIT)
-            aerialCommandUnit = target;
-    }
-
-    if (!leviathanMkII || !vx001 || !aerialCommandUnit)
-        return false;
-
-    if (PlayerbotAI::IsMainTank(bot))
-    {
-        Unit* highestHealthUnit = nullptr;
-        uint32 highestHealth = 0;
-        if (leviathanMkII && leviathanMkII->GetHealth() > highestHealth)
-        {
-            highestHealth = leviathanMkII->GetHealth();
-            highestHealthUnit = leviathanMkII;
-        }
-
-        if (vx001 && vx001->GetHealth() > highestHealth)
-        {
-            highestHealth = vx001->GetHealth();
-            highestHealthUnit = vx001;
-        }
-
-        if (aerialCommandUnit && aerialCommandUnit->GetHealth() > highestHealth)
-            highestHealthUnit = aerialCommandUnit;
-
-        group->SetTargetIcon(RtiTargetValue::skullIndex, bot->GetGUID(), highestHealthUnit->GetGUID());
-        if (highestHealthUnit == leviathanMkII)
-        {
-            if (AI_VALUE(std::string, "rti") == "skull")
-                botAI->GetAiObjectContext()->GetValue<std::string>("rti")->Set("skull");
-        }
-        else
-        {
-            group->SetTargetIcon(RtiTargetValue::crossIndex, bot->GetGUID(), leviathanMkII->GetGUID());
-            if (AI_VALUE(std::string, "rti") != "cross")
-                botAI->GetAiObjectContext()->GetValue<std::string>("rti")->Set("cross");
-        }
-
-        botAI->DoSpecificAction("attack rti target");
-        return true;
-    }
-    else
-    {
-        /*if (AI_VALUE(float, "disperse distance") != 0.0f)
-        {
-            SET_AI_VALUE(float, "disperse distance", 0.0f);
-        }*/
-        botAI->GetAiObjectContext()->GetValue<std::string>("rti")->Set("skull");
-        return true;
-    }
-}
-
-bool MimironCheatAction::Execute(Event /*event*/)
-{
-    GuidVector targets = AI_VALUE(GuidVector, "nearest npcs");
-    for (ObjectGuid const& guid : targets)
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || !unit->IsAlive())
-            continue;
-
-        if (unit->GetEntry() == NPC_PROXIMITY_MINE)
-            unit->Kill(bot, unit);
-        else if (unit->GetEntry() == NPC_BOMB_BOT)
-            unit->Kill(bot, unit);
-    }
-
-    return true;
-}
-
-bool VezaxCheatAction::Execute(Event /*event*/)
-{
-    // Restore bot's mana to full
-    uint32 maxMana = bot->GetMaxPower(POWER_MANA);
-    if (maxMana > 0)
-        bot->SetPower(POWER_MANA, maxMana);
-
-    return true;
+    return false;
 }
 
 bool VezaxShadowCrashAction::Execute(Event /*event*/)
@@ -2537,499 +2548,238 @@ bool VezaxMarkOfTheFacelessAction::Execute(Event /*event*/)
                   MovementPriority::MOVEMENT_FORCED, true, false);
 }
 
-bool YoggSaronOminousCloudCheatAction::Execute(Event /*event*/)
+// Yogg-Saron. See paired boss_yoggsaron.cpp for portal, influence,
+// sanity, guardian and brain mechanics. No encounter state or player RTI edits.
+bool YoggGroundAction::Step(Position const& dest)
 {
-    YoggSaronTrigger yoggSaronTrigger(botAI);
-
-    Unit* boss = yoggSaronTrigger.GetSaraIfAlive();
-    if (!boss)
+    YoggSaronTrigger encounter(botAI);
+    if (!encounter.IsYoggSaronFight() || !botAI->CanMove() || bot->GetExactDist(dest) <= 1 ||
+        std::abs(bot->GetPositionZ() - dest.GetPositionZ()) > 12)
         return false;
 
-    Creature* target = boss->FindNearestCreature(NPC_OMINOUS_CLOUD, 25.0f);
-    if (!target || !target->IsAlive())
+    // Plan a short combat step on a complete corridor. Recheck the selected
+    // point with terrain, LOS and the PvE ground observer before normal movement.
+    float z = bot->GetMap()->GetHeight(bot->GetPhaseMask(), dest.GetPositionX(), dest.GetPositionY(),
+                                       dest.GetPositionZ() + 3, true, 10);
+    if (!std::isfinite(z) || std::abs(z - dest.GetPositionZ()) > 6)
         return false;
+    PathGenerator route(bot);
+    route.SetPathLengthLimit(250);
+    if (!route.CalculatePath(dest.GetPositionX(), dest.GetPositionY(), z, false) ||
+        route.GetPathType() != PATHFIND_NORMAL || route.GetPath().size() < 2)
+        return false;
+    auto const& end = route.GetActualEndPosition();
+    if (std::hypot(dest.GetPositionX() - end.x, dest.GetPositionY() - end.y, z - end.z) > 1.5f)
+        return false;
+    std::array<float, 3> point{};
+    for (auto const& p : route.GetPath())
+    {
+        point = {p.x, p.y, p.z};
+        if (bot->GetExactDist(p.x, p.y, p.z) >= 7)
+            break;
+    }
+    auto path = PlayerbotPve::ObservePveGroundPath(*bot, point);
+    if (!path || path->Length < 1 || path->Length > 15)
+        return false;
+    std::list<Creature*> clouds;
+    bot->GetCreatureListWithEntryInGrid(clouds, NPC_OMINOUS_CLOUD, 30);
+    for (auto* cloud : clouds)
+    {
+        if (!cloud->IsAlive() || !cloud->InSamePhase(bot) || !cloud->HasAura(63084))
+            continue;
+        auto prev = path->Start;
+        for (auto const& next : path->Points)
+        {
+            if (next[0] == prev[0] && next[1] == prev[1])
+                continue;
+            if (!UldYoggPolicy::ClearsCloud(prev[0] - cloud->GetPositionX(), prev[1] - cloud->GetPositionY(),
+                                            next[0] - prev[0], next[1] - prev[1],
+                                            8 + bot->GetCombatReach() + cloud->GetCombatReach()))
+                return false;
+            prev = next;
+        }
+    }
+    return MoveTo(bot->GetMapId(), point[0], point[1], point[2], false, false, false, true,
+                  MovementPriority::MOVEMENT_FORCED, true, false);
+}
 
-    target->Kill(bot, target);
-    return true;
+bool YoggGroundAction::Engage(Unit* target)
+{
+    if (!target || !target->IsAlive() || !target->IsInWorld() || target->GetMap() != bot->GetMap() ||
+        !target->InSamePhase(bot) || !bot->IsValidAttackTarget(target) || PlayerbotAI::IsHeal(bot))
+        return false;
+    if (!bot->IsWithinLOSInMap(target) ||
+        (PlayerbotAI::IsMelee(bot) ? !bot->IsWithinMeleeRange(target) : bot->GetDistance(target) > 28))
+    {
+        Position p = target->GetPosition();
+        if (target->GetEntry() == NPC_BRAIN)
+            p = ULDUAR_YOGG_SARON_BRAIN_ROOM_MIDDLE;
+        else
+            p.m_positionZ = bot->GetMap()->GetHeight(bot->GetPhaseMask(), p.GetPositionX(), p.GetPositionY(),
+                                                     bot->GetPositionZ() + 5, true, 12);
+        return Step(p);
+    }
+    return AI_VALUE(Unit*, "current target") != target && Attack(target);
+}
+
+bool YoggSaronAvoidCloudAction::Execute(Event /*event*/)
+{
+    if (!YoggSaronAvoidCloudTrigger(botAI).IsActive())
+        return false;
+    auto* cloud = bot->FindNearestCreature(NPC_OMINOUS_CLOUD, 11);
+    if (!cloud)
+        return false;
+    float away = cloud->GetAngle(bot);
+    for (float turn : {0.0f, 0.6f, -0.6f, 1.2f, -1.2f})
+    {
+        float x = bot->GetPositionX() + 7 * std::cos(away + turn);
+        float y = bot->GetPositionY() + 7 * std::sin(away + turn);
+        float z = bot->GetMap()->GetHeight(bot->GetPhaseMask(), x, y, bot->GetPositionZ() + 4, true, 10);
+        if (Step(Position(x, y, z)))
+            return true;
+    }
+    return false;
 }
 
 bool YoggSaronGuardianPositioningAction::Execute(Event /*event*/)
 {
-    return MoveTo(bot->GetMapId(), ULDUAR_YOGG_SARON_MIDDLE.GetPositionX(), ULDUAR_YOGG_SARON_MIDDLE.GetPositionY(),
-                  ULDUAR_YOGG_SARON_MIDDLE.GetPositionZ(), false, false, false, true,
-                  MovementPriority::MOVEMENT_FORCED, true, false);
+    return YoggSaronGuardianPositioningTrigger(botAI).IsActive() && Step(ULDUAR_YOGG_SARON_MIDDLE);
 }
 
 bool YoggSaronSanityAction::Execute(Event /*event*/)
 {
-    Creature* sanityWell = bot->FindNearestCreature(NPC_SANITY_WELL, 200.0f);
-
-    return MoveTo(bot->GetMapId(), sanityWell->GetPositionX(), sanityWell->GetPositionY(), sanityWell->GetPositionZ(),
-                  false, false, false, true, MovementPriority::MOVEMENT_FORCED,
-                  true, false);
+    if (!YoggSaronSanityTrigger(botAI).IsActive())
+        return false;
+    auto* well = bot->FindNearestCreature(NPC_SANITY_WELL, 100);
+    return well && well->InSamePhase(bot) && bot->GetDistance(well) >= 1 && Step(*well);
 }
 
 bool YoggSaronMarkTargetAction::Execute(Event /*event*/)
 {
-    Group* group = bot->GetGroup();
-    if (!group)
+    if (!YoggSaronMarkTargetTrigger(botAI).IsActive())
         return false;
-
-    YoggSaronTrigger yoggSaronTrigger(botAI);
-    if (yoggSaronTrigger.IsPhase2())
+    bool third = YoggSaronTrigger(botAI).IsPhase3();
+    Unit* choice = nullptr;
+    auto rank = [&](Unit* unit)
     {
-        if (botAI->HasCheat(BotCheatMask::raid))
-        {
-            Unit* crusherTentacle = bot->FindNearestCreature(NPC_CRUSHER_TENTACLE, 200.0f, true);
-            if (crusherTentacle)
-                crusherTentacle->Kill(bot, crusherTentacle);
-        }
-
-        ObjectGuid currentMoonTarget = group->GetTargetIcon(RtiTargetValue::moonIndex);
-        Creature* yogg_saron = bot->FindNearestCreature(NPC_YOGG_SARON, 200.0f, true);
-        if (!currentMoonTarget || currentMoonTarget != yogg_saron->GetGUID())
-        {
-            group->SetTargetIcon(RtiTargetValue::moonIndex, bot->GetGUID(), yogg_saron->GetGUID());
-            return true;
-        }
-
-        ObjectGuid currentSkullTarget = group->GetTargetIcon(RtiTargetValue::skullIndex);
-
-        Creature* nextPossibleTarget = bot->FindNearestCreature(NPC_CONSTRICTOR_TENTACLE, 200.0f, true);
-        if (!nextPossibleTarget)
-        {
-            nextPossibleTarget = bot->FindNearestCreature(NPC_CORRUPTOR_TENTACLE, 200.0f, true);
-            if (!nextPossibleTarget)
-                return false;
-        }
-
-        if (currentSkullTarget)
-        {
-            Unit* currentSkullUnit = botAI->GetUnit(currentSkullTarget);
-
-            if (currentSkullUnit && currentSkullUnit->IsAlive() &&
-                currentSkullUnit->GetGUID() == nextPossibleTarget->GetGUID())
-                return false;
-        }
-
-        group->SetTargetIcon(RtiTargetValue::skullIndex, bot->GetGUID(), nextPossibleTarget->GetGUID());
-    }
-    else if (yoggSaronTrigger.IsPhase3())
+        return std::tuple{UldYoggPolicy::Priority(unit->GetEntry(), third, unit->HasAura(64162)),
+                          third ? unit->GetHealthPct() : bot->GetExactDist(unit), unit->GetGUID()};
+    };
+    // Respect live raid skulls. Never change strategy or icons to force a target.
+    auto* skull = botAI->GetUnit(bot->GetGroup()->GetTargetIcon(RtiTargetValue::skullIndex));
+    if (skull && skull->IsAlive() && bot->IsValidAttackTarget(skull) && std::get<0>(rank(skull)) < 99)
+        return Engage(skull);
+    for (auto const& guid : AI_VALUE(GuidVector, "nearest npcs"))
     {
-        TankFaceStrategy tankFaceStrategy(botAI);
-        if (botAI->HasStrategy(tankFaceStrategy.getName(), BotState::BOT_STATE_COMBAT))
-            botAI->ChangeStrategy(REMOVE_STRATEGY_CHAR + tankFaceStrategy.getName(), BotState::BOT_STATE_COMBAT);
-
-        TankAssistStrategy tankAssistStrategy(botAI);
-        if (!botAI->HasStrategy(tankAssistStrategy.getName(), BotState::BOT_STATE_COMBAT))
-            botAI->ChangeStrategy(ADD_STRATEGY_CHAR + tankAssistStrategy.getName(), BotState::BOT_STATE_COMBAT);
-
-        GuidVector targets = AI_VALUE(GuidVector, "nearest npcs");
-
-        int lowestHealth = std::numeric_limits<int>::max();
-        Unit* lowestHealthUnit = nullptr;
-        for (ObjectGuid const& guid : targets)
-        {
-            Unit* unit = botAI->GetUnit(guid);
-            if (!unit || !unit->IsAlive())
-                continue;
-
-            if ((unit->GetEntry() == NPC_IMMORTAL_GUARDIAN || unit->GetEntry() == NPC_MARKED_IMMORTAL_GUARDIAN) &&
-                unit->GetHealthPct() > 10)
-            {
-                if (unit->GetHealth() < uint32(lowestHealth))
-                {
-                    lowestHealth = unit->GetHealth();
-                    lowestHealthUnit = unit;
-                }
-            }
-        }
-
-        if (lowestHealthUnit)
-        {
-            // Added because lunatic gaze freeze all bots and they can't attack
-            // If someone fix it then this cheat can be removed
-            if (botAI->HasCheat(BotCheatMask::raid))
-                lowestHealthUnit->Kill(bot, lowestHealthUnit);
-            else
-                group->SetTargetIcon(RtiTargetValue::skullIndex, bot->GetGUID(), lowestHealthUnit->GetGUID());
-
-            return true;
-        }
-
-        ObjectGuid currentSkullTarget = group->GetTargetIcon(RtiTargetValue::skullIndex);
-        Unit* currentSkullUnit = nullptr;
-        if (currentSkullTarget)
-            currentSkullUnit = botAI->GetUnit(currentSkullTarget);
-
-        if (!currentSkullUnit || currentSkullUnit->GetEntry() != NPC_YOGG_SARON)
-        {
-            Unit* yoggsaron = AI_VALUE2(Unit*, "find target", "yogg-saron");
-            if (yoggsaron && yoggsaron->IsAlive())
-            {
-                group->SetTargetIcon(RtiTargetValue::skullIndex, bot->GetGUID(), yoggsaron->GetGUID());
-                return true;
-            }
-        }
-
-        return false;
+        auto* unit = botAI->GetUnit(guid);
+        if (unit && unit->IsAlive() && unit->InSamePhase(bot) && bot->IsValidAttackTarget(unit) &&
+            std::get<0>(rank(unit)) < 99 && (!choice || rank(unit) < rank(choice)))
+            choice = unit;
     }
-
-    return false;
+    if (!choice && third)
+        choice = bot->GetInstanceScript()->GetCreature(12);
+    return Engage(choice);
 }
 
 bool YoggSaronBrainLinkAction::Execute(Event /*event*/)
 {
-    Group* group = bot->GetGroup();
-    if (!group)
+    if (!YoggSaronBrainLinkTrigger(botAI).IsActive())
         return false;
-
-    for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
+    Player* partner = nullptr;
+    for (auto* ref = bot->GetGroup()->GetFirstMember(); ref; ref = ref->next())
     {
-        Player* player = gref->GetSource();
-        if (player && player->IsAlive() && player->HasAura(SPELL_BRAIN_LINK) && player->GetGUID() != bot->GetGUID())
-            return MoveNear(player, 10.0f, MovementPriority::MOVEMENT_FORCED);
+        auto* p = ref->GetSource();
+        if (!p || p == bot || !p->IsAlive() || !p->IsInWorld() || p->GetMap() != bot->GetMap() ||
+            !p->InSamePhase(bot) || std::abs(p->GetPositionZ() - bot->GetPositionZ()) > 10 ||
+            !p->HasAura(SPELL_BRAIN_LINK))
+            continue;
+        if (partner)
+            return false;
+        partner = p;
     }
-
-    return false;
+    return partner && bot->GetDistance(partner) > 16 && Step(*partner);
 }
 
 bool YoggSaronMoveToEnterPortalAction::Execute(Event /*event*/)
 {
-    Group* group = bot->GetGroup();
-    if (!group)
-        return false;
-
-    bool isInBrainRoomTeam = false;
-    int portalNumber = 0;
-    int brainRoomTeamCount = 10;
-    if (bot->GetRaidDifficulty() == Difficulty::RAID_DIFFICULTY_10MAN_NORMAL)
-        brainRoomTeamCount = 4;
-
-    Player* master = botAI->GetMaster();
-    if (master && !PlayerbotAI::IsTank(master))
-    {
-        portalNumber++;
-        brainRoomTeamCount--;
-    }
-
-    for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
-    {
-        Player* member = gref->GetSource();
-        if (!member || !member->IsAlive() || PlayerbotAI::IsTank(member) || botAI->GetMaster()->GetGUID() == member->GetGUID())
-            continue;
-
-        portalNumber++;
-        if (member->GetGUID() == bot->GetGUID())
-        {
-            isInBrainRoomTeam = true;
-            break;
-        }
-
-        brainRoomTeamCount--;
-        if (brainRoomTeamCount == 0)
-            break;
-    }
-
-    if (!isInBrainRoomTeam)
-        return false;
-
-    Position assignedPortalPosition = yoggPortalLoc[portalNumber - 1];
-
-    botAI->GetAiObjectContext()->GetValue<std::string>("rti")->Set("diamond");
-
-    if (botAI->HasCheat(BotCheatMask::raid))
-    {
-        return bot->TeleportTo(bot->GetMapId(), assignedPortalPosition.GetPositionX(),
-                                      assignedPortalPosition.GetPositionY(),
-                        assignedPortalPosition.GetPositionZ(), bot->GetOrientation());
-    }
-    else
-    {
-        return MoveNear(bot->GetMapId(), assignedPortalPosition.GetPositionX(),
-                               assignedPortalPosition.GetPositionY(),
-                 assignedPortalPosition.GetPositionZ(), sPlayerbotAIConfig.ContactDistance,
-                 MovementPriority::MOVEMENT_FORCED);
-    }
-}
-
-bool YoggSaronFallFromFloorAction::Execute(Event /*event*/)
-{
-    std::string rtiMark = AI_VALUE(std::string, "rti");
-    if (rtiMark == "skull")
-    {
-        return bot->TeleportTo(bot->GetMapId(), ULDUAR_YOGG_SARON_BOSS_ROOM_RESTORE_POINT.GetPositionX(),
-                               ULDUAR_YOGG_SARON_BOSS_ROOM_RESTORE_POINT.GetPositionY(),
-                               ULDUAR_YOGG_SARON_BOSS_ROOM_RESTORE_POINT.GetPositionZ(),
-                               ULDUAR_YOGG_SARON_BOSS_ROOM_RESTORE_POINT.GetOrientation());
-    }
-    if (rtiMark == "cross")
-    {
-        return bot->TeleportTo(bot->GetMapId(), ULDUAR_YOGG_SARON_STORMWIND_KEEPER_MIDDLE.GetPositionX(),
-                               ULDUAR_YOGG_SARON_STORMWIND_KEEPER_MIDDLE.GetPositionY(),
-                               ULDUAR_YOGG_SARON_STORMWIND_KEEPER_MIDDLE.GetPositionZ(),
-                               bot->GetOrientation());
-    }
-    if (rtiMark == "circle")
-    {
-        return bot->TeleportTo(bot->GetMapId(), ULDUAR_YOGG_SARON_ICECROWN_CITADEL_MIDDLE.GetPositionX(),
-                               ULDUAR_YOGG_SARON_ICECROWN_CITADEL_MIDDLE.GetPositionY(),
-                               ULDUAR_YOGG_SARON_ICECROWN_CITADEL_MIDDLE.GetPositionZ(), bot->GetOrientation());
-    }
-    if (rtiMark == "star")
-    {
-        return bot->TeleportTo(bot->GetMapId(), ULDUAR_YOGG_SARON_CHAMBER_OF_ASPECTS_MIDDLE.GetPositionX(),
-                               ULDUAR_YOGG_SARON_CHAMBER_OF_ASPECTS_MIDDLE.GetPositionY(),
-                               ULDUAR_YOGG_SARON_CHAMBER_OF_ASPECTS_MIDDLE.GetPositionZ(), bot->GetOrientation());
-    }
-    return false;
-}
-
-bool YoggSaronBossRoomMovementCheatAction::Execute(Event /*event*/)
-{
-    FollowMasterStrategy followMasterStrategy(botAI);
-    if (botAI->HasStrategy(followMasterStrategy.getName(), BotState::BOT_STATE_NON_COMBAT))
-        botAI->ChangeStrategy(REMOVE_STRATEGY_CHAR + followMasterStrategy.getName(), BotState::BOT_STATE_NON_COMBAT);
-
-    if (!botAI->HasCheat(BotCheatMask::raid))
-        return false;
-
-    Group* group = bot->GetGroup();
-    if (!group)
-        return false;
-
-    ObjectGuid currentSkullTarget = group->GetTargetIcon(RtiTargetValue::skullIndex);
-
-    if (!currentSkullTarget)
-        return false;
-
-    Unit* currentSkullUnit = botAI->GetUnit(currentSkullTarget);
-
-    if (!currentSkullUnit || !currentSkullUnit->IsAlive())
-        return false;
-
-    return bot->TeleportTo(bot->GetMapId(), currentSkullUnit->GetPositionX(), currentSkullUnit->GetPositionY(),
-                           currentSkullUnit->GetPositionZ(), bot->GetOrientation());
+    auto* portal = YoggSaronTrigger(botAI).AssignedPortal();
+    return portal && bot->GetExactDist(portal) > 2 && Step(*portal);
 }
 
 bool YoggSaronUsePortalAction::Execute(Event /*event*/)
 {
-    Creature* assignedPortal = bot->FindNearestCreature(NPC_DESCEND_INTO_MADNESS, 2.0f, true);
-    if (!assignedPortal)
-        return false;
-
-    FollowMasterStrategy followMasterStrategy(botAI);
-    if (botAI->HasStrategy(followMasterStrategy.getName(), BotState::BOT_STATE_NON_COMBAT))
-        botAI->ChangeStrategy(ADD_STRATEGY_CHAR + followMasterStrategy.getName(), BotState::BOT_STATE_NON_COMBAT);
-
-    return assignedPortal->HandleSpellClick(bot);
+    auto* p = YoggSaronTrigger(botAI).AssignedPortal();
+    // SpellHandler.cpp HandleSpellClick -> boss_yoggsaron_descend_portal.
+    // Recompute after each consumed portal. Only the script moves the player.
+    return p && bot->GetExactDist(p) <= 2 && bot->IsWithinLOSInMap(p) && p->HasNpcFlag(UNIT_NPC_FLAG_SPELLCLICK) &&
+           bot->CanSeeSpellClickOn(p) && p->HandleSpellClick(bot);
 }
 
 bool YoggSaronIllusionRoomAction::Execute(Event /*event*/)
 {
-    YoggSaronTrigger yoggSaronTrigger(botAI);
-
-    bool resultSetRtiMark = SetRtiMark(yoggSaronTrigger);
-    bool resultSetIllusionRtiTarget = SetIllusionRtiTarget(yoggSaronTrigger);
-    bool resultSetBrainRtiTarget = SetBrainRtiTarget(yoggSaronTrigger);
-
-    return resultSetRtiMark || resultSetIllusionRtiTarget || resultSetBrainRtiTarget;
-}
-
-bool YoggSaronIllusionRoomAction::SetRtiMark(YoggSaronTrigger yoggSaronTrigger)
-{
-    if (AI_VALUE(std::string, "rti") == "diamond")
-    {
-        if (yoggSaronTrigger.IsInStormwindKeeperIllusion())
-        {
-            botAI->GetAiObjectContext()->GetValue<std::string>("rti")->Set("cross");
-            return true;
-        }
-        else if (yoggSaronTrigger.IsInIcecrownKeeperIllusion())
-        {
-            botAI->GetAiObjectContext()->GetValue<std::string>("rti")->Set("circle");
-            return true;
-        }
-        else if (yoggSaronTrigger.IsInChamberOfTheAspectsIllusion())
-        {
-            botAI->GetAiObjectContext()->GetValue<std::string>("rti")->Set("star");
-            return true;
-        }
-    }
-    return false;
-}
-
-bool YoggSaronIllusionRoomAction::SetIllusionRtiTarget(YoggSaronTrigger yoggSaronTrigger)
-{
-    Unit* currentRtiTarget = yoggSaronTrigger.GetIllusionRoomRtiTarget();
-    if (currentRtiTarget)
+    YoggSaronTrigger encounter(botAI);
+    if (!YoggSaronIllusionRoomTrigger(botAI).IsActive())
         return false;
-
-    Unit* nextRtiTarget = yoggSaronTrigger.GetNextIllusionRoomRtiTarget();
-    if (!nextRtiTarget)
+    auto* brain = encounter.Brain();
+    if (!brain || !brain->AI())
         return false;
-
-    // If proper adds handling in illusion room will be implemented, then this can be removed
-    if (botAI->HasCheat(BotCheatMask::raid))
+    // boss_yoggsaron_influence_tentacle applies Grim Reprisal to the
+    // disguised NPCs before the first hit. Exclude actors and Laughing Skulls.
+    Unit* choice = nullptr;
+    for (auto const& guid : AI_VALUE(GuidVector, "nearest npcs"))
     {
-        bot->TeleportTo(bot->GetMapId(), nextRtiTarget->GetPositionX(), nextRtiTarget->GetPositionY(),
-                        nextRtiTarget->GetPositionZ(), bot->GetOrientation());
-
-        Unit::DealDamage(bot->GetSession()->GetPlayer(), nextRtiTarget, nextRtiTarget->GetHealth(), nullptr,
-                         DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, nullptr, false, true);
+        auto* unit = botAI->GetUnit(guid);
+        if (!unit || !unit->IsAlive() || !unit->IsCreature() || unit->GetPositionZ() > 270 || !unit->InSamePhase(bot) ||
+            !unit->HasAura(63305) || !bot->IsValidAttackTarget(unit))
+            continue;
+        if (!choice || bot->GetExactDist(unit) < bot->GetExactDist(choice))
+            choice = unit;
     }
-    else
-    {
-        Group* group = bot->GetGroup();
-        if (!group)
-            return false;
+    if (choice)
+        return Engage(choice);
 
-        uint8 rtiIndex = RtiTargetValue::GetRtiIndex(AI_VALUE(std::string, "rti"));
-        group->SetTargetIcon(rtiIndex, bot->GetGUID(), nextRtiTarget->GetGUID());
-    }
-
-    return true;
-}
-
-bool YoggSaronIllusionRoomAction::SetBrainRtiTarget(YoggSaronTrigger yoggSaronTrigger)
-{
-    if (AI_VALUE(std::string, "rti") == "square" || !yoggSaronTrigger.IsMasterIsInBrainRoom())
+    uint32 illusion = brain->AI()->GetData(2);  // DATA_GET_CURRENT_ILLUSION
+    auto entry = UldYoggPolicy::Door(illusion);
+    auto* door = entry ? brain->FindNearestGameObject(entry, 150) : nullptr;
+    if (!door || !door->isSpawned() || !door->InSamePhase(bot) ||
+        !UldYoggPolicy::EnterBrain(illusion, door->GetEntry(), door->GetGoState() == GO_STATE_ACTIVE,
+                                   brain->FindCurrentSpellBySpellId(SPELL_INDUCE_MADNESS) != nullptr, false))
         return false;
-
-    botAI->GetAiObjectContext()->GetValue<std::string>("rti")->Set("square");
-
-    Group* group = bot->GetGroup();
-    if (!group)
-        return false;
-
-    Creature* brain = bot->FindNearestCreature(NPC_BRAIN, 200.0f, true);
-    if (!brain)
-        return false;
-
-    group->SetTargetIcon(RtiTargetValue::squareIndex, bot->GetGUID(), brain->GetGUID());
-
-    Position entrancePosition = yoggSaronTrigger.GetIllusionRoomEntrancePosition();
-
-    if (botAI->HasCheat(BotCheatMask::raid))
-    {
-        if (Unit const* master = botAI->GetMaster())
-        {
-            Position masterPosition = master->GetPosition();
-            bot->TeleportTo(bot->GetMapId(), masterPosition.GetPositionX(), masterPosition.GetPositionY(),
-                            masterPosition.GetPositionZ(), bot->GetOrientation());
-        }
-        else
-        {
-            bot->TeleportTo(bot->GetMapId(), entrancePosition.GetPositionX(), entrancePosition.GetPositionY(),
-                            entrancePosition.GetPositionZ(), bot->GetOrientation());
-        }
-    }
-    else
-    {
-        MoveTo(bot->GetMapId(), entrancePosition.GetPositionX(), entrancePosition.GetPositionY(),
-            entrancePosition.GetPositionZ(), false, false, false, true, MovementPriority::MOVEMENT_FORCED, true,
-            false);
-    }
-
-    botAI->DoSpecificAction("attack rti target");
-    return true;
+    return Engage(brain);
 }
 
 bool YoggSaronMoveToExitPortalAction::Execute(Event /*event*/)
 {
-    GameObject* portal = bot->FindNearestGameObject(GO_FLEE_TO_THE_SURFACE_PORTAL, 100.0f);
-    if (!portal)
+    if (!YoggSaronTrigger(botAI).ExitDue())
         return false;
-
-    if (botAI->HasCheat(BotCheatMask::raid))
-        bot->TeleportTo(bot->GetMapId(), portal->GetPositionX(), portal->GetPositionY(), portal->GetPositionZ(),
-                               bot->GetOrientation());
-    else
-        MoveTo(bot->GetMapId(), portal->GetPositionX(), portal->GetPositionY(), portal->GetPositionZ(), false,
-                      false, false, true, MovementPriority::MOVEMENT_FORCED,
-                      true, false);
-
-    if (bot->GetDistance2d(portal) > 2.0f)
+    auto* portal = bot->FindNearestGameObject(GO_FLEE_TO_THE_SURFACE_PORTAL, 200);
+    if (!portal || !portal->isSpawned() || !portal->InSamePhase(bot))
         return false;
-
+    // Mirror WorldSession::HandleGameObjectUseOpcode. Retry until the actual
+    // floor changes. Never infer a successful return from the Use call.
+    if (!portal->IsWithinDistInMap(bot, portal->GetInteractionDistance()) || !bot->IsWithinLOSInMap(portal))
+        return Step(*portal);
+    if (!bot->CanUseGameObjectNow() || !portal->CanBeUsedDirectlyBy(bot))
+        return false;
     portal->Use(bot);
-
-    botAI->GetAiObjectContext()->GetValue<std::string>("rti")->Set("skull");
     return true;
 }
 
 bool YoggSaronLunaticGazeAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "yogg-saron");
-    if (!boss || !boss->IsAlive())
+    if (!YoggSaronLunaticGazeTrigger(botAI).IsActive())
         return false;
-
-    float angle = bot->GetAngle(boss);
-    float newAngle = Position::NormalizeOrientation(angle + M_PI);  // Add 180 degrees (PI radians)
-    bot->SetFacingTo(newAngle);
-
-    if (PlayerbotAI::IsRangedDps(bot))
-    {
-        if (AI_VALUE(std::string, "rti") != "cross")
-            botAI->GetAiObjectContext()->GetValue<std::string>("rti")->Set("cross");
-    }
+    auto* boss = bot->GetInstanceScript()->GetCreature(12);
+    if (!boss || !bot->HasInArc(static_cast<float>(M_PI), boss))
+        return false;
+    bot->SetFacingTo(Position::NormalizeOrientation(bot->GetAngle(boss) + static_cast<float>(M_PI)));
     return true;
 }
 
 bool YoggSaronPhase3PositioningAction::Execute(Event /*event*/)
 {
-    if (PlayerbotAI::IsRanged(bot))
-    {
-        if (botAI->HasCheat(BotCheatMask::raid))
-        {
-            return bot->TeleportTo(bot->GetMapId(), ULDUAR_YOGG_SARON_PHASE_3_RANGED_SPOT.GetPositionX(),
-                            ULDUAR_YOGG_SARON_PHASE_3_RANGED_SPOT.GetPositionY(),
-                            ULDUAR_YOGG_SARON_PHASE_3_RANGED_SPOT.GetPositionZ(),
-                            bot->GetOrientation());
-        }
-        else
-        {
-            return MoveTo(bot->GetMapId(), ULDUAR_YOGG_SARON_PHASE_3_RANGED_SPOT.GetPositionX(),
-                   ULDUAR_YOGG_SARON_PHASE_3_RANGED_SPOT.GetPositionY(),
-                   ULDUAR_YOGG_SARON_PHASE_3_RANGED_SPOT.GetPositionZ(), false,
-                   false, false, true, MovementPriority::MOVEMENT_FORCED, true, false);
-        }
-    }
-
-    if (PlayerbotAI::IsMelee(bot) && !PlayerbotAI::IsTank(bot))
-    {
-        if (botAI->HasCheat(BotCheatMask::raid))
-        {
-            return bot->TeleportTo(bot->GetMapId(), ULDUAR_YOGG_SARON_PHASE_3_MELEE_SPOT.GetPositionX(),
-                            ULDUAR_YOGG_SARON_PHASE_3_MELEE_SPOT.GetPositionY(),
-                            ULDUAR_YOGG_SARON_PHASE_3_MELEE_SPOT.GetPositionZ(), bot->GetOrientation());
-        }
-        else
-        {
-            return MoveTo(bot->GetMapId(), ULDUAR_YOGG_SARON_PHASE_3_MELEE_SPOT.GetPositionX(),
-                   ULDUAR_YOGG_SARON_PHASE_3_MELEE_SPOT.GetPositionY(),
-                   ULDUAR_YOGG_SARON_PHASE_3_MELEE_SPOT.GetPositionZ(), false, false, false, true,
-                   MovementPriority::MOVEMENT_FORCED, true, false);
-        }
-    }
-
-    if (PlayerbotAI::IsTank(bot))
-    {
-        if (bot->GetDistance(ULDUAR_YOGG_SARON_PHASE_3_MELEE_SPOT) > 30.0f)
-        {
-            if (botAI->HasCheat(BotCheatMask::raid))
-            {
-                return bot->TeleportTo(bot->GetMapId(), ULDUAR_YOGG_SARON_PHASE_3_MELEE_SPOT.GetPositionX(),
-                                       ULDUAR_YOGG_SARON_PHASE_3_MELEE_SPOT.GetPositionY(),
-                                       ULDUAR_YOGG_SARON_PHASE_3_MELEE_SPOT.GetPositionZ(), bot->GetOrientation());
-            }
-        }
-
-        return MoveTo(bot->GetMapId(), ULDUAR_YOGG_SARON_PHASE_3_MELEE_SPOT.GetPositionX(),
-                      ULDUAR_YOGG_SARON_PHASE_3_MELEE_SPOT.GetPositionY(),
-                      ULDUAR_YOGG_SARON_PHASE_3_MELEE_SPOT.GetPositionZ(), false, false, false, true,
-                      MovementPriority::MOVEMENT_FORCED, true, false);
-    }
-
-    return false;
+    if (!YoggSaronPhase3PositioningTrigger(botAI).IsActive())
+        return false;
+    return Step(PlayerbotAI::IsRanged(bot) ? ULDUAR_YOGG_SARON_PHASE_3_RANGED_SPOT
+                                           : ULDUAR_YOGG_SARON_PHASE_3_MELEE_SPOT);
 }

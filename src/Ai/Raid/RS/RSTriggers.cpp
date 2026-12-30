@@ -243,8 +243,11 @@ bool RsHalionConsumptionTrigger::IsActive()
     if (!RsHalionInTwilight(bot))
         return false;
 
-    if (!bot->HasAura(SPELL_MARK_OF_CONSUMPTION) && !bot->HasAura(SPELL_SOUL_CONSUMPTION))
+    if (!RsHalionHasConsumption(bot))
+    {
+        RubySanctumHelpers::RsState(bot->GetInstanceId()).clearedForConsumption.erase(bot->GetGUID());
         return false;
+    }
 
     return RsHalionTwilightBoss(botAI) != nullptr;
 }
@@ -263,13 +266,11 @@ bool RsHalionCutterTrigger::IsActive()
 
 bool RsHalionHealConsumptionTrigger::IsActive()
 {
-    if (!PlayerbotAI::IsHeal(bot) || !RsHalionInTwilight(bot))
+    if (!PlayerbotAI::IsHeal(bot))
         return false;
 
-    if (!RsHalionIsPhase3(botAI))
-        return false;
-
-    return RsHalionConsumptionHealTarget(botAI) != nullptr;
+    return RsHalionDispelTarget(*botAI) ||
+           (RsHalionInTwilight(bot) && RsHalionTwilightBoss(botAI) && RsHalionConsumptionHealTarget(botAI));
 }
 
 bool RsTrashAddsTrigger::IsActive()

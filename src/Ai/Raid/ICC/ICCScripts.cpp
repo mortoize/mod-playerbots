@@ -104,7 +104,8 @@ public:
         if (!caster || !spellInfo)
             return;
 
-        if (spellInfo->Id != SPELL_VILE_GAS_H)
+        if (spellInfo->Id != SPELL_VILE_GAS_H && spellInfo->Id != 71218 && spellInfo->Id != 73019 &&
+            spellInfo->Id != 73020)
             return;
 
         // Professor Putricide casts vile gas from the balcony during Rotface

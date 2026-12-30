@@ -16,6 +16,7 @@ class RaidVoATriggerContext : public NamedObjectContext<Trigger>
 public:
     RaidVoATriggerContext()
     {
+        creators["voa assigned taunt"] = &RaidVoATriggerContext::assigned_taunt;
         creators["emalon mark boss trigger"] = &RaidVoATriggerContext::emalon_mark_boss_trigger;
         creators["emalon lighting nova trigger"] = &RaidVoATriggerContext::emalon_lighting_nova_trigger;
         creators["emalon overcharge trigger"] = &RaidVoATriggerContext::emalon_overcharge_trigger;
@@ -25,6 +26,7 @@ public:
     }
 
 private:
+    static Trigger* assigned_taunt(PlayerbotAI* botAI) { return new VoATauntTrigger(botAI); }
     static Trigger* emalon_mark_boss_trigger(PlayerbotAI* botAI) { return new EmalonMarkBossTrigger(botAI); }
     static Trigger* emalon_lighting_nova_trigger(PlayerbotAI* botAI) { return new EmalonLightingNovaTrigger(botAI); }
     static Trigger* emalon_overcharge_trigger(PlayerbotAI* botAI) { return new EmalonOverchargeTrigger(botAI); }

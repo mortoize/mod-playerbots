@@ -12,6 +12,8 @@
 #include "Trigger.h"
 #include "UldBossHelper.h"
 
+bool UlduarTankHandoff(PlayerbotAI* ai, Unit* boss, uint32 expected, bool execute);
+
 //
 // Flame Levi
 //
@@ -256,69 +258,37 @@ public:
 //
 // Mimiron
 //
-class MimironShockBlastTrigger : public Trigger
+bool MimironMoveNeeded(PlayerbotAI* ai, bool spacing);
+Unit* MimironFocus(PlayerbotAI* ai);
+
+class MimironAvoidanceTrigger : public Trigger
 {
 public:
-    MimironShockBlastTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mimiron shock blast trigger") {}
+    MimironAvoidanceTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mimiron avoidance trigger") {}
     bool IsActive() override;
 };
 
-class MimironPhase1PositioningTrigger : public Trigger
+class MimironFocusTrigger : public Trigger
 {
 public:
-    MimironPhase1PositioningTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mimiron phase 1 positioning trigger") {}
+    MimironFocusTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mimiron focus trigger") {}
     bool IsActive() override;
 };
 
-class MimironP3Wx2LaserBarrageTrigger : public Trigger
+class MimironSpacingTrigger : public Trigger
 {
 public:
-    MimironP3Wx2LaserBarrageTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mimiron p3wx2 laser barrage trigger") {}
-    bool IsActive() override;
-};
-
-class MimironRapidBurstTrigger : public Trigger
-{
-public:
-    MimironRapidBurstTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mimiron rapid burst trigger") {}
-    bool IsActive() override;
-};
-
-class MimironAerialCommandUnitTrigger : public Trigger
-{
-public:
-    MimironAerialCommandUnitTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mimiron aerial command unit trigger") {}
-    bool IsActive() override;
-};
-
-class MimironRocketStrikeTrigger : public Trigger
-{
-public:
-    MimironRocketStrikeTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mimiron rocket strike trigger") {}
-    bool IsActive() override;
-};
-
-class MimironPhase4MarkDpsTrigger : public Trigger
-{
-public:
-    MimironPhase4MarkDpsTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mimiron phase 4 mark dps trigger") {}
-    bool IsActive() override;
-};
-
-class MimironCheatTrigger : public Trigger
-{
-public:
-    MimironCheatTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mimiron cheat trigger") {}
+    MimironSpacingTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mimiron spacing trigger") {}
     bool IsActive() override;
 };
 
 //
 // General Vezax
 //
-class VezaxCheatTrigger : public Trigger
+class VezaxVaporTrigger : public Trigger
 {
 public:
-    VezaxCheatTrigger(PlayerbotAI* botAI) : Trigger(botAI, "vezax cheat trigger") {}
+    VezaxVaporTrigger(PlayerbotAI* botAI) : Trigger(botAI, "vezax vapor trigger") {}
     bool IsActive() override;
 };
 
@@ -349,22 +319,17 @@ public:
     bool IsPhase2();
     bool IsPhase3();
     bool IsInBrainLevel();
-    bool IsInIllusionRoom();
-    bool IsInStormwindKeeperIllusion();
-    bool IsInIcecrownKeeperIllusion();
-    bool IsInChamberOfTheAspectsIllusion();
-    bool IsMasterIsInIllusionGroup();
-    bool IsMasterIsInBrainRoom();
-    Position GetIllusionRoomEntrancePosition();
-    Unit* GetIllusionRoomRtiTarget();
-    Unit* GetNextIllusionRoomRtiTarget();
+    Creature* AssignedPortal();
+    Creature* Brain();
+    bool ExitDue();
+    bool GuardianOnMe();
     Unit* GetSaraIfAlive();
 };
 
-class YoggSaronOminousCloudCheatTrigger : public YoggSaronTrigger
+class YoggSaronAvoidCloudTrigger : public YoggSaronTrigger
 {
 public:
-    YoggSaronOminousCloudCheatTrigger(PlayerbotAI* botAI) : YoggSaronTrigger(botAI, "yogg-saron ominous cloud cheat trigger") {}
+    YoggSaronAvoidCloudTrigger(PlayerbotAI* botAI) : YoggSaronTrigger(botAI, "yogg-saron avoid cloud trigger") {}
     bool IsActive() override;
 };
 
@@ -417,20 +382,6 @@ public:
     bool IsActive() override;
 };
 
-class YoggSaronFallFromFloorTrigger : public YoggSaronTrigger
-{
-public:
-    YoggSaronFallFromFloorTrigger(PlayerbotAI* botAI) : YoggSaronTrigger(botAI, "yogg-saron fall from floor trigger") {}
-    bool IsActive() override;
-};
-
-class YoggSaronBossRoomMovementCheatTrigger : public YoggSaronTrigger
-{
-public:
-    YoggSaronBossRoomMovementCheatTrigger(PlayerbotAI* botAI) : YoggSaronTrigger(botAI, "yogg-saron boss room movement cheat trigger") {}
-    bool IsActive() override;
-};
-
 class YoggSaronUsePortalTrigger : public YoggSaronTrigger
 {
 public:
@@ -444,10 +395,6 @@ public:
     YoggSaronIllusionRoomTrigger(PlayerbotAI* botAI) : YoggSaronTrigger(botAI, "yogg-saron illusion room trigger") {}
     bool IsActive() override;
 
-private:
-    bool GoToBrainRoomRequired();
-    bool SetRtiMarkRequired();
-    bool SetRtiTargetRequired();
 };
 
 class YoggSaronMoveToExitPortalTrigger : public YoggSaronTrigger

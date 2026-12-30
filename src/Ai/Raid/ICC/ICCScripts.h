@@ -83,10 +83,10 @@ struct IccInstanceState
     std::map<ObjectGuid, uint32> festergutGooWaitUntil;
     DefileCastInfo defileCast;
     VileGasVictim rotfaceVileGas;
-    std::map<ObjectGuid, uint32> rotfaceVileGasWaitUntil;
+    ObjectGuid rotfaceDispelTarget;
+    uint32 rotfaceDispelTime = 0;
     std::map<ObjectGuid, uint32> lastTauntMs;
     std::map<ObjectGuid, uint32> lastCcMs;
-    std::map<ObjectGuid, uint32> lastBuffMs;
     uint32 lastBossCombatMs = 0;
     uint32 lastLifecycleMs = 0;
 
@@ -130,8 +130,6 @@ struct IccInstanceState
     std::map<ObjectGuid, std::shared_ptr<IccBpcGroupState const>> bpcGroups;
 
     SpreadSlotState fgSlotState;
-
-    std::map<ObjectGuid, int32> rfExplosionSlotMemory;
 
     std::map<ObjectGuid, BloatDir> ppBloatLastDir;
 };

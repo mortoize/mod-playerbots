@@ -10,6 +10,22 @@
 #include "GenericTriggers.h"
 #include "Trigger.h"
 
+class PlayerbotAI;
+class Unit;
+
+Unit* VoAEmalonTarget(PlayerbotAI* ai, bool marker);
+Unit* VoAEmalonNova(PlayerbotAI* ai);
+Unit* VoAEmalonRecovery(PlayerbotAI* ai);
+Unit* VoATauntTarget(PlayerbotAI* ai);
+uint32 VoATauntSpell(PlayerbotAI* ai);
+
+class VoATauntTrigger : public Trigger
+{
+public:
+    VoATauntTrigger(PlayerbotAI* botAI) : Trigger(botAI, "voa assigned taunt") {}
+    bool IsActive() override;
+};
+
 enum VoAIDs
 {
     // Emalon the Storm Watcher

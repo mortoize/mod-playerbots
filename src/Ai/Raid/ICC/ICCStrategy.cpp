@@ -5,8 +5,12 @@
  */
 
 #include "ICCStrategy.h"
+
 #include "ICCEncounterContext.h"
 #include "ICCMultipliers.h"
+#include "IccDeathwhisperPolicy.h"
+#include "InstanceScript.h"
+#include "ObjectAccessor.h"
 #include "Playerbots.h"
 
 void RaidIccStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
@@ -243,6 +247,18 @@ void RaidIccStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)
 
 void RaidIccStrategy::AppendTargetExclusions(GuidSet& exclusions, TargetValueExclusionType type)
 {
+    auto* player = botAI->GetBot();
+    if (auto* instance = player->GetInstanceScript();
+        player->GetMapId() == 631 && instance && player->GetGroup() && instance->GetBossState(1) == IN_PROGRESS)
+        if (auto* boss = ObjectAccessor::GetCreature(*player, instance->GetGuidData(1)))
+        {
+            if (type == TargetValueExclusionType::DpsTarget && IccDeathwhisperPolicy::Throttle(*player, *boss))
+                exclusions.insert(boss->GetGUID());
+            for (auto const& slot : player->GetGroup()->GetMemberSlots())
+                if (IccDeathwhisperPolicy::Controlled(ObjectAccessor::GetPlayer(*player, slot.guid), *boss))
+                    exclusions.insert(slot.guid);
+        }
+
     IccBpcBotState const state = botAI->GetAiObjectContext()->GetValue<IccBpcBotState>("icc bpc state")->Get();
     if (!state.Group)
         return;

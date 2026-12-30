@@ -30,6 +30,7 @@
 #include "DynamicObject.h"
 #include "EncounterCastObserver.h"
 #include "EncounterHelpers.h"
+#include "EncounterMarkers.h"
 #include "Engine.h"
 #include "FoodActions.h"
 #include "GameGraveyard.h"
@@ -1926,8 +1927,14 @@ protected:
         EXPECT_FALSE(bridge.ObserveRaidArrival(proposal, transit, run, MonotonicNow()));
         EXPECT_FALSE(transit.Dispatched);
         EXPECT_EQ(transit.Confirmed, 0u);
+        auto* marker = _supportPlayers.front();
         auto* last = _supportPlayers.back();
+        ASSERT_TRUE(EncounterHelpers::SetBotEncounterIcon(marker, group, 7, last->GetGUID()));
+        EXPECT_EQ(group->GetTargetIcon(7), last->GetGUID());
         last->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        EXPECT_FALSE(EncounterHelpers::SetBotEncounterIcon(marker, group, 7, ObjectGuid::Empty));
+        EXPECT_FALSE(EncounterHelpers::SetBotEncounterIcon(marker, group, 7, marker->GetGUID()));
+        EXPECT_EQ(group->GetTargetIcon(7), last->GetGUID());
         EXPECT_FALSE(ObservePveRaidPortalAtActor(*last, 2848, 249, difficulty));
         EXPECT_FALSE(bridge.ObserveRaidTransitRoster(proposal, transit));
         EXPECT_FALSE(bridge.ValidateFormationOwner(proposal, raw, run, MonotonicNow()));
@@ -2886,6 +2893,26 @@ protected:
                 EXPECT_TRUE(_player->IsStopped());
                 EXPECT_EQ(_player->GetPositionX(), support[0]);
             }
+            // Original positions from the second controller trial. In the actual
+            // native mesh the first point is about 0.45 yd off the player's feet.
+            std::array const ledge{280.248f, -52.9655f, 25.8149f};
+            _player->Relocate(ledge[0], ledge[1], ledge[2], 0.0f);
+            PveGroundPathDiagnostic projection;
+            auto full = ObservePveGroundPath(*_player, {295.806f, -45.5709f, 24.6786f}, &projection);
+            ASSERT_TRUE(full) << projection.Reason << " group=" << bool(_player->GetGroup())
+                              << " projected=" << projection.NativeStart[0] << "/" << projection.NativeStart[1];
+            ASSERT_TRUE(projection.StartRebased);
+            auto offset = std::hypot(projection.NativeStart[0] - ledge[0], projection.NativeStart[1] - ledge[1]);
+            EXPECT_GT(offset, 0.4f);
+            EXPECT_LE(offset, 0.5f);
+            ASSERT_FALSE(full->Points.empty());
+            EXPECT_EQ(full->Points.front(), ledge);
+            auto regroup = ObservePveLivingRouteStep(*_player, {289.892f, -46.5832f, 24.6786f}, &projection);
+            ASSERT_TRUE(regroup) << projection.Reason;
+            EXPECT_EQ(regroup->Start, ledge);
+            EXPECT_LE(regroup->Length, 6);
+            EXPECT_EQ(_player->GetPositionX(), ledge[0]);
+            RecordProperty("native_uk_forge_ledge_offset_milliyards", static_cast<int>(offset * 1000));
             RecordProperty("native_uk_forge_ramp_support_starts", 2);
             RecordProperty("native_uk_stair_climb_subdivisions", diagnostic.ClimbSubdivisions);
             RecordProperty("native_uk_stair_supplied_positions", 1);

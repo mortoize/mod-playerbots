@@ -18,6 +18,7 @@ class RaidVoAActionContext : public NamedObjectContext<Action>
 public:
     RaidVoAActionContext()
     {
+        creators["voa assigned taunt"] = &RaidVoAActionContext::assigned_taunt;
         creators["emalon mark boss action"] = &RaidVoAActionContext::emalon_mark_boss_action;
         creators["emalon lighting nova action"] = &RaidVoAActionContext::emalon_lighting_nova_action;
         creators["emalon overcharge action"] = &RaidVoAActionContext::emalon_overcharge_action;
@@ -27,6 +28,7 @@ public:
     }
 
 private:
+    static Action* assigned_taunt(PlayerbotAI* botAI) { return new VoATauntAction(botAI); }
     static Action* emalon_mark_boss_action(PlayerbotAI* botAI) { return new EmalonMarkBossAction(botAI); }
     static Action* emalon_lighting_nova_action(PlayerbotAI* botAI) { return new EmalonLightingNovaAction(botAI); }
     static Action* emalon_overcharge_action(PlayerbotAI* botAI) { return new EmalonOverchargeAction(botAI); }

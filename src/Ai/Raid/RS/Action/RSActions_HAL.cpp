@@ -4,20 +4,156 @@
  * or (at your option) any later version.
  */
 
-#include "ObjectAccessor.h"
-#include "Pet.h"
-#include "Playerbots.h"
-#include "RSActions.h"
-#include "RSScripts.h"
-#include "ThreatManager.h"
-#include "Timer.h"
-#include "Vehicle.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <map>
+#include <tuple>
 #include <utility>
 #include <vector>
+
+#include "EncounterMarkers.h"
+#include "LFG.h"
+#include "ObjectAccessor.h"
+#include "Pet.h"
+#include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
+#include "Playerbots.h"
+#include "RSActions.h"
+#include "RSScripts.h"
+#include "RsNativePolicy.h"
+#include "Spell.h"
+#include "SpellHistory.h"
+#include "SpellMgr.h"
+#include "SupportExecutionPolicy.h"
+#include "Timer.h"
+#include "Vehicle.h"
+#include "WorldSession.h"
+
+namespace
+{
+bool Autonomous(Player& player)
+{
+    auto* ai = sPlayerbotsMgr.GetLifecycleAI(&player);
+    auto guid = player.GetGUID();
+    return ai && player.GetSession() && player.GetSession()->GetSessionOrigin() == SessionOrigin::Headless &&
+           player.IsAlive() && player.IsInWorld() && player.GetMapId() == RS_MAP_RUBY_SANCTUM && player.GetGroup() &&
+           !player.IsBeingTeleported() && !player.IsDuringRemoveFromWorld() && !player.GetCharmerGUID() &&
+           !player.GetVehicle() && !ai->GetSupportState().IsPaused() && !ai->GetSupportState().Intent() &&
+           !ai->GetSupportState().DueIntent() && !PlayerbotAdmin::IsBlocked(guid) && !PlayerbotAdmin::IsHeld(guid) &&
+           !PlayerbotAdmin::IsSaving(guid);
+}
+
+bool TankRole(Player& player)
+{
+    if (PlayerbotAI::IsTank(&player))
+        return true;
+
+    if (auto* group = player.GetGroup())
+        for (auto const& slot : group->GetMemberSlots())
+            if (slot.guid == player.GetGUID())
+                return (slot.roles & lfg::PLAYER_ROLE_TANK) || (slot.flags & MEMBER_FLAG_MAINTANK);
+
+    return false;
+}
+
+bool Ready(PlayerbotAI& ai, uint32 id, Unit* target)
+{
+    Player& bot = *ai.GetBot();
+    auto const* info = sSpellMgr->GetSpellInfo(id);
+    return info && target && target->IsAlive() && target->IsInWorld() && target->GetMap() == bot.GetMap() &&
+           target->InSamePhase(&bot) && !bot.IsNonMeleeSpellCast(false) && bot.HasActiveSpell(id) &&
+           !bot.GetSpellHistory()->HasCooldown(id) && !bot.GetSpellHistory()->HasGlobalCooldown(info) &&
+           !target->IsImmunedToSpell(info, &bot) && PlayerbotPve::SupportExecutionPolicy::AllowSpell(ai, id, target) &&
+           ai.CanCastSpell(id, target);
+}
+}  // namespace
+
+bool RsCastClassTaunt(PlayerbotAI* botAI, Player* bot, Unit* target)
+{
+    if (!bot || !botAI || botAI->GetBot() != bot || !target || !target->IsCreature() || !Autonomous(*bot) ||
+        !PlayerbotAI::IsTank(bot) || !target->IsAlive() || !target->IsInWorld() || target->GetMap() != bot->GetMap() ||
+        !bot->InSamePhase(target) || !bot->IsValidAttackTarget(target) || target->IsControlledByPlayer() ||
+        !target->IsInCombat() || target->GetVictim() == bot || target->HasAuraType(SPELL_AURA_MOD_TAUNT))
+        return false;
+
+    auto* victim = target->GetVictim() ? target->GetVictim()->ToPlayer() : nullptr;
+    if (victim && TankRole(*victim))
+    {
+        // Only General Zarithrian uses Cleave Armor (boss_general_zarithrian.cpp).
+        auto stacks = [&](Player* player)
+        {
+            auto* aura = player->GetAura(74367, target->GetGUID());
+            return aura ? aura->GetStackAmount() : 0;
+        };
+        bool pair = victim->GetGroup() == bot->GetGroup() && Autonomous(*victim) && !botAI->GetMaster() &&
+                    !sPlayerbotsMgr.GetLifecycleAI(victim)->GetMaster() && bot->IsWithinMeleeRange(target);
+        if (!RsNativePolicy::Swap(target->GetEntry(), stacks(victim), stacks(bot), pair))
+            return false;
+    }
+
+    uint32 id = 0;
+    switch (bot->getClass())
+    {
+        case CLASS_PALADIN:
+            id = RS_SPELL_TAUNT_PALADIN;
+            break;
+        case CLASS_DEATH_KNIGHT:
+            id = RS_SPELL_TAUNT_DK;
+            break;
+        case CLASS_DRUID:
+            id = RS_SPELL_TAUNT_DRUID;
+            break;
+        case CLASS_WARRIOR:
+            id = RS_SPELL_TAUNT_WARRIOR;
+            break;
+        default:
+            return false;
+    }
+    return Ready(*botAI, id, target) && botAI->CastSpell(id, target);
+}
+
+bool RsTankMitigate(PlayerbotAI& ai, Unit& boss)
+{
+    Player& bot = *ai.GetBot();
+    bool blade = boss.GetEntry() == NPC_BALTHARUS_THE_WARBORN || boss.GetEntry() == NPC_BALTHARUS_THE_WARBORN_CLONE;
+    bool twilight = boss.GetEntry() == NPC_TWILIGHT_HALION;
+    if ((!blade && !twilight && boss.GetEntry() != NPC_HALION) || !Autonomous(bot) || !PlayerbotAI::IsTank(&bot) ||
+        !boss.IsAlive() || !boss.IsInWorld() || !boss.IsInCombat() || boss.GetMap() != bot.GetMap() ||
+        !bot.InSamePhase(&boss) || !bot.IsValidAttackTarget(&boss))
+        return false;
+
+    auto* spell = boss.GetCurrentSpell(CURRENT_GENERIC_SPELL);
+    unsigned cast = spell ? spell->GetSpellInfo()->Id : 0;
+    bool danger = RsNativePolicy::Threatening(blade, boss.HasAura(75125), twilight, cast);
+    bool covered = false;
+    for (uint32 id : {33206, 47788, 6940, 70940, 871, 498, 48792, 22812, 61336})
+        if (bot.HasAura(id))
+            covered = true;
+
+    if (!RsNativePolicy::Mitigate(danger, boss.GetVictim() == &bot, bot.GetHealthPct(), covered))
+        return false;
+
+    uint32 id = 0;
+    switch (bot.getClass())
+    {
+        case CLASS_WARRIOR:
+            id = 871;
+            break;
+        case CLASS_PALADIN:
+            id = 498;
+            break;
+        case CLASS_DEATH_KNIGHT:
+            id = 48792;
+            break;
+        case CLASS_DRUID:
+            id = 22812;
+            break;
+        default:
+            return false;
+    }
+    return Ready(ai, id, &bot) && ai.CastSpell(id, &bot);
+}
 
 bool RsHalionTankPositionAction::Execute(Event )
 {
@@ -28,19 +164,13 @@ bool RsHalionTankPositionAction::Execute(Event )
     if (!boss || !boss->IsInCombat())
         return false;
 
-    context->GetValue<std::string>("rti")->Set("skull");
-
     if (bot->GetTarget() != boss->GetGUID())
         bot->SetTarget(boss->GetGUID());
 
     std::vector<Unit*> adds;
     RsHalionCollectAdds(botAI, adds);
-
-    if (botAI->HasCheat(BotCheatMask::raid))
-    {
-        for (Unit* add : adds)
-            RsForceThreat(add, bot);
-    }
+    if (!botAI->GetMaster())
+        context->GetValue<std::string>("rti")->Set(adds.empty() ? "skull" : "star");
 
     if (Group* group = bot->GetGroup())
     {
@@ -84,24 +214,21 @@ bool RsHalionTankPositionAction::Execute(Event )
         }
 
         if (skullTarget && group->GetTargetIcon(RtiTargetValue::skullIndex) != skullTarget->GetGUID())
-            group->SetTargetIcon(RtiTargetValue::skullIndex, bot->GetGUID(), skullTarget->GetGUID());
+            EncounterHelpers::SetBotEncounterIcon(bot, group, RtiTargetValue::skullIndex, skullTarget->GetGUID());
 
         if (!adds.empty())
         {
             if (group->GetTargetIcon(RtiTargetValue::starIndex) != boss->GetGUID())
-                group->SetTargetIcon(RtiTargetValue::starIndex, bot->GetGUID(), boss->GetGUID());
+                EncounterHelpers::SetBotEncounterIcon(bot, group, RtiTargetValue::starIndex, boss->GetGUID());
         }
         else if (!group->GetTargetIcon(RtiTargetValue::starIndex).IsEmpty())
         {
-            group->SetTargetIcon(RtiTargetValue::starIndex, bot->GetGUID(), ObjectGuid::Empty);
+            EncounterHelpers::SetBotEncounterIcon(bot, group, RtiTargetValue::starIndex, ObjectGuid::Empty);
         }
     }
 
-    if (botAI->HasCheat(BotCheatMask::raid) && boss->GetVictim() != bot)
-    {
-        ThreatManager& mgr = boss->GetThreatMgr();
-        mgr.AddThreat(bot, 1000000.0f, nullptr, true, true);
-    }
+    if (RsTankMitigate(*botAI, *boss) || RsCastClassTaunt(botAI, bot, boss))
+        return true;
 
     bool const committed = RsHalionTankMeteorCommitted(botAI);
     Position const& home = committed ? RS_HALION_TANK_METEOR_SPOT : RS_HALION_TANK_POSITION;
@@ -110,9 +237,6 @@ bool RsHalionTankPositionAction::Execute(Event )
     {
         if (committed)
             bot->CastStop();
-
-        if (committed && !bot->HasAura(RS_SPELL_NITRO_BOOSTS))
-            bot->AddAura(RS_SPELL_NITRO_BOOSTS, bot);
 
         return MoveTo(bot->GetMapId(), home.GetPositionX(), home.GetPositionY(), home.GetPositionZ(),
                       false, false, false, true, MovementPriority::MOVEMENT_FORCED, true, false);
@@ -148,10 +272,8 @@ bool RsHalionAvoidConesAction::Execute(Event )
                 pet->AttackStop();
     }
 
-    if (melee && addsUp)
-        context->GetValue<std::string>("rti")->Set("star");
-    else
-        context->GetValue<std::string>("rti")->Set("skull");
+    if (!botAI->GetMaster())
+        context->GetValue<std::string>("rti")->Set(melee && addsUp ? "star" : "skull");
 
     if (melee && bot->GetTarget() != boss->GetGUID())
         bot->SetTarget(boss->GetGUID());
@@ -222,8 +344,6 @@ bool RsHalionCombustionAction::Execute(Event )
 {
     if (RsHalionHasCombustion(bot) && RsHalionCombustionAtSpot(bot))
     {
-        bot->RemoveAurasDueToSpell(SPELL_FIERY_COMBUSTION, ObjectGuid::Empty, 0, AURA_REMOVE_BY_EXPIRE);
-        bot->RemoveAurasDueToSpell(SPELL_MARK_OF_COMBUSTION, ObjectGuid::Empty, 0, AURA_REMOVE_BY_EXPIRE);
         return false;
     }
 
@@ -240,9 +360,6 @@ bool RsHalionCombustionAction::Execute(Event )
         }
         return false;
     }
-
-    if (!bot->HasAura(RS_SPELL_NITRO_BOOSTS))
-        bot->AddAura(RS_SPELL_NITRO_BOOSTS, bot);
 
     Position const& spot = RsHalionCombustionSpot(bot);
 
@@ -265,7 +382,6 @@ bool RsHalionMeteorAction::Execute(Event )
         return false;
 
     bot->CastStop();
-    botAI->Reset();
 
     Position const& target = RsHalionMeteorSpot(bot->GetInstanceId());
     Position const& mid = RS_HALION_METEOR_MID;
@@ -298,19 +414,69 @@ bool RsHalionStartPositionAction::Execute(Event )
                   MovementPriority::MOVEMENT_COMBAT);
 }
 
+namespace
+{
+Unit* PriorityAdd(PlayerbotAI& ai, bool tank)
+{
+    Player& bot = *ai.GetBot();
+    if (!Autonomous(bot) || ai.GetMaster() || RsHalionInTwilight(&bot) || !RsHalionEngaged(&ai) ||
+        RsHalionHasCombustion(&bot) || RsHalionMeteorShouldRally(&bot))
+        return nullptr;
+
+    std::vector<Unit*> adds;
+    RsHalionCollectAdds(&ai, adds);
+    Unit* best = nullptr;
+    ObjectGuid marked = bot.GetGroup()->GetTargetIcon(RtiTargetValue::skullIndex);
+    for (Unit* add : adds)
+    {
+        if (!add->IsInCombat() || !bot.IsValidAttackTarget(add) || !bot.IsWithinLOSInMap(add))
+            continue;
+
+        if (!tank && add->GetGUID() == marked)
+            return add;
+
+        auto priority = [&](Unit* unit)
+        {
+            auto* victim = unit->GetVictim() ? unit->GetVictim()->ToPlayer() : nullptr;
+            return std::tuple(tank && (!victim || TankRole(*victim)), unit->GetEntry() != NPC_LIVING_INFERNO,
+                              unit->GetGUID());
+        };
+        if (!best || priority(add) < priority(best))
+            best = add;
+    }
+
+    return best;
+}
+}  // namespace
+
 bool RsHalionAddsAction::Execute(Event )
 {
-    return false;
+    if (PlayerbotAI::IsTank(bot) || PlayerbotAI::IsHeal(bot) || PlayerbotAI::IsMelee(bot))
+        return false;
+
+    auto* add = PriorityAdd(*botAI, false);
+    return add && bot->GetVictim() != add && Attack(add);
 }
 
 bool RsHalionAddTankAction::Execute(Event )
 {
-    return false;
+    if (!PlayerbotAI::IsTank(bot) || RsHalionAddTank(botAI) != bot)
+        return false;
+
+    auto* add = PriorityAdd(*botAI, true);
+    if (!add)
+        return false;
+
+    if (RsCastClassTaunt(botAI, bot, add))
+        return true;
+
+    return bot != RsHalionBossTank(botAI) && bot->GetVictim() != add && Attack(add);
 }
 
 bool RsHalionEnterPortalAction::Execute(Event )
 {
-    if (PlayerbotAI::IsMainTank(bot))
+    if (PlayerbotAI::IsMainTank(bot) || !Autonomous(*bot) || RsHalionHasCombustion(bot) ||
+        RsHalionHasConsumption(bot) || bot->IsNonMeleeSpellCast(false))
         return false;
 
     Unit* physBoss = RsHalionAnyPhysicalBoss(botAI);
@@ -349,25 +515,14 @@ bool RsHalionEnterPortalAction::Execute(Event )
         return false;
     }
 
-    auto& botPortalTarget = RubySanctumHelpers::RsState(bot->GetInstanceId()).botPortalTarget;
-    ObjectGuid const botGuid = bot->GetGUID();
+    if (!p3TwilightExit && !RsHalionEnteringTwilight(botAI, bot))
+        return false;
 
-    GameObject* portal = nullptr;
-    auto cachedIt = botPortalTarget.find(botGuid);
-    if (cachedIt != botPortalTarget.end())
-    {
-        portal = ObjectAccessor::GetGameObject(*bot, cachedIt->second);
-        if (!portal)
-            botPortalTarget.erase(cachedIt);
-    }
-
-    if (!portal)
-    {
-        portal = RsHalionFindPortal(botAI);
-        if (!portal)
-            return false;
-        botPortalTarget[botGuid] = portal->GetGUID();
-    }
+    GameObject* portal = RsHalionFindPortal(botAI);
+    if (!portal || !portal->isSpawned() || !portal->IsInWorld() || portal->GetMap() != bot->GetMap() ||
+        !portal->InSamePhase(bot) || portal->GetGoType() != GAMEOBJECT_TYPE_GOOBER ||
+        !RsNativePolicy::Portal(p3TwilightExit, portal->GetEntry(), portal->GetGOInfo()->goober.spellId))
+        return false;
 
     bool const isFirstCrosser = (p3TwilightExit || phase3) ? false : (RsHalionFirstCrosser(botAI) == bot);
     if (!isFirstCrosser && !p3TwilightExit && !phase3)
@@ -429,45 +584,38 @@ bool RsHalionEnterPortalAction::Execute(Event )
             }
         }
 
-        if (p3TwilightExit && RsHalionCutterShouldMove(bot->GetInstanceId()) &&
-            !bot->HasAura(RS_SPELL_MAGIC_BARRIER))
+        if (p3TwilightExit && RsHalionCutterShouldMove(bot->GetInstanceId()))
         {
-            bot->AddAura(RS_SPELL_MAGIC_BARRIER, bot);
-            ObjectGuid const barrierGuid = bot->GetGUID();
-            botAI->AddTimedEvent([barrierGuid]()
+            Unit* boss = RsHalionTwilightBoss(botAI);
+            std::vector<std::pair<Unit*, Unit*>> pairs;
+            if (!boss || !RsHalionCollectOrbPairs(boss, pairs))
+                return false;
+
+            for (auto const& [a, b] : pairs)
             {
-                if (Player* p = ObjectAccessor::FindPlayer(barrierGuid))
-                    p->RemoveAura(RS_SPELL_MAGIC_BARRIER);
-            }, 5000);
+                auto from = RsHalionBeamSignedDist(bot->GetPositionX(), bot->GetPositionY(), a, b);
+                auto to = RsHalionBeamSignedDist(goalX, goalY, a, b);
+                if (!RsNativePolicy::ClearBeam(from, to, RS_HALION_CUTTER_BOT_CLEAR))
+                    return false;
+            }
         }
 
+        RubySanctumHelpers::RsState(bot->GetInstanceId()).botPortalTarget[bot->GetGUID()] = portal->GetGUID();
         return MoveTo(bot->GetMapId(), goalX, goalY, portal->GetPositionZ(),
                       false, false, false, false, MovementPriority::MOVEMENT_FORCED);
     }
 
-    botPortalTarget.erase(botGuid);
-    botAI->RemoveShapeshift();
+    if (!bot->IsWithinLOSInMap(portal) ||
+        bot->GetGameObjectIfCanInteractWith(portal->GetGUID(), GAMEOBJECT_TYPE_GOOBER) != portal)
+        return false;
+
     bot->GetMotionMaster()->Clear();
     bot->StopMoving();
     bot->SetFacingToObject(portal);
 
+    // The core applies or removes Twilight Realm through the portal spell.
+    RubySanctumHelpers::RsState(bot->GetInstanceId()).botPortalTarget.erase(bot->GetGUID());
     portal->Use(bot);
-
-    if (p3TwilightExit)
-        bot->RemoveAura(SPELL_TWILIGHT_REALM);
-
-    if (!p3TwilightExit && !phase3)
-    {
-        bot->AddAura(RS_SPELL_MAGIC_BARRIER, bot);
-
-        ObjectGuid const guid = bot->GetGUID();
-        botAI->AddTimedEvent([guid]()
-        {
-            if (Player* p = ObjectAccessor::FindPlayer(guid))
-                p->RemoveAura(RS_SPELL_MAGIC_BARRIER);
-        }, 5000);
-    }
-
     return true;
 }
 
@@ -486,18 +634,14 @@ bool RsHalionP2TankPositionAction::Execute(Event )
     if (Group* group = bot->GetGroup())
     {
         if (group->GetTargetIcon(RtiTargetValue::crossIndex) != boss->GetGUID())
-            group->SetTargetIcon(RtiTargetValue::crossIndex, bot->GetGUID(), boss->GetGUID());
+            EncounterHelpers::SetBotEncounterIcon(bot, group, RtiTargetValue::crossIndex, boss->GetGUID());
     }
 
-    if (botAI->HasCheat(BotCheatMask::raid))
-    {
-        ThreatManager& mgr = boss->GetThreatMgr();
-        if (boss->GetVictim() != bot)
-            mgr.AddThreat(bot, 1000000.0f, nullptr, true, true);
-        mgr.FixateTarget(bot);
-    }
+    if (RsTankMitigate(*botAI, *boss) || RsCastClassTaunt(botAI, bot, boss))
+        return true;
 
-    context->GetValue<std::string>("rti")->Set("cross");
+    if (!botAI->GetMaster())
+        context->GetValue<std::string>("rti")->Set("cross");
 
     float const distToBoss = bot->GetExactDist2d(boss->GetPositionX(), boss->GetPositionY());
     if (std::fabs(distToBoss - RS_HALION_CUTTER_FLANK_DIST) > 2.0f)
@@ -563,7 +707,8 @@ bool RsHalionP2AvoidConesAction::Execute(Event )
                       MovementPriority::MOVEMENT_COMBAT);
     }
 
-    context->GetValue<std::string>("rti")->Set("cross");
+    if (!botAI->GetMaster())
+        context->GetValue<std::string>("rti")->Set("cross");
 
     Player* tank = RsHalionTwilightTank(botAI);
     if (!tank)
@@ -696,16 +841,6 @@ bool RsHalionConsumptionAction::Execute(Event )
         return false;
     }
 
-    if (RsHalionIsPhase3(botAI) && bot->HealthBelowPct(RS_HALION_CONSUMPTION_HOLD_PCT))
-    {
-        if (bot->GetMotionMaster()->GetCurrentMovementGeneratorType() == POINT_MOTION_TYPE)
-        {
-            bot->GetMotionMaster()->Clear();
-            bot->StopMoving();
-        }
-        return false;
-    }
-
     Unit* boss = RsHalionTwilightBoss(botAI);
     if (!boss)
         return false;
@@ -720,17 +855,12 @@ bool RsHalionConsumptionAction::Execute(Event )
         clearedForConsumption.insert(botGuid);
     }
 
-    if (!bot->HasAura(RS_SPELL_NITRO_BOOSTS))
-        bot->AddAura(RS_SPELL_NITRO_BOOSTS, bot);
-
     float const bossX = boss->GetPositionX();
     float const bossY = boss->GetPositionY();
     float const distToBoss = bot->GetExactDist2d(bossX, bossY);
 
     if (distToBoss >= RS_HALION_CONSUMPTION_OUT_DIST - RS_HALION_CONSUMPTION_OUT_REACH)
     {
-        bot->RemoveAurasDueToSpell(SPELL_SOUL_CONSUMPTION, ObjectGuid::Empty, 0, AURA_REMOVE_BY_EXPIRE);
-        bot->RemoveAurasDueToSpell(SPELL_MARK_OF_CONSUMPTION, ObjectGuid::Empty, 0, AURA_REMOVE_BY_EXPIRE);
         return false;
     }
 
@@ -803,15 +933,95 @@ bool RsHalionConsumptionAction::Execute(Event )
     return false;
 }
 
+namespace
+{
+// Spell.dbc: the periodic debuffs are magic and the stacking marks are curses.
+// boss_halion.cpp creates the ground effect through spell_halion_marks_aura.
+uint32 DispelSpell(PlayerbotAI& ai, Player* member, Unit& boss, bool twilight)
+{
+    uint32 magic = twilight ? SPELL_SOUL_CONSUMPTION : SPELL_FIERY_COMBUSTION;
+    uint32 curse = twilight ? SPELL_MARK_OF_CONSUMPTION : SPELL_MARK_OF_COMBUSTION;
+    if (member->HasAura(magic, boss.GetGUID()))
+        for (uint32 id : {988, 527, 4987})
+            if (Ready(ai, id, member))
+                return id;
+
+    if (member->HasAura(curse))
+        for (uint32 id : {2782, 51886})
+            if (Ready(ai, id, member))
+                return id;
+
+    return 0;
+}
+}  // namespace
+
+Player* RsHalionDispelTarget(PlayerbotAI& ai)
+{
+    auto* bot = ai.GetBot();
+    if (!Autonomous(*bot) || !PlayerbotAI::IsHeal(bot) || RsHalionCutterBeamDanger(&ai, bot))
+        return nullptr;
+
+    bool twilight = RsHalionInTwilight(bot);
+    Unit* boss = twilight ? RsHalionTwilightBoss(&ai) : RsHalionAnyPhysicalBoss(&ai);
+    if (!boss || !boss->IsAlive() || !boss->IsInCombat() || !bot->InSamePhase(boss))
+        return nullptr;
+
+    for (auto* ref = bot->GetGroup()->GetFirstMember(); ref; ref = ref->next())
+    {
+        auto* member = ref->GetSource();
+        if (!member || !member->IsInWorld() || !member->IsAlive() || member->GetMap() != bot->GetMap() ||
+            !member->InSamePhase(bot) || !bot->IsFriendlyTo(member) || !bot->IsWithinLOSInMap(member))
+            continue;
+
+        auto magic = twilight ? SPELL_SOUL_CONSUMPTION : SPELL_FIERY_COMBUSTION;
+        auto mark = twilight ? SPELL_MARK_OF_CONSUMPTION : SPELL_MARK_OF_COMBUSTION;
+        if (!member->HasAura(magic, boss->GetGUID()) || !member->HasAura(mark, member->GetGUID()))
+            continue;
+
+        bool isolated = true;
+        for (auto* otherRef = bot->GetGroup()->GetFirstMember(); otherRef; otherRef = otherRef->next())
+        {
+            Player* other = otherRef->GetSource();
+            if (other && other != member && other->IsInWorld() && other->IsAlive() &&
+                other->GetMap() == member->GetMap() && other->InSamePhase(member) && member->GetExactDist2d(other) < 15)
+            {
+                isolated = false;
+                break;
+            }
+        }
+
+        bool edge = twilight ? RsHalionConsumptionAtSpot(&ai, member) : RsHalionCombustionPlayerSafe(member);
+        if (RsNativePolicy::Dispel(RsHalionInTwilight(member) == twilight, member->HasAura(mark, member->GetGUID()),
+                                   edge, isolated, member->HasAura(magic, boss->GetGUID())) &&
+            DispelSpell(ai, member, *boss, twilight))
+            return member;
+    }
+    return nullptr;
+}
+
 bool RsHalionHealConsumptionAction::Execute(Event )
 {
+    if (!Autonomous(*bot) || !PlayerbotAI::IsHeal(bot))
+        return false;
+
+    bool twilight = RsHalionInTwilight(bot);
+    if (auto* member = RsHalionDispelTarget(*botAI))
+    {
+        Unit* boss = twilight ? RsHalionTwilightBoss(botAI) : RsHalionAnyPhysicalBoss(botAI);
+        uint32 id = boss ? DispelSpell(*botAI, member, *boss, twilight) : 0;
+        return id && botAI->CastSpell(id, member);
+    }
+
+    if (!twilight)
+        return false;
+
     Player* target = RsHalionConsumptionHealTarget(botAI);
     if (!target)
         return false;
 
-    if (bot->GetExactDist2d(target) > 36.0f)
-        return MoveTo(bot->GetMapId(), target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(),
-                      false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
+    if (target->GetMap() != bot->GetMap() || !target->IsInWorld() || !bot->InSamePhase(target) ||
+        !bot->IsFriendlyTo(target) || !bot->IsWithinLOSInMap(target))
+        return false;
 
     switch (bot->getClass())
     {

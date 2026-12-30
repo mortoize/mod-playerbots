@@ -5,6 +5,8 @@
  */
 
 #include "FoSActions.h"
+
+#include "EncounterMarkers.h"
 #include "FoSTriggers.h"
 #include "Playerbots.h"
 #include "ThreatHelpers.h"
@@ -42,7 +44,7 @@ bool AttackCorruptedSoulFragmentAction::Execute(Event /*event*/)
                 ObjectGuid currentSkullGuid = group->GetTargetIcon(7);
                 if (currentSkullGuid.IsEmpty() || currentSkullGuid != unit->GetGUID())
                 {
-                    group->SetTargetIcon(7, bot->GetGUID(), unit->GetGUID());  // 7 = skull
+                    EncounterHelpers::SetBotEncounterIcon(bot, group, 7, unit->GetGUID());  // 7 = skull
                 }
             }
             break;

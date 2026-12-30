@@ -5,189 +5,107 @@
  */
 
 #include "VoAActions.h"
-#include "Define.h"
-#include "Event.h"
-#include "Group.h"
-#include "ObjectGuid.h"
-#include "Player.h"
-#include "Playerbots.h"
-#include "Unit.h"
-#include "VoATriggers.h"
 
-const Position VOA_EMALON_RESTORE_POSITION = Position(-221.8f, -243.8f, 96.8f, 4.7f);
+#include <cmath>
+
+#include "Creature.h"
+#include "EncounterMarkers.h"
+#include "Group.h"
+#include "Map.h"
+#include "Playerbots.h"
+#include "PveGroundPath.h"
+#include "SupportExecutionPolicy.h"
+#include "VoATriggers.h"
 
 bool EmalonMarkBossAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "emalon the storm watcher");
-    if (!boss || !boss->IsAlive())
-    {
-        return false;
-    }
-
-    bool isMainTank = PlayerbotAI::IsMainTank(bot);
-    Unit* mainTankUnit = AI_VALUE(Unit*, "main tank");
-    Player* mainTank = mainTankUnit ? mainTankUnit->ToPlayer() : nullptr;
-
-    if (mainTank && !GET_PLAYERBOT_AI(mainTank))  // Main tank is a real player
-    {
-        // Iterate through the first 3 bot tanks to assign the Skull marker
-        for (int i = 0; i < 3; ++i)
-        {
-            if (PlayerbotAI::IsAssistTankOfIndex(bot, i) && GET_PLAYERBOT_AI(bot))  // Bot is a valid tank
-            {
-                Group* group = bot->GetGroup();
-                if (group && boss)
-                {
-                    int8 skullIndex = 7;  // Skull
-                    ObjectGuid currentSkullTarget = group->GetTargetIcon(skullIndex);
-
-                    // If there's no skull set yet, or the skull is on a different target, set boss
-                    if (!currentSkullTarget || (boss->GetGUID() != currentSkullTarget))
-                    {
-                        group->SetTargetIcon(skullIndex, bot->GetGUID(), boss->GetGUID());
-                        return true;
-                    }
-                }
-                break;  // Stop after finding the first valid bot tank
-            }
-        }
-    }
-    else if (isMainTank)  // Bot is the main tank
-    {
-        Group* group = bot->GetGroup();
-        if (group)
-        {
-            int8 skullIndex = 7;  // Skull
-            ObjectGuid currentSkullTarget = group->GetTargetIcon(skullIndex);
-
-            // If there's no skull set yet, or the skull is on a different target, set the Eonar's Gift
-            if (!currentSkullTarget || (boss->GetGUID() != currentSkullTarget))
-            {
-                group->SetTargetIcon(skullIndex, bot->GetGUID(), boss->GetGUID());
-                return true;
-            }
-        }
-    }
-
-    return false;
+    auto* target = VoAEmalonTarget(botAI, true);
+    return target && EncounterHelpers::SetBotEncounterIcon(bot, bot->GetGroup(), 7, target->GetGUID());
 }
 
-bool EmalonMarkBossAction::isUseful()
-{
-    EmalonMarkBossTrigger emalonMarkBossTrigger(botAI);
-    return emalonMarkBossTrigger.IsActive();
-}
+bool EmalonMarkBossAction::isUseful() { return VoAEmalonTarget(botAI, true) != nullptr; }
 
 bool EmalonLightingNovaAction::Execute(Event /*event*/)
 {
-    const float radius = 25.0f;  // 20 yards + 5 yard for safety for 10 man. For 25man there is no maximum range but 25 yards should be ok
-
-    Unit* boss = AI_VALUE2(Unit*, "find target", "emalon the storm watcher");
-    if (!boss)
+    auto* boss = VoAEmalonNova(botAI);
+    if (!boss || bot->IsFalling() || bot->IsCrowdControlled() || bot->HasUnitState(UNIT_STATE_NOT_MOVE) ||
+        bot->GetTransport() || !PlayerbotPve::SupportExecutionPolicy::AllowAction(*botAI, *this))
         return false;
-
-    float currentDistance = bot->GetDistance2d(boss);
-
-    if (currentDistance < radius)
+    float angle = boss->GetAngle(bot);
+    float initial = bot->GetExactDist2d(boss);
+    for (float turn : {0.0f, 0.45f, -0.45f, 0.9f, -0.9f})
     {
-        return MoveAway(boss, radius - currentDistance);
+        float x = bot->GetPositionX() + 5.5f * std::cos(angle + turn);
+        float y = bot->GetPositionY() + 5.5f * std::sin(angle + turn);
+        float z = bot->FindMap()->GetHeight(bot->GetPhaseMask(), x, y, bot->GetPositionZ() + 1.0f, true, 3.0f);
+        if (!std::isfinite(z) || std::abs(z - bot->GetPositionZ()) > 1.5f)
+            continue;
+        auto path = PlayerbotPve::ObservePveGroundPath(*bot, {x, y, z});
+        if (!path || path->Length > 6.0f || boss->GetExactDist2d(x, y) <= initial + 2.0f)
+            continue;
+        if (!VoAEmalonNova(botAI))
+            return false;
+        return MoveTo(bot->GetMapId(), x, y, z, false, true, true, true, MovementPriority::MOVEMENT_COMBAT, true);
     }
-
     return false;
 }
 
-bool EmalonLightingNovaAction::isUseful()
+bool EmalonLightingNovaAction::isUseful() { return VoAEmalonNova(botAI) != nullptr; }
+
+Unit* EmalonOverchargeAction::GetTarget() { return VoAEmalonTarget(botAI, false); }
+
+bool EmalonOverchargeAction::isUseful()
 {
-    EmalonLightingNovaTrigger emalonLightingNovaTrigger(botAI);
-    return emalonLightingNovaTrigger.IsActive();
+    auto* target = GetTarget();
+    return target && AI_VALUE(Unit*, "current target") != target;
 }
 
 bool EmalonOverchargeAction::Execute(Event /*event*/)
 {
-    // Check if there is any overcharged minion
-    Unit* minion = nullptr;
-    GuidVector npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-    for (auto& npc : npcs)
-    {
-        Unit* unit = botAI->GetUnit(npc);
-        if (!unit)
-            continue;
-
-        uint32 entry = unit->GetEntry();
-        if (entry == NPC_TEMPEST_MINION && unit->HasAura(AURA_OVERCHARGE))
-        {
-            minion = unit;
-            break;
-        }
-    }
-    if (!minion)
-    {
-        return false;
-    }
-
-    bool isMainTank = PlayerbotAI::IsMainTank(bot);
-    Unit* mainTankUnit = AI_VALUE(Unit*, "main tank");
-    Player* mainTank = mainTankUnit ? mainTankUnit->ToPlayer() : nullptr;
-
-    if (mainTank && !GET_PLAYERBOT_AI(mainTank))  // Main tank is a real player
-    {
-        // Iterate through the first 3 bot tanks to assign the Skull marker
-        for (int i = 0; i < 3; ++i)
-        {
-            if (PlayerbotAI::IsAssistTankOfIndex(bot, i) && GET_PLAYERBOT_AI(bot))  // Bot is a valid tank
-            {
-                Group* group = bot->GetGroup();
-                if (group && minion)
-                {
-                    int8 skullIndex = 7;  // Skull
-                    ObjectGuid currentSkullTarget = group->GetTargetIcon(skullIndex);
-
-                    // If there's no skull set yet, or the skull is on a different target, set Tempest Minion
-                    if (!currentSkullTarget || (minion->GetGUID() != currentSkullTarget))
-                    {
-                        group->SetTargetIcon(skullIndex, bot->GetGUID(), minion->GetGUID());
-                        return true;
-                    }
-                }
-                break;  // Stop after finding the first valid bot tank
-            }
-        }
-    }
-    else if (isMainTank)  // Bot is the main tank
-    {
-        Group* group = bot->GetGroup();
-        if (group)
-        {
-            int8 skullIndex = 7;  // Skull
-            ObjectGuid currentSkullTarget = group->GetTargetIcon(skullIndex);
-
-            // If there's no skull set yet, or the skull is on a different target, set the Eonar's Gift
-            if (!currentSkullTarget || (minion->GetGUID() != currentSkullTarget))
-            {
-                group->SetTargetIcon(skullIndex, bot->GetGUID(), minion->GetGUID());
-                return true;
-            }
-        }
-    }
-
-    return false;
-}
-
-bool EmalonOverchargeAction::isUseful()
-{
-    EmalonOverchargeTrigger emalonOverchargeTrigger(botAI);
-    return emalonOverchargeTrigger.IsActive();
+    auto* target = GetTarget();
+    return target && AI_VALUE(Unit*, "current target") != target && Attack(target);
 }
 
 bool EmalonFallFromFloorAction::Execute(Event /*event*/)
 {
-    return bot->TeleportTo(bot->GetMapId(), VOA_EMALON_RESTORE_POSITION.GetPositionX(),
-                           VOA_EMALON_RESTORE_POSITION.GetPositionY(), VOA_EMALON_RESTORE_POSITION.GetPositionZ(),
-                           VOA_EMALON_RESTORE_POSITION.GetOrientation());
+    auto* boss = VoAEmalonRecovery(botAI);
+    if (!boss || bot->IsCrowdControlled() || bot->HasUnitState(UNIT_STATE_NOT_MOVE) || bot->GetTransport() ||
+        bot->IsNonMeleeSpellCast(false) || !PlayerbotPve::SupportExecutionPolicy::AllowAction(*botAI, *this))
+        return false;
+    // A disconnected fall has no legal walking path. Leave death/recovery to the native server.
+    auto const& home = boss->ToCreature()->GetHomePosition();
+    auto step =
+        PlayerbotPve::ObservePveLivingRouteStep(*bot, {home.GetPositionX(), home.GetPositionY(), home.GetPositionZ()});
+    if (!step || step->Length <= 1.0f || step->Length > 6.0f || VoAEmalonRecovery(botAI) != boss)
+        return false;
+    auto const& point = step->Destination;
+    if (home.GetExactDist(point[0], point[1], point[2]) + 0.25f >= bot->GetExactDist(&home))
+        return false;
+    return MoveTo(bot->GetMapId(), point[0], point[1], point[2], false, false, true, true,
+                  MovementPriority::MOVEMENT_COMBAT);
 }
 
-bool EmalonFallFromFloorAction::isUseful()
+bool EmalonFallFromFloorAction::isUseful() { return VoAEmalonRecovery(botAI) != nullptr; }
+
+Unit* VoATauntAction::GetTarget() { return VoATauntTarget(botAI); }
+uint32 VoATauntAction::GetSupportSpellId() { return VoATauntSpell(botAI); }
+bool VoATauntAction::isUseful() { return GetTarget() != nullptr; }
+bool VoATauntAction::isPossible()
 {
-    EmalonFallFromFloorTrigger emalonFallFromFloorTrigger(botAI);
-    return emalonFallFromFloorTrigger.IsActive();
+    auto* target = GetTarget();
+    return target && botAI->CanCastSpell(GetSupportSpellId(), target);
+}
+
+bool VoATauntAction::Execute(Event /*event*/)
+{
+    auto* target = GetTarget();
+    auto id = GetSupportSpellId();
+    if (!target || !id || !PlayerbotPve::SupportExecutionPolicy::AllowSpell(*botAI, id, target) ||
+        !botAI->CanCastSpell(id, target) || GetTarget() != target)
+        return false;
+    auto selected = bot->GetTarget();
+    bool cast = botAI->CastSpell(id, target);
+    if (bot->GetTarget() == target->GetGUID() && selected != bot->GetTarget())
+        bot->SetSelection(selected);
+    return cast;
 }

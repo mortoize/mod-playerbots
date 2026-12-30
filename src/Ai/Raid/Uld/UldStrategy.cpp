@@ -194,48 +194,18 @@ void RaidUlduarStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     //
     // Mimiron
     //
-    triggers.push_back(new TriggerNode(
-        "mimiron p3wx2 laser barrage trigger",
-        { NextAction("mimiron p3wx2 laser barrage action", ACTION_RAID + 2) }));
-
-    triggers.push_back(new TriggerNode(
-        "mimiron shock blast trigger",
-        { NextAction("mimiron shock blast action", ACTION_RAID + 1) }));
-
-    triggers.push_back(new TriggerNode(
-        "mimiron fire resistance trigger",
-        { NextAction("mimiron fire resistance action", ACTION_RAID) }));
-
-    triggers.push_back(new TriggerNode(
-        "mimiron phase 1 positioning trigger",
-        { NextAction("mimiron phase 1 positioning action", ACTION_RAID) }));
-
-    triggers.push_back(new TriggerNode(
-        "mimiron rapid burst trigger",
-        { NextAction("mimiron rapid burst action", ACTION_RAID) }));
-
-    triggers.push_back(new TriggerNode(
-        "mimiron aerial command unit trigger",
-        { NextAction("mimiron aerial command unit action", ACTION_RAID) }));
-
-    triggers.push_back(new TriggerNode(
-        "mimiron rocket strike trigger",
-        { NextAction("mimiron rocket strike action", ACTION_RAID) }));
-
-    triggers.push_back(new TriggerNode(
-        "mimiron phase 4 mark dps trigger",
-        { NextAction("mimiron phase 4 mark dps action", ACTION_RAID) }));
-
-    triggers.push_back(new TriggerNode(
-        "mimiron cheat trigger",
-        { NextAction("mimiron cheat action", ACTION_RAID) }));
+    triggers.push_back(
+        new TriggerNode("mimiron avoidance trigger", {NextAction("mimiron avoidance action", ACTION_RAID + 6)}));
+    triggers.push_back(new TriggerNode("mimiron focus trigger", {NextAction("mimiron focus action", ACTION_RAID + 3)}));
+    triggers.push_back(
+        new TriggerNode("mimiron spacing trigger", {NextAction("mimiron spacing action", ACTION_RAID + 1)}));
+    triggers.push_back(new TriggerNode("mimiron fire resistance trigger",
+                                       {NextAction("mimiron fire resistance action", ACTION_RAID)}));
 
     //
     // General Vezax
     //
-    triggers.push_back(new TriggerNode(
-        "vezax cheat trigger",
-        { NextAction("vezax cheat action", ACTION_RAID) }));
+    triggers.push_back(new TriggerNode("vezax vapor trigger", {NextAction("vezax vapor action", ACTION_RAID)}));
 
     triggers.push_back(new TriggerNode(
         "vezax shadow crash trigger",
@@ -260,9 +230,8 @@ void RaidUlduarStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         "yogg-saron shadow resistance trigger",
         { NextAction("yogg-saron shadow resistance action", ACTION_RAID) }));
 
-    triggers.push_back(new TriggerNode(
-        "yogg-saron ominous cloud cheat trigger",
-        { NextAction("yogg-saron ominous cloud cheat action", ACTION_RAID) }));
+    triggers.push_back(new TriggerNode("yogg-saron avoid cloud trigger",
+                                       {NextAction("yogg-saron avoid cloud action", ACTION_RAID + 6)}));
 
     triggers.push_back(new TriggerNode(
         "yogg-saron guardian positioning trigger",
@@ -284,33 +253,21 @@ void RaidUlduarStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         "yogg-saron mark target trigger",
         { NextAction("yogg-saron mark target action", ACTION_RAID) }));
 
-    triggers.push_back(new TriggerNode(
-        "yogg-saron brain link trigger",
-        { NextAction("yogg-saron brain link action", ACTION_RAID) }));
+    triggers.push_back(new TriggerNode("yogg-saron brain link trigger",
+                                       {NextAction("yogg-saron brain link action", ACTION_RAID + 5)}));
 
-    triggers.push_back(new TriggerNode(
-        "yogg-saron move to enter portal trigger",
-        { NextAction("yogg-saron move to enter portal action", ACTION_RAID) }));
+    triggers.push_back(new TriggerNode("yogg-saron move to enter portal trigger",
+                                       {NextAction("yogg-saron move to enter portal action", ACTION_RAID + 3)}));
 
-    triggers.push_back(new TriggerNode(
-        "yogg-saron use portal trigger",
-        { NextAction("yogg-saron use portal action", ACTION_RAID) }));
-
-    triggers.push_back(new TriggerNode(
-        "yogg-saron fall from floor trigger",
-        { NextAction("yogg-saron fall from floor action", ACTION_RAID) }));
-
-    triggers.push_back(new TriggerNode(
-        "yogg-saron boss room movement cheat trigger",
-        { NextAction("yogg-saron boss room movement cheat action", ACTION_RAID) }));
+    triggers.push_back(new TriggerNode("yogg-saron use portal trigger",
+                                       {NextAction("yogg-saron use portal action", ACTION_RAID + 4)}));
 
     triggers.push_back(new TriggerNode(
         "yogg-saron illusion room trigger",
         { NextAction("yogg-saron illusion room action", ACTION_RAID) }));
 
-    triggers.push_back(new TriggerNode(
-        "yogg-saron move to exit portal trigger",
-        { NextAction("yogg-saron move to exit portal action", ACTION_RAID) }));
+    triggers.push_back(new TriggerNode("yogg-saron move to exit portal trigger",
+                                       {NextAction("yogg-saron move to exit portal action", ACTION_RAID + 9)}));
 
     triggers.push_back(new TriggerNode(
         "yogg-saron lunatic gaze trigger",

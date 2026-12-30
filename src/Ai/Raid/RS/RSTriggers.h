@@ -47,7 +47,6 @@ enum GameObjectIdsRS
 {
     GO_HALION_PORTAL_1                  = 202794,
     GO_HALION_PORTAL_2                  = 202795,
-    GO_HALION_PORTAL_3                  = 193988,
     GO_HALION_PORTAL_4                  = 202796
 };
 
@@ -63,9 +62,6 @@ enum SpellIdsRS
     RS_SPELL_TAUNT_PALADIN              = 62124,
     RS_SPELL_TAUNT_DK                   = 56222,
     RS_SPELL_TAUNT_DRUID                = 6795,
-    RS_SPELL_PAIN_SUPPRESION            = 69910,
-    RS_SPELL_MAGIC_BARRIER              = 38112,
-
     SPELL_FLAME_BREATH                  = 74525,
     SPELL_FLAME_BREATH_ALT1             = 68970,
     SPELL_FLAME_BREATH_ALT2             = 74403,
@@ -94,8 +90,6 @@ enum SpellIdsRS
     SPELL_TWILIGHT_CUTTER               = 74768,
     SPELL_TWILIGHT_PULSE_PERIODIC       = 78861,
 
-    RS_SPELL_NITRO_BOOSTS               = 54861,
-    RS_SPELL_EMPOWERED_BLOOD            = 70227
 };
 
 class RsBaltharusBrandTrigger : public Trigger

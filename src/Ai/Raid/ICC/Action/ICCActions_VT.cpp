@@ -7,9 +7,11 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include "EncounterMarkers.h"
 #include "GenericSpellActions.h"
 #include "ICCActions.h"
 #include "ICCEncounterContext.h"
+#include "ICCShared.h"
 #include "ICCTriggers.h"
 #include "IccValithriaRuntime.h"
 #include "InstanceScript.h"
@@ -558,18 +560,18 @@ bool IccValithriaGroupAction::HandleMarkingLogic(bool inGroup1, bool inGroup2, b
     if (!bestTarget)
     {
         if (currentIconUnit && !group->GetTargetIcon(iconIndex).IsEmpty())
-            group->SetTargetIcon(iconIndex, bot->GetGUID(), ObjectGuid::Empty);
+            EncounterHelpers::SetBotEncounterIcon(bot, group, iconIndex, ObjectGuid::Empty);
         return false;
     }
 
-    group->SetTargetIcon(iconIndex, bot->GetGUID(), bestTarget->GetGUID());
+    EncounterHelpers::SetBotEncounterIcon(bot, group, iconIndex, bestTarget->GetGUID());
 
     if (singleMarkMode)
     {
         uint8 const crossIcon = CROSS_ICON;
         Unit* currentCrossUnit = botAI->GetUnit(group->GetTargetIcon(crossIcon));
         if (currentCrossUnit && !group->GetTargetIcon(crossIcon).IsEmpty())
-            group->SetTargetIcon(crossIcon, bot->GetGUID(), ObjectGuid::Empty);
+            EncounterHelpers::SetBotEncounterIcon(bot, group, crossIcon, ObjectGuid::Empty);
     }
 
     tryDispatchRti(bestTarget->GetGUID());
@@ -697,11 +699,11 @@ bool IccValithriaGroupAction::Handle10ManGroupLogic()
     if (!bestTarget)
     {
         if (currentIconUnit && !group->GetTargetIcon(DEFAULT_ICON).IsEmpty())
-            group->SetTargetIcon(DEFAULT_ICON, bot->GetGUID(), ObjectGuid::Empty);
+            EncounterHelpers::SetBotEncounterIcon(bot, group, DEFAULT_ICON, ObjectGuid::Empty);
         return false;
     }
 
-    group->SetTargetIcon(DEFAULT_ICON, bot->GetGUID(), bestTarget->GetGUID());
+    EncounterHelpers::SetBotEncounterIcon(bot, group, DEFAULT_ICON, bestTarget->GetGUID());
 
     tryDispatchRti(bestTarget->GetGUID());
 

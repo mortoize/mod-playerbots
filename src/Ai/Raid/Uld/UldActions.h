@@ -152,10 +152,10 @@ public:
     bool isUseful() override;
 };
 
-class KologarnFallFromFloorAction : public Action
+class KologarnFallFromFloorAction : public MovementAction
 {
 public:
-    KologarnFallFromFloorAction(PlayerbotAI* botAI) : Action(botAI, "kologarn fall from floor action") {}
+    KologarnFallFromFloorAction(PlayerbotAI* botAI) : MovementAction(botAI, "kologarn fall from floor action") {}
     bool Execute(Event event) override;
     bool isUseful() override;
 };
@@ -191,10 +191,10 @@ public:
     bool isUseful() override;
 };
 
-class AuriayaFallFromFloorAction : public Action
+class AuriayaFallFromFloorAction : public MovementAction
 {
 public:
-    AuriayaFallFromFloorAction(PlayerbotAI* botAI) : Action(botAI, "auriaya fall from floor action") {}
+    AuriayaFallFromFloorAction(PlayerbotAI* botAI) : MovementAction(botAI, "auriaya fall from floor action") {}
     bool Execute(Event event) override;
     bool isUseful() override;
 };
@@ -268,10 +268,10 @@ public:
     bool isUseful() override;
 };
 
-class ThorimFallFromFloorAction : public Action
+class ThorimFallFromFloorAction : public MovementAction
 {
 public:
-    ThorimFallFromFloorAction(PlayerbotAI* botAI) : Action(botAI, "thorim fall from floor action") {}
+    ThorimFallFromFloorAction(PlayerbotAI* botAI) : MovementAction(botAI, "thorim fall from floor action") {}
     bool Execute(Event event) override;
     bool isUseful() override;
 };
@@ -285,85 +285,32 @@ public:
     bool isUseful() override;
 };
 
-class MimironShockBlastAction : public MovementAction
+class MimironAvoidanceAction : public MovementAction
 {
 public:
-    MimironShockBlastAction(PlayerbotAI* botAI) : MovementAction(botAI, "mimiron shock blast action") {}
-
-    bool Execute(Event event) override;
-    bool isUseful() override;
-};
-
-class MimironPhase1PositioningAction : public MovementAction
-{
-public:
-    MimironPhase1PositioningAction(PlayerbotAI* botAI) : MovementAction(botAI, "mimiron phase 1 positioning action") {}
-
-    bool Execute(Event event) override;
-    bool isUseful() override;
-};
-
-class MimironP3Wx2LaserBarrageAction : public MovementAction
-{
-public:
-    MimironP3Wx2LaserBarrageAction(PlayerbotAI* botAI, float distance = 24.0f, float delta_angle = M_PI / 8)
-        : MovementAction(botAI, "mimiron p3wx2 laser barrage action")
-    {
-        this->distance = distance;
-        this->delta_angle = delta_angle;
-    }
-    virtual bool Execute(Event event);
-
-protected:
-    float distance, delta_angle;
-};
-
-class MimironRapidBurstAction : public MovementAction
-{
-public:
-    MimironRapidBurstAction(PlayerbotAI* botAI) : MovementAction(botAI, "mimiron rapid burst action") {}
-
-    bool Execute(Event event) override;
-    bool isUseful() override;
-};
-
-class MimironAerialCommandUnitAction : public Action
-{
-public:
-    MimironAerialCommandUnitAction(PlayerbotAI* botAI) : Action(botAI, "mimiron aerial command unit action") {}
-
+    MimironAvoidanceAction(PlayerbotAI* botAI) : MovementAction(botAI, "mimiron avoidance action") {}
     bool Execute(Event event) override;
 };
 
-class MimironRocketStrikeAction : public MovementAction
+class MimironFocusAction : public AttackAction
 {
 public:
-    MimironRocketStrikeAction(PlayerbotAI* botAI) : MovementAction(botAI, "mimiron rocket strike action") {}
-
-    bool Execute(Event event) override;
-    bool isUseful() override;
-};
-
-class MimironPhase4MarkDpsAction : public Action
-{
-public:
-    MimironPhase4MarkDpsAction(PlayerbotAI* botAI) : Action(botAI, "mimiron phase 4 mark dps action") {}
-
+    MimironFocusAction(PlayerbotAI* botAI) : AttackAction(botAI, "mimiron focus action") {}
+    Unit* GetTarget() override;
     bool Execute(Event event) override;
 };
 
-class MimironCheatAction : public Action
+class MimironSpacingAction : public MovementAction
 {
 public:
-    MimironCheatAction(PlayerbotAI* botAI) : Action(botAI, "mimiron cheat action") {}
-
+    MimironSpacingAction(PlayerbotAI* botAI) : MovementAction(botAI, "mimiron spacing action") {}
     bool Execute(Event event) override;
 };
 
-class VezaxCheatAction : public Action
+class VezaxVaporAction : public MovementAction
 {
 public:
-    VezaxCheatAction(PlayerbotAI* botAI) : Action(botAI, "vezax cheat action") {}
+    VezaxVaporAction(PlayerbotAI* botAI) : MovementAction(botAI, "vezax vapor action") {}
 
     bool Execute(Event event) override;
 };
@@ -384,26 +331,39 @@ public:
     bool Execute(Event event) override;
 };
 
-class YoggSaronOminousCloudCheatAction : public Action
+class YoggGroundAction : public AttackAction
 {
 public:
-    YoggSaronOminousCloudCheatAction(PlayerbotAI* botAI) : Action(botAI, "yogg-saron ominous cloud cheat action") {}
+    using AttackAction::AttackAction;
+
+protected:
+    bool Step(Position const& dest);
+    bool Engage(Unit* target);
+};
+
+class YoggSaronAvoidCloudAction : public YoggGroundAction
+{
+public:
+    YoggSaronAvoidCloudAction(PlayerbotAI* botAI) : YoggGroundAction(botAI, "yogg-saron avoid cloud action") {}
 
     bool Execute(Event event) override;
 };
 
-class YoggSaronGuardianPositioningAction : public MovementAction
+class YoggSaronGuardianPositioningAction : public YoggGroundAction
 {
 public:
-    YoggSaronGuardianPositioningAction(PlayerbotAI* botAI) : MovementAction(botAI, "yogg-saron guardian positioning action") {}
+    YoggSaronGuardianPositioningAction(PlayerbotAI* botAI)
+        : YoggGroundAction(botAI, "yogg-saron guardian positioning action")
+    {
+    }
 
     bool Execute(Event event) override;
 };
 
-class YoggSaronSanityAction : public MovementAction
+class YoggSaronSanityAction : public YoggGroundAction
 {
 public:
-    YoggSaronSanityAction(PlayerbotAI* botAI) : MovementAction(botAI, "yogg-saron sanity action") {}
+    YoggSaronSanityAction(PlayerbotAI* botAI) : YoggGroundAction(botAI, "yogg-saron sanity action") {}
 
     bool Execute(Event event) override;
 };
@@ -420,42 +380,29 @@ public:
     YoggSaronMaladyOfTheMindAction(PlayerbotAI* botAI) : MoveAwayFromPlayerWithDebuffAction(botAI, "yogg-saron malady of the mind action", SPELL_MALADY_OF_THE_MIND, 15.0f) {}
 };
 
-class YoggSaronMarkTargetAction : public Action
+class YoggSaronMarkTargetAction : public YoggGroundAction
 {
 public:
-    YoggSaronMarkTargetAction(PlayerbotAI* botAI) : Action(botAI, "yogg-saron mark target action") {}
+    YoggSaronMarkTargetAction(PlayerbotAI* botAI) : YoggGroundAction(botAI, "yogg-saron mark target action") {}
 
     bool Execute(Event event) override;
 };
 
-class YoggSaronBrainLinkAction : public MovementAction
+class YoggSaronBrainLinkAction : public YoggGroundAction
 {
 public:
-    YoggSaronBrainLinkAction(PlayerbotAI* botAI) : MovementAction(botAI, "yogg-saron brain link action") {}
+    YoggSaronBrainLinkAction(PlayerbotAI* botAI) : YoggGroundAction(botAI, "yogg-saron brain link action") {}
 
     bool Execute(Event event) override;
 };
 
-class YoggSaronMoveToEnterPortalAction : public MovementAction
+class YoggSaronMoveToEnterPortalAction : public YoggGroundAction
 {
 public:
-    YoggSaronMoveToEnterPortalAction(PlayerbotAI* botAI) : MovementAction(botAI, "yogg-saron move to enter portal action") {}
-
-    bool Execute(Event event) override;
-};
-
-class YoggSaronFallFromFloorAction : public MovementAction
-{
-public:
-    YoggSaronFallFromFloorAction(PlayerbotAI* botAI) : MovementAction(botAI, "yogg-saron fall from floor action") {}
-
-    bool Execute(Event event) override;
-};
-
-class YoggSaronBossRoomMovementCheatAction : public MovementAction
-{
-public:
-    YoggSaronBossRoomMovementCheatAction(PlayerbotAI* botAI) : MovementAction(botAI, "yogg-saron boss room movement cheat action") {}
+    YoggSaronMoveToEnterPortalAction(PlayerbotAI* botAI)
+        : YoggGroundAction(botAI, "yogg-saron move to enter portal action")
+    {
+    }
 
     bool Execute(Event event) override;
 };
@@ -468,23 +415,22 @@ public:
     bool Execute(Event event) override;
 };
 
-class YoggSaronIllusionRoomAction : public MovementAction
+class YoggSaronIllusionRoomAction : public YoggGroundAction
 {
 public:
-    YoggSaronIllusionRoomAction(PlayerbotAI* botAI) : MovementAction(botAI, "yogg-saron illusion room action") {}
+    YoggSaronIllusionRoomAction(PlayerbotAI* botAI) : YoggGroundAction(botAI, "yogg-saron illusion room action") {}
 
     bool Execute(Event event) override;
 
-private:
-    bool SetRtiMark(YoggSaronTrigger yoggSaronTrigger);
-    bool SetIllusionRtiTarget(YoggSaronTrigger yoggSaronTrigger);
-    bool SetBrainRtiTarget(YoggSaronTrigger yoggSaronTrigger);
 };
 
-class YoggSaronMoveToExitPortalAction : public MovementAction
+class YoggSaronMoveToExitPortalAction : public YoggGroundAction
 {
 public:
-    YoggSaronMoveToExitPortalAction(PlayerbotAI* botAI) : MovementAction(botAI, "yogg-saron move to exit portal action") {}
+    YoggSaronMoveToExitPortalAction(PlayerbotAI* botAI)
+        : YoggGroundAction(botAI, "yogg-saron move to exit portal action")
+    {
+    }
 
     bool Execute(Event event) override;
 };
@@ -497,10 +443,13 @@ public:
     bool Execute(Event event) override;
 };
 
-class YoggSaronPhase3PositioningAction : public MovementAction
+class YoggSaronPhase3PositioningAction : public YoggGroundAction
 {
 public:
-    YoggSaronPhase3PositioningAction(PlayerbotAI* botAI) : MovementAction(botAI, "yogg-saron phase 3 positioning action") {}
+    YoggSaronPhase3PositioningAction(PlayerbotAI* botAI)
+        : YoggGroundAction(botAI, "yogg-saron phase 3 positioning action")
+    {
+    }
 
     bool Execute(Event event) override;
 };

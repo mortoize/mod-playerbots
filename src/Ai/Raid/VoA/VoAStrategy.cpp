@@ -12,24 +12,23 @@
 
 void RaidVoAStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
+    triggers.push_back(new TriggerNode("voa assigned taunt", {NextAction("voa assigned taunt", ACTION_RAID + 3)}));
+
     //
     // Emalon the Storm Watcher
     //
-    triggers.push_back(new TriggerNode(
-        "emalon lighting nova trigger",
-        { NextAction("emalon lighting nova action", ACTION_RAID + 1) }));
+    triggers.push_back(
+        new TriggerNode("emalon lighting nova trigger", {NextAction("emalon lighting nova action", ACTION_RAID + 2)}));
 
     triggers.push_back(new TriggerNode(
         "emalon mark boss trigger",
         { NextAction("emalon mark boss action", ACTION_RAID) }));
 
-    triggers.push_back(new TriggerNode(
-        "emalon overcharge trigger",
-        { NextAction("emalon overcharge action", ACTION_RAID) }));
+    triggers.push_back(
+        new TriggerNode("emalon overcharge trigger", {NextAction("emalon overcharge action", ACTION_RAID + 1)}));
 
-    triggers.push_back(new TriggerNode(
-        "emalon fall from floor trigger",
-        { NextAction("emalon fall from floor action", ACTION_RAID) }));
+    triggers.push_back(new TriggerNode("emalon fall from floor trigger",
+                                       {NextAction("emalon fall from floor action", ACTION_RAID + 4)}));
 
     triggers.push_back(new TriggerNode(
         "emalon nature resistance trigger",

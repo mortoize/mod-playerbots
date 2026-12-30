@@ -30,8 +30,6 @@ bool IccLmTrigger::IsActive()
     if (!boss)
         return false;
 
-    IccStripExperienced(bot);
-
     return true;
 }
 
@@ -57,12 +55,7 @@ bool IccLadyDeathwhisperTrigger::IsActive()
 bool IccRottingFrostGiantTankPositionTrigger::IsActive()
 {
     Unit* boss = AI_VALUE2(Unit*, "find target", "rotting frost giant");
-    if (!boss)
-        return false;
-
-    IccStripExperienced(bot);
-
-    return true;
+    return boss && boss->IsAlive() && boss->IsInCombat() && bot->GetGroup();
 }
 
 bool IccInCannonTrigger::IsActive() { return AI_VALUE(IccGunshipState, "icc gunship state").InCannon; }
@@ -163,76 +156,25 @@ bool IccFestergutAvoidMalleableGooTrigger::IsActive()
 bool IccRotfaceTankPositionTrigger::IsActive()
 {
     Unit* boss = AI_VALUE2(Unit*, "find target", "rotface");
-    if (!boss || !(PlayerbotAI::IsTank(bot) || PlayerbotAI::IsMelee(bot)))
-        return false;
-
-    IccStripExperienced(bot);
-
-    return true;
+    return boss && boss->IsAlive() && boss->IsInCombat() && PlayerbotAI::IsTank(bot);
 }
 
 bool IccRotfaceGroupPositionTrigger::IsActive()
 {
     Unit* boss = AI_VALUE2(Unit*, "find target", "rotface");
-    if (!boss)
-        return false;
-
-    return true;
+    return boss && boss->IsAlive() && boss->IsInCombat();
 }
 
 bool IccRotfaceMoveAwayFromExplosionTrigger::IsActive()
 {
-    Creature* boss = bot->FindNearestCreature(NPC_BIG_OOZE, 100.0f);
-    bool castingNow = boss && boss->IsAlive() &&
-        boss->HasUnitState(UNIT_STATE_CASTING) && boss->FindCurrentSpellBySpellId(SPELL_UNSTABLE_OOZE_EXPLOSION);
-
-    if (castingNow)
-    {
-        _wasCasting = true;
-        _castEndTime = 0;
-        return true;
-    }
-
-    // Cast just ended — record the time
-    if (_wasCasting)
-    {
-        _wasCasting = false;
-        if (_castEndTime == 0)
-            _castEndTime = time(nullptr);
-    }
-
-    // Stay active for 6 seconds after cast ended (2s wait + return movement)
-    if (_castEndTime > 0 && time(nullptr) - _castEndTime < 6)
-        return true;
-
-    _castEndTime = 0;
-    return false;
+    Unit* boss = AI_VALUE2(Unit*, "find target", "rotface");
+    return boss && boss->IsAlive() && boss->IsInCombat() && IccRotfaceMoveAwayFromExplosionAction::Threatened(*bot);
 }
 
 bool IccRotfaceAvoidVileGasTrigger::IsActive()
 {
     Unit* boss = AI_VALUE2(Unit*, "find target", "rotface");
-    if (!boss)
-        return false;
-
-    uint32 const now = getMSTime();
-
-    IcecrownHelpers::IccInstanceState& st = IcecrownHelpers::IccState(bot->GetMap()->GetInstanceId());
-    bool const isVictim =
-        st.rotfaceVileGas.victimGuid == bot->GetGUID() &&
-        getMSTimeDiff(st.rotfaceVileGas.castTime, now) < 8000;
-    if (isVictim)
-        return true;
-
-    if (botAI->HasAura("Vile Gas", bot))
-        return true;
-
-    auto const& waitMap = st.rotfaceVileGasWaitUntil;
-    auto it = waitMap.find(bot->GetGUID());
-    if (it != waitMap.end() && now < it->second)
-        return true;
-
-    return false;
+    return boss && boss->IsAlive() && boss->IsInCombat() && IccRotfaceAvoidVileGasAction::Targeted(*bot);
 }
 
 //PP
@@ -367,8 +309,6 @@ bool IccBqlGroupPositionTrigger::IsActive()
     if (IccAnyBloodPrincePresent(botAI))
         return false;
 
-    IccStripExperienced(bot);
-
     return true;
 }
 
@@ -432,8 +372,6 @@ bool IccValithriaGroupTrigger::IsActive()
     Unit* boss = bot->FindNearestCreature(NPC_VALITHRIA_DREAMWALKER, 100.0f);
     if (!boss)
         return false;
-
-    IccStripExperienced(bot);
 
     return true;
 }

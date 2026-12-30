@@ -4,6 +4,7 @@
  * or (at your option) any later version.
  */
 
+#include "EncounterMarkers.h"
 #include "GenericSpellActions.h"
 #include "ICCActions.h"
 #include "ICCEncounterContext.h"
@@ -241,21 +242,6 @@ namespace
 {
 using IccLichKingNativePolicy::Point;
 
-bool LkMayMark(Player& bot)
-{
-    Group* group = bot.GetGroup();
-    if (!group)
-        return false;
-
-    for (auto const& slot : group->GetMemberSlots())
-    {
-        Player* player = ObjectAccessor::GetPlayer(bot, slot.guid);
-        if (!player || !player->GetSession() || player->GetSession()->GetSessionOrigin() != SessionOrigin::Headless)
-            return false;
-    }
-    return true;
-}
-
 bool LkCanChooseTarget(Player& player)
 {
     auto* ai = sPlayerbotsMgr.GetLifecycleAI(&player);
@@ -453,7 +439,7 @@ bool IccLichKingWinterAction::Execute(Event /*event*/)
     // Skull marking during Remorseless Winter.
     // Priority: Shambling Horror > Raging Spirit (both on MT within 10 yd).
     // Only re-mark when the current skull target is dead/gone.
-    if (Group* group = bot->GetGroup(); group && LkMayMark(*bot))
+    if (Group* group = bot->GetGroup(); group && EncounterHelpers::MayMarkEncounter(*bot))
     {
         static constexpr float MARK_RANGE = 10.0f;
 
@@ -1736,7 +1722,7 @@ bool IccLichKingAddsAction::Execute(Event /*event*/)
 
     // Skull marking: phase 1 marks the boss; phase 2+ prioritises Raging Spirits.
     // Val'kyr marking owns skull while any Val'kyr is actively grabbing — skip here.
-    if (Group* group = bot->GetGroup(); group && LkMayMark(*bot))
+    if (Group* group = bot->GetGroup(); group && EncounterHelpers::MayMarkEncounter(*bot))
     {
         bool anyValkyrGrabbing = false;
         {
@@ -2214,7 +2200,7 @@ bool IccLichKingAddsAction::HandleSpiritMarkingAndTargeting(Difficulty diff, Uni
         if (toMark && (needNewMark || (prioritySpirit && !markOnTarget)))
         {
             chosen = toMark;
-            if (LkMayMark(*bot))
+            if (EncounterHelpers::MayMarkEncounter(*bot))
                 group->SetTargetIcon(STAR_ICON, bot->GetGUID(), toMark->GetGUID());
         }
     }
@@ -3413,7 +3399,7 @@ bool IccLichKingAddsAction::HandleValkyrMechanics(Difficulty diff)
             carriers.push_back(unit);
     }
 
-    if (LkMayMark(*bot))
+    if (EncounterHelpers::MayMarkEncounter(*bot))
         HandleValkyrMarking(carriers, diff);
 
     return !carriers.empty() && HandleValkyrAssignment(carriers);

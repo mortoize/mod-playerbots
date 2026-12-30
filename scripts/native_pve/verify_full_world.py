@@ -512,14 +512,15 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
         save()
         print(json.dumps(dict(stage='native-full-world-integration', receipt=str(run / 'receipt.json'), container=app)), flush=True)
         start = time.monotonic()
-        while time.monotonic() - start < (1650 if args.controller_rdf_all_forges else 900):
+        timeout = 1650 if args.controller_rdf_all_forges else 900
+        while time.monotonic() - start < timeout:
             app_state = json.loads(inspect(app, '{{json .State}}'))
             if not app_state['Running']:
                 break
             print(json.dumps(dict(stage='native-full-world-progress', seconds=round(time.monotonic() - start))), flush=True)
             time.sleep(15)
         else:
-            raise RuntimeError('Native full-world integration exceeded 15 minutes')
+            raise RuntimeError(f'Native full-world integration exceeded {timeout} seconds')
         output = subprocess.check_output(['docker', 'logs', app], stderr=subprocess.STDOUT, text=True)
         (run / 'console.log').write_text(output)
         report['exit_code'] = app_state['ExitCode']
@@ -541,6 +542,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             save()
             assert result['tests'] > 0 and result['failures'] == 0 and result['errors'] == 0 and not report['skipped'], (
                 'Native test failed before outcome assertions: ' + json.dumps(report['failures'])[:2400])
+        if result is None:
+            raise RuntimeError(f"Native test exited with code {app_state['ExitCode']} without tests.json, see console.log")
         report['combat_packet_captures'] = []
         for capture in sorted(run.glob('*-packets.tsv')):
             metadata_path = Path(str(capture) + '.json')

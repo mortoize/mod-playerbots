@@ -4,10 +4,12 @@
  * or (at your option) any later version.
  */
 
+#include "EncounterMarkers.h"
 #include "GenericSpellActions.h"
 #include "ICCActions.h"
 #include "ICCBpcPolicy.h"
 #include "ICCEncounterContext.h"
+#include "ICCShared.h"
 #include "ICCTriggers.h"
 #include "Multiplier.h"
 #include "NearestNpcsValue.h"
@@ -233,7 +235,7 @@ bool IccBpcMainTankAction::MarkEmpoweredPrince()
         if (group->GetTargetIcon(RtiTargetValue::skullIndex) == prince->GetGUID())
             return false;
 
-        group->SetTargetIcon(RtiTargetValue::skullIndex, bot->GetGUID(), prince->GetGUID());
+        EncounterHelpers::SetBotEncounterIcon(bot, group, RtiTargetValue::skullIndex, prince->GetGUID());
         return true;
     }
 

@@ -6,9 +6,11 @@
 
 #include <limits>
 
+#include "EncounterMarkers.h"
 #include "GameObject.h"
 #include "GenericSpellActions.h"
 #include "ICCActions.h"
+#include "ICCShared.h"
 #include "ICCTriggers.h"
 #include "IccReaperWindow.h"
 #include "IccSindragosaPolicy.h"
@@ -347,7 +349,7 @@ bool IccSindragosaGroupPositionAction::HandleNonTankPositioning()
             {
                 int8 const icon = ICC_BUCKET_MARKERS[i].icon;
                 if (!group->GetTargetIcon(icon).IsEmpty())
-                    group->SetTargetIcon(icon, bot->GetGUID(), ObjectGuid::Empty);
+                    EncounterHelpers::SetBotEncounterIcon(bot, group, icon, ObjectGuid::Empty);
             }
 
             context->GetValue<std::string>("rti")->Set("skull");
@@ -383,7 +385,7 @@ bool IccSindragosaGroupPositionAction::HandleNonTankPositioning()
             {
                 int8 const icon = ICC_BUCKET_MARKERS[i].icon;
                 if (!iconTomb[i] && !group->GetTargetIcon(icon).IsEmpty())
-                    group->SetTargetIcon(icon, bot->GetGUID(), ObjectGuid::Empty);
+                    EncounterHelpers::SetBotEncounterIcon(bot, group, icon, ObjectGuid::Empty);
             }
 
             // Each DPS keeps its air phase group mark while that tomb lives,
@@ -983,7 +985,7 @@ bool IccSindragosaMysticBuffetAction::Execute(Event /*event*/)
             IccEnsureIconOn(bot, botAI, skull, tomb);
         }
         else if (group->GetTargetIcon(skull) == tomb->GetGUID())
-            group->SetTargetIcon(skull, bot->GetGUID(), ObjectGuid::Empty);
+            EncounterHelpers::SetBotEncounterIcon(bot, group, skull, ObjectGuid::Empty);
     }
     if (!release && bot->GetVictim() == tomb && tomb->GetHealthPct() <= 50.0f)
         bot->AttackStop();
@@ -1566,14 +1568,14 @@ bool IccSindragosaFrostBombAction::HandleRtiMarking(Group* group, int groupIndex
         // All tombs at/below threshold — clear icon and stand idle
         ObjectGuid const currentIcon = group->GetTargetIcon(iconIndex);
         if (!currentIcon.IsEmpty())
-            group->SetTargetIcon(iconIndex, bot->GetGUID(), ObjectGuid::Empty);
+            EncounterHelpers::SetBotEncounterIcon(bot, group, iconIndex, ObjectGuid::Empty);
 
         bot->AttackStop();
         return true;
     }
 
     if (!currentIconUnit || !currentIconUnit->IsAlive() || currentIconUnit != tombToMark)
-        group->SetTargetIcon(iconIndex, bot->GetGUID(), tombToMark->GetGUID());
+        EncounterHelpers::SetBotEncounterIcon(bot, group, iconIndex, tombToMark->GetGUID());
 
     // Let combat actions fire so this bot DPSes the marked tomb
     return false;

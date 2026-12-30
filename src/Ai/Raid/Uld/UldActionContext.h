@@ -55,21 +55,16 @@ public:
         creators["thorim gauntlet positioning action"] = &RaidUlduarActionContext::thorim_gauntlet_positioning_action;
         creators["thorim phase 2 positioning action"] = &RaidUlduarActionContext::thorim_phase2_positioning_action;
         creators["mimiron fire resistance action"] = &RaidUlduarActionContext::mimiron_fire_resistance_action;
-        creators["mimiron shock blast action"] = &RaidUlduarActionContext::mimiron_shock_blast_action;
-        creators["mimiron phase 1 positioning action"] = &RaidUlduarActionContext::mimiron_phase_1_positioning_action;
-        creators["mimiron p3wx2 laser barrage action"] = &RaidUlduarActionContext::mimiron_p3wx2_laser_barrage_action;
-        creators["mimiron rapid burst action"] = &RaidUlduarActionContext::mimiron_rapid_burst_action;
-        creators["mimiron aerial command unit action"] = &RaidUlduarActionContext::mimiron_aerial_command_unit_action;
-        creators["mimiron rocket strike action"] = &RaidUlduarActionContext::mimiron_rocket_strike_action;
-        creators["mimiron phase 4 mark dps action"] = &RaidUlduarActionContext::mimiron_phase_4_mark_dps_action;
-        creators["mimiron cheat action"] = &RaidUlduarActionContext::mimiron_cheat_action;
-        creators["vezax cheat action"] = &RaidUlduarActionContext::vezax_cheat_action;
+        creators["mimiron avoidance action"] = &RaidUlduarActionContext::mimiron_avoidance_action;
+        creators["mimiron focus action"] = &RaidUlduarActionContext::mimiron_focus_action;
+        creators["mimiron spacing action"] = &RaidUlduarActionContext::mimiron_spacing_action;
+        creators["vezax vapor action"] = &RaidUlduarActionContext::vezax_vapor_action;
         creators["vezax shadow crash action"] = &RaidUlduarActionContext::vezax_shadow_crash_action;
         creators["vezax mark of the faceless action"] = &RaidUlduarActionContext::vezax_mark_of_the_faceless_action;
         creators["vezax shadow resistance action"] = &RaidUlduarActionContext::vezax_shadow_resistance_action;
         creators["sara shadow resistance action"] = &RaidUlduarActionContext::sara_shadow_resistance_action;
         creators["yogg-saron shadow resistance action"] = &RaidUlduarActionContext::yogg_saron_shadow_resistance_action;
-        creators["yogg-saron ominous cloud cheat action"] = &RaidUlduarActionContext::yogg_saron_ominous_cloud_cheat_action;
+        creators["yogg-saron avoid cloud action"] = &RaidUlduarActionContext::yogg_saron_avoid_cloud_action;
         creators["yogg-saron guardian positioning action"] = &RaidUlduarActionContext::yogg_saron_guardian_positioning_action;
         creators["yogg-saron sanity action"] = &RaidUlduarActionContext::yogg_saron_sanity_action;
         creators["yogg-saron death orb action"] = &RaidUlduarActionContext::yogg_saron_death_orb_action;
@@ -78,8 +73,6 @@ public:
         creators["yogg-saron brain link action"] = &RaidUlduarActionContext::yogg_saron_brain_link_action;
         creators["yogg-saron move to enter portal action"] = &RaidUlduarActionContext::yogg_saron_move_to_enter_portal_action;
         creators["yogg-saron use portal action"] = &RaidUlduarActionContext::yogg_saron_use_portal_action;
-        creators["yogg-saron fall from floor action"] = &RaidUlduarActionContext::yogg_saron_fall_from_floor_action;
-        creators["yogg-saron boss room movement cheat action"] = &RaidUlduarActionContext::yogg_saron_boss_room_movement_cheat_action;
         creators["yogg-saron illusion room action"] = &RaidUlduarActionContext::yogg_saron_illusion_room_action;
         creators["yogg-saron move to exit portal action"] = &RaidUlduarActionContext::yogg_saron_move_to_exit_portal_action;
         creators["yogg-saron lunatic gaze action"] = &RaidUlduarActionContext::yogg_saron_lunatic_gaze_action;
@@ -125,21 +118,16 @@ private:
     static Action* thorim_gauntlet_positioning_action(PlayerbotAI* botAI) { return new ThorimGauntletPositioningAction(botAI); }
     static Action* thorim_phase2_positioning_action(PlayerbotAI* botAI) { return new ThorimPhase2PositioningAction(botAI); }
     static Action* mimiron_fire_resistance_action(PlayerbotAI* botAI) { return new BossFireResistanceAction(botAI, "mimiron"); }
-    static Action* mimiron_shock_blast_action(PlayerbotAI* botAI) { return new MimironShockBlastAction(botAI); }
-    static Action* mimiron_phase_1_positioning_action(PlayerbotAI* botAI) { return new MimironPhase1PositioningAction(botAI); }
-    static Action* mimiron_p3wx2_laser_barrage_action(PlayerbotAI* botAI) { return new MimironP3Wx2LaserBarrageAction(botAI); }
-    static Action* mimiron_rapid_burst_action(PlayerbotAI* botAI) { return new MimironRapidBurstAction(botAI); }
-    static Action* mimiron_aerial_command_unit_action(PlayerbotAI* botAI) { return new MimironAerialCommandUnitAction(botAI); }
-    static Action* mimiron_rocket_strike_action(PlayerbotAI* botAI) { return new MimironRocketStrikeAction(botAI); }
-    static Action* mimiron_phase_4_mark_dps_action(PlayerbotAI* botAI) { return new MimironPhase4MarkDpsAction(botAI); }
-    static Action* mimiron_cheat_action(PlayerbotAI* botAI) { return new MimironCheatAction(botAI); }
-    static Action* vezax_cheat_action(PlayerbotAI* botAI) { return new VezaxCheatAction(botAI); }
+    static Action* mimiron_avoidance_action(PlayerbotAI* botAI) { return new MimironAvoidanceAction(botAI); }
+    static Action* mimiron_focus_action(PlayerbotAI* botAI) { return new MimironFocusAction(botAI); }
+    static Action* mimiron_spacing_action(PlayerbotAI* botAI) { return new MimironSpacingAction(botAI); }
+    static Action* vezax_vapor_action(PlayerbotAI* botAI) { return new VezaxVaporAction(botAI); }
     static Action* vezax_shadow_crash_action(PlayerbotAI* botAI) { return new VezaxShadowCrashAction(botAI); }
     static Action* vezax_mark_of_the_faceless_action(PlayerbotAI* botAI) { return new VezaxMarkOfTheFacelessAction(botAI); }
     static Action* vezax_shadow_resistance_action(PlayerbotAI* botAI) { return new BossShadowResistanceAction(botAI, "general vezax"); }
     static Action* sara_shadow_resistance_action(PlayerbotAI* botAI) { return new BossShadowResistanceAction(botAI, "sara"); }
     static Action* yogg_saron_shadow_resistance_action(PlayerbotAI* botAI) { return new BossShadowResistanceAction(botAI, "yogg-saron"); }
-    static Action* yogg_saron_ominous_cloud_cheat_action(PlayerbotAI* botAI) { return new YoggSaronOminousCloudCheatAction(botAI); }
+    static Action* yogg_saron_avoid_cloud_action(PlayerbotAI* botAI) { return new YoggSaronAvoidCloudAction(botAI); }
     static Action* yogg_saron_guardian_positioning_action(PlayerbotAI* botAI) { return new YoggSaronGuardianPositioningAction(botAI); }
     static Action* yogg_saron_sanity_action(PlayerbotAI* botAI) { return new YoggSaronSanityAction(botAI); }
     static Action* yogg_saron_death_orb_action(PlayerbotAI* botAI) { return new YoggSaronDeathOrbAction(botAI); }
@@ -148,8 +136,6 @@ private:
     static Action* yogg_saron_brain_link_action(PlayerbotAI* botAI) { return new YoggSaronBrainLinkAction(botAI); }
     static Action* yogg_saron_move_to_enter_portal_action(PlayerbotAI* botAI) { return new YoggSaronMoveToEnterPortalAction(botAI); }
     static Action* yogg_saron_use_portal_action(PlayerbotAI* botAI) { return new YoggSaronUsePortalAction(botAI); }
-    static Action* yogg_saron_fall_from_floor_action(PlayerbotAI* botAI) { return new YoggSaronFallFromFloorAction(botAI); }
-    static Action* yogg_saron_boss_room_movement_cheat_action(PlayerbotAI* botAI) { return new YoggSaronBossRoomMovementCheatAction(botAI); }
     static Action* yogg_saron_illusion_room_action(PlayerbotAI* botAI) { return new YoggSaronIllusionRoomAction(botAI); }
     static Action* yogg_saron_move_to_exit_portal_action(PlayerbotAI* botAI) { return new YoggSaronMoveToExitPortalAction(botAI); }
     static Action* yogg_saron_lunatic_gaze_action(PlayerbotAI* botAI) { return new YoggSaronLunaticGazeAction(botAI); }

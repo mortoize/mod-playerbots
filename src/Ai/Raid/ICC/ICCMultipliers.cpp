@@ -22,11 +22,13 @@
 #include "ICCScripts.h"
 #include "ICCShared.h"
 #include "ICCTriggers.h"
+#include "IccDeathwhisperPolicy.h"
 #include "IccLichKingMechanics.h"
 #include "IccLichKingNativePolicy.h"
 #include "IccLichKingPolicy.h"
 #include "IccPutricideNativePolicy.h"
 #include "IccReaperWindow.h"
+#include "IccRotfacePolicy.h"
 #include "IccTankHandoff.h"
 #include "MageActions.h"
 #include "MovementActions.h"
@@ -51,7 +53,44 @@ float IccLadyDeathwhisperMultiplier::GetValue(Action* action)
     if (!boss)
         return 1.0f;
 
-    if (dynamic_cast<FleeAction*>(action) || dynamic_cast<CastBlinkBackAction*>(action) || dynamic_cast<FollowAction*>(action) || dynamic_cast<CombatFormationMoveAction*>(action))
+    namespace Ldw = IccDeathwhisperPolicy;
+    if (Ldw::Controlled(bot, *boss))
+        return 0.0f;
+
+    if (dynamic_cast<AttackAction*>(action) && !dynamic_cast<IccAddsLadyDeathwhisperAction*>(action) &&
+        action->GetTarget() == boss && Ldw::Throttle(*bot, *boss))
+        return 0.0f;
+
+    if (dynamic_cast<FleeAction*>(action) || dynamic_cast<CastBlinkBackAction*>(action) ||
+        dynamic_cast<FollowAction*>(action) || dynamic_cast<CombatFormationMoveAction*>(action))
+        return 0.0f;
+
+    if ((dynamic_cast<CastTauntAction*>(action) || dynamic_cast<CastDarkCommandAction*>(action) ||
+         dynamic_cast<CastHandOfReckoningAction*>(action) || dynamic_cast<CastGrowlAction*>(action)) &&
+        action->GetTarget() == boss &&
+        (IccProtectCurrentTank(*bot, *boss) || (!boss->HasAura(Ldw::Barrier) && boss->GetMap()->IsHeroic())))
+        return 0.0f;
+
+    if (auto* spell = dynamic_cast<CastSpellAction*>(action))
+    {
+        auto* target = spell->GetTarget();
+        if (Ldw::Controlled(target, *boss))
+            return 0.0f;
+
+        if (target == boss && Ldw::Throttle(*bot, *boss))
+        {
+            auto* info = sSpellMgr->GetSpellInfo(AI_VALUE2(uint32, "spell id", spell->getSpell()));
+            if (info && !info->IsPositive() && !info->HasEffect(SPELL_EFFECT_INTERRUPT_CAST))
+                return 0.0f;
+        }
+    }
+
+    if ((dynamic_cast<DpsAoeAction*>(action) || dynamic_cast<CastHurricaneAction*>(action) ||
+         dynamic_cast<CastVolleyAction*>(action) || dynamic_cast<CastBlizzardAction*>(action) ||
+         dynamic_cast<CastStarfallAction*>(action) || dynamic_cast<FanOfKnivesAction*>(action) ||
+         dynamic_cast<CastWhirlwindAction*>(action) || dynamic_cast<CastMindSearAction*>(action) ||
+         dynamic_cast<CastConsecrationAction*>(action) || dynamic_cast<CastMagmaTotemAction*>(action)) &&
+        Ldw::AnyControlled(*bot, *boss))
         return 0.0f;
 
     static constexpr uint32 VENGEFUL_SHADE_ID = NPC_SHADE;
@@ -73,7 +112,9 @@ float IccLadyDeathwhisperMultiplier::GetValue(Action* action)
         if (!shade->GetVictim() || shade->GetVictim()->GetGUID() != bot->GetGUID())
             continue;
 
-        return 0.0f; // Cancel all other actions when we need to handle Vengeful Shade
+        if (shade->IsAlive() && shade->InSamePhase(bot) &&
+            bot->GetDistance2d(shade) < Ldw::ShadeRange(bot->GetMap()->IsHeroic(), bot->GetMap()->Is25ManRaid()))
+            return 0.0f;
     }
 
     return 1.0f;
@@ -240,29 +281,13 @@ float IccFestergutMultiplier::GetValue(Action* action)
 float IccRotfaceMultiplier::GetValue(Action* action)
 {
     Unit* boss1 = AI_VALUE2(Unit*, "find target", "rotface");
-    if (!boss1)
+    if (!boss1 || !boss1->IsAlive() || !boss1->IsInCombat())
         return 1.0f;
-
-    {
-        uint32 const now = getMSTime();
-        IcecrownHelpers::IccInstanceState& st = IcecrownHelpers::IccState(bot->GetMap()->GetInstanceId());
-        auto const& waitMap = st.rotfaceVileGasWaitUntil;
-        auto it = waitMap.find(bot->GetGUID());
-        bool const inWait = it != waitMap.end() && now < it->second;
-        bool const isVictim =
-            st.rotfaceVileGas.victimGuid == bot->GetGUID() &&
-            getMSTimeDiff(st.rotfaceVileGas.castTime, now) < 8000;
-
-        if (isVictim || inWait || botAI->HasAura("Vile Gas", bot))
-        {
-            if (dynamic_cast<IccRotfaceAvoidVileGasAction*>(action))
-                return 1.0f;
-            if (dynamic_cast<MovementAction*>(action))
-                return 0.0f;
-        }
-    }
-
-    if (botAI->HasAura("Vile Gas", bot))
+    if (dynamic_cast<IccRotfaceMoveAwayFromExplosionAction*>(action) ||
+        dynamic_cast<IccRotfaceAvoidVileGasAction*>(action))
+        return 1.0f;
+    if (IccRotfaceAvoidVileGasAction::Targeted(*bot) &&
+        (dynamic_cast<MovementAction*>(action) || dynamic_cast<IccRotfaceGroupPositionAction*>(action)))
         return 0.0f;
 
     if (PlayerbotAI::IsTank(bot) && dynamic_cast<TankAssistAction*>(action))
@@ -283,26 +308,30 @@ float IccRotfaceMultiplier::GetValue(Action* action)
          dynamic_cast<CastHandOfReckoningAction*>(action) || dynamic_cast<CastGrowlAction*>(action)))
         return 0.0f;
 
-    if (PlayerbotAI::IsAssistTank(bot) && boss1 && bot->GetVictim() == boss1)
+    // Do not start a new automated periodic cleanse that can hit a carrier.
+    // Already deployed totems and human casts remain entirely native.
+    if (dynamic_cast<CastCleansingTotemAction*>(action))
     {
-        bot->AttackStop();
-        bot->SetTarget(ObjectGuid::Empty);
-        return 0.0f;
+        auto const& intent = botAI->GetSupportState().Intent();
+        if (!intent || intent->Origin == PlayerbotPve::ExecutionOrigin::Automatic)
+            if (auto* group = bot->GetGroup())
+                for (auto* ref = group->GetFirstMember(); ref; ref = ref->next())
+                    if (auto* member = ref->GetSource();
+                        member && member->IsInWorld() && member->GetMap() == bot->GetMap() &&
+                        member->InSamePhase(bot) && member->IsWithinDistInMap(bot, 30) &&
+                        member->HasAura(sSpellMgr->GetSpellIdForDifficulty(69674, boss1), boss1->GetGUID()))
+                        return 0.0f;
     }
 
-    // Never cure/dispel Mutated Infection — it must expire naturally to spawn a small ooze
-    if (dynamic_cast<CurePartyMemberAction*>(action) || dynamic_cast<CastCleanseDiseaseAction*>(action) ||
-        dynamic_cast<CastCleanseDiseaseOnPartyAction*>(action) ||
-        dynamic_cast<CastCleanseSpiritCurseOnPartyAction*>(action) || dynamic_cast<CastCleanseSpiritAction*>(action))
-        return 0.0f;
-
+    // Only reserve a routine disease cure on this boss's carrier. Explicit
+    // orders and unrelated cures keep the normal action and spell authority.
+    if (dynamic_cast<CurePartyMemberAction*>(action) || dynamic_cast<CastCureSpellAction*>(action))
     {
-        Creature* bigOoze = bot->FindNearestCreature(NPC_BIG_OOZE, 100.0f);
-        bool castingNow = bigOoze && bigOoze->IsAlive() &&
-            bigOoze->HasUnitState(UNIT_STATE_CASTING) && bigOoze->FindCurrentSpellBySpellId(SPELL_UNSTABLE_OOZE_EXPLOSION);
-
-        if (castingNow && (dynamic_cast<MovementAction*>(action) || dynamic_cast<IccRotfaceGroupPositionAction*>(action)) &&
-            !dynamic_cast<IccRotfaceMoveAwayFromExplosionAction*>(action))
+        auto const& intent = botAI->GetSupportState().Intent();
+        bool manual = intent && intent->Origin != PlayerbotPve::ExecutionOrigin::Automatic;
+        auto* target = action->GetTarget();
+        bool infected = target && target->HasAura(sSpellMgr->GetSpellIdForDifficulty(69674, boss1), boss1->GetGUID());
+        if (IccRotfacePolicy::ReserveInfection(action->GetSupportSpellId(), infected, manual))
             return 0.0f;
     }
 

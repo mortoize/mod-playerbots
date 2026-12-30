@@ -4,15 +4,213 @@
  * or (at your option) any later version.
  */
 
+#include <tuple>
+
+#include "EncounterMarkers.h"
 #include "GenericSpellActions.h"
 #include "ICCActions.h"
+#include "ICCShared.h"
 #include "ICCTriggers.h"
+#include "IccDeathwhisperPolicy.h"
+#include "IccTankHandoff.h"
+#include "InstanceScript.h"
 #include "Multiplier.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
+#include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
 #include "Playerbots.h"
 #include "RtiValue.h"
+#include "Spell.h"
+#include "SpellAuras.h"
+#include "SpellHistory.h"
+#include "SpellMgr.h"
+#include "SupportCapability.h"
+#include "SupportExecutionPolicy.h"
+#include "ThreatManager.h"
 #include "Vehicle.h"
+#include "WorldSession.h"
+
+namespace
+{
+namespace Ldw = IccDeathwhisperPolicy;
+
+bool LdwActor(Player& player)
+{
+    auto* ai = sPlayerbotsMgr.GetLifecycleAI(&player);
+    auto guid = player.GetGUID();
+    return player.IsInWorld() && player.IsAlive() && !player.IsDuringRemoveFromWorld() && !player.IsBeingTeleported() &&
+           !player.GetCharmerGUID() && !player.GetVehicle() && ai && player.GetSession() &&
+           player.GetSession()->GetSessionOrigin() == SessionOrigin::Headless && !ai->GetSupportState().IsPaused() &&
+           !ai->GetSupportState().Intent() && !ai->GetSupportState().DueIntent() && !PlayerbotAdmin::IsBlocked(guid) &&
+           !PlayerbotAdmin::IsSaving(guid) && !PlayerbotAdmin::IsHeld(guid);
+}
+
+bool LdwRun(Player& bot, Unit* boss)
+{
+    auto* instance = bot.GetInstanceScript();
+    return bot.GetMapId() == 631 && instance && instance->GetBossState(1) == IN_PROGRESS && boss &&
+           boss->GetEntry() == Ldw::Boss && boss->GetGUID() == instance->GetGuidData(1) && boss->IsAlive() &&
+           boss->IsInCombat() && boss->IsInWorld() && boss->GetMap() == bot.GetMap() && bot.InSamePhase(boss) &&
+           bot.GetGroup();
+}
+
+bool AlreadyControlled(Player& player)
+{
+    return player.HasUnitState(UNIT_STATE_STUNNED | UNIT_STATE_CONFUSED | UNIT_STATE_FLEEING) ||
+           player.HasAuraType(SPELL_AURA_MOD_PACIFY_SILENCE) || player.HasAnyAuras(33786, 51514);
+}
+
+bool ControlInFlight(Spell* cast)
+{
+    auto const* info = cast ? cast->GetSpellInfo() : nullptr;
+    return info &&
+           (info->HasAura(SPELL_AURA_MOD_CONFUSE) || info->HasAura(SPELL_AURA_MOD_STUN) ||
+            info->HasAura(SPELL_AURA_MOD_FEAR) || info->HasAura(SPELL_AURA_MOD_PACIFY_SILENCE) || info->Id == 51514);
+}
+
+// Only single-target, non-damaging control. No forced auras or triggered casts.
+uint32 ControlSpell(Player& player)
+{
+    switch (player.getClass())
+    {
+        case CLASS_DRUID:
+            return 33786;
+        case CLASS_MAGE:
+            for (uint32 id : {12826u, 12825u, 12824u, 118u})
+                if (player.HasActiveSpell(id))
+                    return id;
+            break;
+        case CLASS_SHAMAN:
+            return 51514;
+        case CLASS_ROGUE:
+            return 2094;
+        case CLASS_PALADIN:
+            for (uint32 id : {10308u, 5589u, 5588u, 853u})
+                if (player.HasActiveSpell(id))
+                    return id;
+            break;
+    }
+    return 0;
+}
+
+bool TryDominateControl(PlayerbotAI& ai, Unit& boss)
+{
+    auto* bot = ai.GetBot();
+    if (!ControlSpell(*bot) || PlayerbotAI::IsTank(bot) || !LdwActor(*bot))
+        return false;
+
+    std::vector<Player*> targets;
+    std::vector<Player*> actors;
+    std::set<ObjectGuid> reserved;
+    for (auto const& slot : bot->GetGroup()->GetMemberSlots())
+    {
+        auto* member = ObjectAccessor::GetPlayer(*bot, slot.guid);
+        if (!member || !member->IsAlive() || !member->InSamePhase(bot) || member->GetGroup() != bot->GetGroup())
+            continue;
+
+        if (Ldw::Controlled(member, boss))
+        {
+            if (!AlreadyControlled(*member))
+                targets.push_back(member);
+            continue;
+        }
+
+        for (auto type : {CURRENT_GENERIC_SPELL, CURRENT_CHANNELED_SPELL})
+            if (auto* cast = member->GetCurrentSpell(type); ControlInFlight(cast))
+                reserved.insert(cast->m_targets.GetUnitTargetGUID());
+
+        actors.push_back(member);
+    }
+    if (targets.empty() || targets.size() > 3 || actors.size() > 25)
+        return false;
+
+    std::sort(targets.begin(), targets.end(), [](auto* a, auto* b) { return a->GetGUID() < b->GetGUID(); });
+    auto order = [](Player* p)
+    { return std::tuple{PlayerbotAI::IsHeal(p), p->getClass() != CLASS_DRUID, p->GetGUID()}; };
+    std::sort(actors.begin(), actors.end(), [&](auto* a, auto* b) { return order(a) < order(b); });
+
+    std::vector<uint32> choices(targets.size());
+    for (std::size_t i = 0; i < actors.size(); ++i)
+    {
+        Player& caster = *actors[i];
+        if (!LdwActor(caster) || !caster.IsInCombat() || PlayerbotAI::IsTank(&caster) ||
+            caster.IsNonMeleeSpellCast(false) || caster.HasUnitState(UNIT_STATE_LOST_CONTROL))
+            continue;
+
+        uint32 id = ControlSpell(caster);
+        auto const* info = id ? sSpellMgr->GetSpellInfo(id) : nullptr;
+        if (!info || !caster.HasActiveSpell(id) || caster.GetSpellHistory()->HasCooldown(id) ||
+            caster.GetSpellHistory()->HasGlobalCooldown(info) ||
+            !PlayerbotPve::ForecastAvailableSupportBudget(caster, id))
+            continue;
+
+        auto time = PlayerbotPve::PreviewSupportCastTime(caster, *info);
+        if (!time || (*time && caster.isMoving()))
+            continue;
+
+        for (std::size_t j = 0; j < targets.size(); ++j)
+        {
+            Player* target = targets[j];
+            auto* aura = target->GetAura(Ldw::Dominate, boss.GetGUID());
+            if (aura && Ldw::WorthCasting(aura->GetDuration(), *time, reserved.contains(target->GetGUID())) &&
+                caster.IsValidAttackTarget(target) && !target->IsImmunedToSpell(info) &&
+                caster.IsWithinDistInMap(target, info->GetMaxRange(false)) && caster.IsWithinLOSInMap(target))
+                choices[j] |= 1u << i;
+        }
+    }
+
+    auto assignment = Ldw::Match(choices);
+    for (std::size_t j = 0; j < targets.size(); ++j)
+    {
+        auto* target = targets[j];
+        if (assignment[j] < 0 || actors[assignment[j]] != bot || !Ldw::Controlled(target, boss) ||
+            AlreadyControlled(*target))
+            continue;
+
+        auto id = ControlSpell(*bot);
+        return PlayerbotPve::SupportExecutionPolicy::AllowSpell(ai, id, target) && ai.CanCastSpell(id, target) &&
+               ai.CastSpell(id, target);
+    }
+    return false;
+}
+}  // namespace
+
+bool IccDeathwhisperPolicy::Controlled(Unit* unit, Unit& boss)
+{
+    return unit && unit->IsPlayer() && unit->IsAlive() && boss.GetEntry() == Boss &&
+           unit->GetCharmerGUID() == boss.GetGUID() && unit->HasAura(Dominate, boss.GetGUID());
+}
+
+bool IccDeathwhisperPolicy::AnyControlled(Player& bot, Unit& boss)
+{
+    if (bot.GetGroup())
+        for (auto const& slot : bot.GetGroup()->GetMemberSlots())
+            if (Controlled(ObjectAccessor::GetPlayer(bot, slot.guid), boss))
+                return true;
+    return false;
+}
+
+bool IccDeathwhisperPolicy::Throttle(Player& bot, Unit& boss)
+{
+    if (!LdwRun(bot, &boss) || PlayerbotAI::IsTank(&bot) || !LdwActor(bot) || boss.HasAura(Barrier))
+        return false;
+
+    float tankThreat = 0;
+    bool found = false;
+    auto& threat = boss.GetThreatMgr();
+    for (auto const& slot : bot.GetGroup()->GetMemberSlots())
+    {
+        auto* tank = ObjectAccessor::GetPlayer(bot, slot.guid);
+        if (tank && tank->IsAlive() && tank->InSamePhase(&bot) && !tank->GetCharmerGUID() &&
+            PlayerbotAI::IsTank(tank) && tank->IsInCombatWith(&boss))
+        {
+            found = true;
+            tankThreat = std::max(tankThreat, threat.GetThreat(tank));
+        }
+    }
+    return found && PauseDamage(false, bot.GetThreatMgr().HasRedirects(), threat.GetThreat(&bot), tankThreat);
+}
 
 // Lady Deathwhisper
 bool IccDarkReckoningAction::Execute(Event /*event*/)
@@ -124,53 +322,57 @@ bool IccAddsLadyDeathwhisperAction::Execute(Event /*event*/)
     if (!boss)
         return false;
 
-    Difficulty diff = bot->GetRaidDifficulty();
+    if (!LdwRun(*bot, boss) || !LdwActor(*bot))
+        return false;
 
-    if (sPlayerbotAIConfig.EnableICCBuffs && boss->IsInCombat() && diff &&
-        (diff == RAID_DIFFICULTY_10MAN_HEROIC || diff == RAID_DIFFICULTY_25MAN_HEROIC))
+    bool shielded = boss->HasAura(Ldw::Barrier);
+    if (Ldw::Controlled(bot->GetVictim(), *boss))
+        bot->AttackStop();
+
+    if (auto* repeat = bot->GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL))
     {
-        if (!bot->HasAura(SPELL_NO_THREAT) && botAI->HasAggro(boss) && !PlayerbotAI::IsTank(bot))
-            bot->AddAura(SPELL_NO_THREAT, bot);
-
-        if (PlayerbotAI::IsMainTank(bot) && !bot->HasAura(SPELL_SPITEFULL_FURY) && boss->GetVictim() != bot)
-            bot->AddAura(SPELL_SPITEFULL_FURY, bot);
+        auto* target = ObjectAccessor::GetUnit(*bot, repeat->m_targets.GetUnitTargetGUID());
+        if (Ldw::Controlled(target, *boss) || (target == boss && Ldw::Throttle(*bot, *boss)))
+            bot->InterruptSpell(CURRENT_AUTOREPEAT_SPELL);
     }
 
-    if (botAI->HasAura("Dominate Mind", bot, false, false) && !bot->HasAura(SPELL_CYCLONE))
-        bot->AddAura(SPELL_CYCLONE, bot);
-    else if (bot->HasAura(SPELL_CYCLONE) && !botAI->HasAura("Dominate Mind", bot, false, false))
-        bot->RemoveAura(SPELL_CYCLONE);
+    if (bot->GetVictim() == boss && Ldw::Throttle(*bot, *boss))
+        bot->AttackStop();
 
-    if (Group* group = bot->GetGroup())
-    {
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-        {
-            Player* member = ref->GetSource();
-            if (!member || !member->IsAlive() || member == bot)
-                continue;
-
-            PlayerbotAI* memberBotAI = GET_PLAYERBOT_AI(member);
-            if (memberBotAI && !IsSelfBot(member))
-                continue;
-
-            if (botAI->HasAura("Dominate Mind", member, false, false) && !member->HasAura(SPELL_CYCLONE))
-                member->AddAura(SPELL_CYCLONE, member);
-            else if (member->HasAura(SPELL_CYCLONE) && !botAI->HasAura("Dominate Mind", member, false, false))
-                member->RemoveAura(SPELL_CYCLONE);
-        }
-    }
+    if (TryDominateControl(*botAI, *boss))
+        return true;
 
     constexpr uint32 shadeEntryId = NPC_SHADE;
 
     if (PlayerbotAI::IsTank(bot))
     {
-        if (bot->HasAura(SPELL_TOUCH_OF_INSIGNIFICANCE))
-            bot->RemoveAura(SPELL_TOUCH_OF_INSIGNIFICANCE);
-
         if (IsTargetedByShade(shadeEntryId))
             return false;
 
         Unit* currentTarget = bot->GetVictim();
+        if (!shielded)
+        {
+            if (IccTryTankHandoff(*botAI, *boss))
+                return true;
+
+            // Both tanks build native threat after the barrier reset. The current tank
+            // stays on the boss while another tank can still collect the heroic wave.
+            if (boss->GetVictim() == bot || (!IsAddsAlive() && !IsAdd(currentTarget)))
+            {
+                if (currentTarget != boss)
+                    return Attack(boss);
+
+                if (boss->GetVictim() == bot)
+                {
+                    auto const& pos = ICC_LDW_TANK_POSTION;
+                    if (bot->GetExactDist2d(pos) > 5.0f && bot->IsWithinLOSInMap(boss))
+                        return MoveTo(bot->GetMapId(), pos.GetPositionX(), pos.GetPositionY(), pos.GetPositionZ(),
+                                      false, false, false, true, MovementPriority::MOVEMENT_COMBAT);
+                    return false;
+                }
+            }
+        }
+
         bool const isAttackingAdd = currentTarget && IsAdd(currentTarget);
         if (isAttackingAdd && currentTarget->IsAlive())
         {
@@ -184,7 +386,7 @@ bool IccAddsLadyDeathwhisperAction::Execute(Event /*event*/)
             if (currentTarget->GetVictim() == bot)
             {
                 constexpr float KITE_THRESHOLD = 25.0f;
-                if (!boss->HealthAbovePct(95))
+                if (!boss->HasAura(Ldw::Barrier))
                 {
                     Position const& tankPos = ICC_LDW_TANK_POSTION;
                     if (bot->GetExactDist2d(tankPos.GetPositionX(), tankPos.GetPositionY()) > KITE_THRESHOLD)
@@ -222,7 +424,7 @@ bool IccAddsLadyDeathwhisperAction::Execute(Event /*event*/)
                 UpdateRaidTargetIcon(nearAdd ? nearAdd : boss);
             }
 
-            if (!boss->HealthAbovePct(95))
+            if (!boss->HasAura(Ldw::Barrier))
             {
                 bool anyTankHasAggro = false;
                 if (Group* group = bot->GetGroup())
@@ -253,15 +455,17 @@ bool IccAddsLadyDeathwhisperAction::Execute(Event /*event*/)
 
     // Phase 1 mana drain: every hunter keeps its own Viper Sting up on boss.
     // Per-hunter aura tracking via caster-GUID so multiple hunters stack cleanly.
-    if (bot->getClass() == CLASS_HUNTER && boss && boss->HealthAbovePct(95) && boss->IsAlive() && !boss->HasAura(SPELL_VIPER_STING, bot->GetGUID()) && botAI->CanCastSpell(SPELL_VIPER_STING, boss))
-        botAI->CastSpell("viper sting", boss);
+    if (bot->getClass() == CLASS_HUNTER && shielded && !boss->HasAura(SPELL_VIPER_STING, bot->GetGUID()) &&
+        botAI->CanCastSpell(SPELL_VIPER_STING, boss) && botAI->CastSpell(SPELL_VIPER_STING, boss))
+        return true;
 
     if (HandleNonTankAddEvasion())
         return false;
 
-    ApplyNearbyAddCC();
+    if (!Ldw::AnyControlled(*bot, *boss) && ApplyNearbyAddCC())
+        return true;
 
-    if (!boss->HealthAbovePct(95) && (PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsHeal(bot)))
+    if (!boss->HasAura(Ldw::Barrier) && (PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsHeal(bot)))
     {
         bool threatened = false;
         GuidVector const npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
@@ -288,7 +492,7 @@ bool IccAddsLadyDeathwhisperAction::Execute(Event /*event*/)
     if (IsAddsAlive())
         return false;
 
-    if (boss->HealthAbovePct(95))
+    if (boss->HasAura(Ldw::Barrier))
         return EngageBoss();
 
     return false;
@@ -353,27 +557,7 @@ Unit* IccAddsLadyDeathwhisperAction::FindAndCollectAdd(Unit* boss)
         return nullptr;
     }
 
-    bool taunted = false;
-    if (botAI->CastSpell("taunt", bestAdd))
-        taunted = true;
-    else
-    {
-        switch (bot->getClass())
-        {
-            case CLASS_PALADIN:
-                taunted = botAI->CastSpell("hand of reckoning", bestAdd);
-                break;
-            case CLASS_DEATH_KNIGHT:
-                taunted = botAI->CastSpell("dark command", bestAdd);
-                break;
-            case CLASS_DRUID:
-                taunted = botAI->CastSpell("growl", bestAdd);
-                break;
-            default:
-                break;
-        }
-    }
-
+    bool taunted = IccCastClassTaunt(bot, botAI, bestAdd);
     if (!taunted)
     {
         if (currentDist > 5.0f)
@@ -392,7 +576,7 @@ Unit* IccAddsLadyDeathwhisperAction::FindAndCollectAdd(Unit* boss)
         }
     }
 
-    if (boss && boss->HealthAbovePct(95))
+    if (boss && boss->HasAura(Ldw::Barrier))
     {
         constexpr float CONSOLIDATE_THRESHOLD = 5.0f;
         if (bestAdd->GetExactDist2d(boss) > CONSOLIDATE_THRESHOLD)
@@ -428,7 +612,7 @@ bool IccAddsLadyDeathwhisperAction::HandleNonTankAddEvasion()
     if (!boss)
         return false;
 
-    if (boss->HealthAbovePct(95))
+    if (boss->HasAura(Ldw::Barrier))
     {
         Unit* closestAdd = nullptr;
         float closestDist = FLT_MAX;
@@ -492,18 +676,14 @@ bool IccAddsLadyDeathwhisperAction::ApplyNearbyAddCC()
         if (!IsAdd(unit))
             continue;
 
-        if (bot->GetDistance(unit) <= CC_RANGE)
-            ApplyCCToAdd(unit);
+        if (bot->GetDistance(unit) <= CC_RANGE && ApplyCCToAdd(unit))
+            return true;
     }
 
     return false;
 }
 
-bool IccAddsLadyDeathwhisperAction::ApplyCCToAdd(Unit* add)
-{
-    IccTryClassCC(bot, botAI, add);
-    return false;
-}
+bool IccAddsLadyDeathwhisperAction::ApplyCCToAdd(Unit* add) { return IccTryClassCC(bot, botAI, add).value_or(false); }
 
 bool IccAddsLadyDeathwhisperAction::IsAddsAlive()
 {
@@ -672,6 +852,13 @@ bool IccAddsLadyDeathwhisperAction::UpdateRaidTargetIcon(Unit* target)
     if (!group)
         return false;
 
+    for (auto const& slot : group->GetMemberSlots())
+    {
+        auto* member = ObjectAccessor::GetPlayer(*bot, slot.guid);
+        if (!member || !member->GetSession() || member->GetSession()->GetSessionOrigin() != SessionOrigin::Headless)
+            return false;
+    }
+
     ObjectGuid currentSkull = group->GetTargetIcon(SKULL_ICON_INDEX);
     Unit* currentSkullUnit = botAI->GetUnit(currentSkull);
 
@@ -681,7 +868,7 @@ bool IccAddsLadyDeathwhisperAction::UpdateRaidTargetIcon(Unit* target)
     bool const shouldUpdate = !currentSkullUnit || !currentSkullUnit->IsAlive() || (targetIsAdd && !currentIsAdd);
 
     if (shouldUpdate)
-        group->SetTargetIcon(SKULL_ICON_INDEX, bot->GetGUID(), target->GetGUID());
+        EncounterHelpers::SetBotEncounterIcon(bot, group, SKULL_ICON_INDEX, target->GetGUID());
 
     return false;
 }
@@ -689,7 +876,7 @@ bool IccAddsLadyDeathwhisperAction::UpdateRaidTargetIcon(Unit* target)
 bool IccShadeLadyDeathwhisperAction::Execute(Event /*event*/)
 {
     static constexpr uint32 VENGEFUL_SHADE_ID = NPC_SHADE;
-    static constexpr float SAFE_DISTANCE = 12.0f;
+    float const SAFE_DISTANCE = Ldw::ShadeRange(bot->GetMap()->IsHeroic(), bot->GetMap()->Is25ManRaid());
 
     GuidVector const npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
 
@@ -702,7 +889,7 @@ bool IccShadeLadyDeathwhisperAction::Execute(Event /*event*/)
     {
         Unit* shade = botAI->GetUnit(npcGuid);
 
-        if (!shade || shade->GetEntry() != VENGEFUL_SHADE_ID)
+        if (!shade || !shade->IsAlive() || !shade->InSamePhase(bot) || shade->GetEntry() != VENGEFUL_SHADE_ID)
             continue;
 
         if (!shade->GetVictim() || shade->GetVictim()->GetGUID() != bot->GetGUID())
@@ -718,7 +905,11 @@ bool IccShadeLadyDeathwhisperAction::Execute(Event /*event*/)
         float dist = std::sqrt(dx * dx + dy * dy);
 
         if (dist < 0.001f)
-            continue;
+        {
+            dx = std::cos(bot->GetOrientation());
+            dy = std::sin(bot->GetOrientation());
+            dist = 1.0f;
+        }
 
         float weight = (SAFE_DISTANCE - currentDistance) / dist;
         fleeX += dx * weight;
@@ -752,231 +943,142 @@ bool IccShadeLadyDeathwhisperAction::Execute(Event /*event*/)
         targetY = bot->GetPositionY() + fleeY * moveDistance;
     }
 
-    botAI->Reset();
+    bot->UpdateAllowedPositionZ(targetX, targetY, targetZ);
+    if (std::abs(targetZ - bot->GetPositionZ()) > 4.0f || !bot->IsWithinLOS(targetX, targetY, targetZ))
+        return false;
+
     return MoveTo(bot->GetMapId(), targetX, targetY, targetZ, false, false, false, false,
                   MovementPriority::MOVEMENT_COMBAT);
 }
 
-// Rotting Giant WiP (waiting for core fix)
+// icecrown_citadel.cpp spell_frost_giant_death_plague. 72865 triggers 72864 at
+// 15 seconds. Its eight yard search kills an isolated carrier and infects all
+// susceptible neighbors. Never remove the plague or create immunity.
 bool IccRottingFrostGiantTankPositionAction::Execute(Event /*event*/)
 {
     Unit* boss = AI_VALUE2(Unit*, "find target", "rotting frost giant");
-    if (!boss)
+    if (!boss || (boss->GetEntry() != 38490 && boss->GetEntry() != 38494) || !boss->IsInCombat() || !bot->GetGroup() ||
+        !LdwActor(*bot) || bot->IsRooted() || bot->IsFalling() || bot->GetMapId() != 631)
         return false;
 
-    Aura* aura = botAI->GetAura("death plague", bot, false, false);
-    if (aura)
-        bot->RemoveAura(aura->GetId());
+    std::vector<Player*> members;
+    std::vector<Player*> carriers;
+    for (auto const& slot : bot->GetGroup()->GetMemberSlots())
+    {
+        auto* member = ObjectAccessor::GetPlayer(*bot, slot.guid);
+        if (!member || !member->IsInWorld() || !member->IsAlive() || member->IsBeingTeleported() ||
+            !member->InSamePhase(bot) || member->GetGroup() != bot->GetGroup() || member->GetVehicle() ||
+            member->GetExactDist2d(boss) > 100.0f || std::abs(member->GetPositionZ() - boss->GetPositionZ()) > 6.0f)
+            continue;
 
-    /* TODO: code works for handling plague, but atm script is bugged and one bot can have 2 plagues at the same time or
-       when cured, which should not happen, and it is immpossible to handle plague atm the legit way. const bool hasCure
-       = botAI->GetAura("recently infected", bot) != nullptr;
+        members.push_back(member);
+        if (member->HasAura(SPELL_DEATH_PLAGUE))
+            carriers.push_back(member);
+    }
+    if (carriers.empty())
+        return false;
 
-        // Tank behavior - unchanged
-        if (PlayerbotAI::IsTank(bot) && botAI->HasAggro(boss) && !isInfected)
-            if (bot->GetExactDist2d(ICC_ROTTING_FROST_GIANT_TANK_POSITION) > 5.0f)
-                return MoveTo(bot->GetMapId(), ICC_ROTTING_FROST_GIANT_TANK_POSITION.GetPositionX(),
-                              ICC_ROTTING_FROST_GIANT_TANK_POSITION.GetPositionY(),
-                              ICC_ROTTING_FROST_GIANT_TANK_POSITION.GetPositionZ(), false, false, false, true,
-                              MovementPriority::MOVEMENT_NORMAL);
+    auto time = [](Player* p) { return p->GetAura(SPELL_DEATH_PLAGUE)->GetDuration(); };
+    std::sort(carriers.begin(), carriers.end(), [&](Player* a, Player* b)
+              { return std::tuple{time(a), a->GetGUID()} < std::tuple{time(b), b->GetGUID()}; });
 
-        if (PlayerbotAI::IsTank(bot))
-            return false;
+    std::set<ObjectGuid> reserved;
+    for (auto* carrier : carriers)
+    {
+        auto remaining = time(carrier);
+        if (remaining <= 0)
+            continue;
 
-        // Handle infected bot behavior - move near a non-infected, non-cured bot
-        if (isInfected)
+        auto protectedUntilTick = [&](Player* player)
         {
-            const GuidVector members = AI_VALUE(GuidVector, "group members");
-
-            // Count how many bots are targeting each potential target
-            std::map<ObjectGuid, int> targetCounts;
-
-            // First, identify all infected bots and their current targets (approximate)
-            for (auto const& memberGuid : members)
-            {
-                Unit* member = botAI->GetUnit(memberGuid);
-                if (!member || !member->IsAlive() || member == bot)
-                    continue;
-
-                const bool memberIsInfected = botAI->GetAura("death plague", member) != nullptr;
-
-                if (memberIsInfected)
-                {
-                    // Find the nearest non-infected bot to this infected bot (as a guess of its target)
-                    float minDist = 5.0f;  // Only count if they're close enough to likely be targeting
-                    Unit* likelyTarget = nullptr;
-
-                    for (auto const& targetGuid : members)
-                    {
-                        Unit* potentialTarget = botAI->GetUnit(targetGuid);
-                        if (!potentialTarget || !potentialTarget->IsAlive() || potentialTarget == member)
-                            continue;
-
-                        const bool targetIsInfected = botAI->GetAura("death plague", potentialTarget) != nullptr;
-                        const bool targetHasCure = botAI->GetAura("recently infected", potentialTarget) != nullptr;
-
-                        if (!targetIsInfected && !targetHasCure)
+            auto* recent = player->GetAura(72884);
+            return recent && recent->GetDuration() > remaining;
+        };
+        // Any actual neighbor counts. Do not recruit another player if a human
+        // or a tank has already taken the spot and cannot be directed by this AI.
+        if (std::any_of(members.begin(), members.end(),
+                        [&](Player* player)
                         {
-                            float dist = member->GetExactDist2d(potentialTarget);
-                            if (dist < minDist)
-                            {
-                                minDist = dist;
-                                likelyTarget = potentialTarget;
-                            }
-                        }
-                    }
+                            return player != carrier && !player->HasAura(SPELL_DEATH_PLAGUE) &&
+                                   carrier->GetExactDist(player) <= 7.0f &&
+                                   (!LdwActor(*player) || PlayerbotAI::IsTank(player) || protectedUntilTick(player));
+                        }))
+            continue;
 
-                    if (likelyTarget)
-                    {
-                        targetCounts[likelyTarget->GetGUID()]++;
-                    }
-                }
-            }
-
-            // Find viable targets and score them based on various factors
-            std::vector<std::pair<Unit*, float>> viableTargets;
-
-            // First try to find ranged, non-infected, non-cured bots
-            for (auto const& memberGuid : members)
-            {
-                Unit* member = botAI->GetUnit(memberGuid);
-                if (!member || !member->IsAlive() || member == bot)
-                    continue;
-
-                const bool memberHasCure = botAI->GetAura("recently infected", member) != nullptr;
-                const bool memberIsInfected = botAI->GetAura("death plague", member) != nullptr;
-
-                if (!memberIsInfected && !memberHasCure)
-                {
-                    // Base score is distance (lower is better)
-                    float score = bot->GetExactDist2d(member);
-
-                    // Prefer ranged targets
-                    if (PlayerbotAI::IsRanged(bot))
-                    {
-                        score *= 0.7f;  // Bonus for ranged targets
-                    }
-
-                    // Apply penalty based on how many other infected bots are targeting this one
-                    int targetingCount = targetCounts[member->GetGUID()];
-                    score *= (1.0f + targetingCount * 0.5f);  // Increase score (worse) for heavily targeted bots
-
-                    viableTargets.push_back(std::make_pair(member, score));
-                }
-            }
-
-            // Sort targets by score (lowest/best first)
-            std::sort(viableTargets.begin(), viableTargets.end(),
-                      [](const std::pair<Unit*, float>& a, const std::pair<Unit*, float>& b)
-                      { return a.second < b.second; });
-
-            // Choose the best target
-            Unit* targetBot = nullptr;
-            if (!viableTargets.empty())
-            {
-                targetBot = viableTargets[0].first;
-            }
-
-            // Move to target bot if found
-            if (targetBot)
-            {
-                // If we're already close enough (1 yard), no need to move
-                if (bot->GetExactDist2d(targetBot) > 1.0f)
-                {
-                    // Calculate a unique angle based on bot's GUID to ensure different approach angles
-                    // This helps spread infected bots around the target
-                    uint32 guidLow = bot->GetGUID().GetCounter();
-                    float angleOffset = float(guidLow % 628) / 100.0f;  // Random angle between 0 and 2π
-
-                    // Calculate position 1 yard away from target at our unique angle
-                    float angle = targetBot->GetOrientation() + angleOffset;
-                    float targetX = targetBot->GetPositionX() + cos(angle) * 1.0f;
-                    float targetY = targetBot->GetPositionY() + sin(angle) * 1.0f;
-                    float targetZ = targetBot->GetPositionZ();
-
-                    return MoveTo(bot->GetMapId(), targetX, targetY, targetZ, false, false, false, true,
-                                  MovementPriority::MOVEMENT_COMBAT);
-                }
-                return true;  // Already in position
-            }
-            // No suitable target found, continue with normal behavior
-        }
-
-        // For ranged bots, only spread from non-infected bots
-        if (PlayerbotAI::IsRanged(bot))
+        Player* chosen = nullptr;
+        std::tuple<int, bool, float, ObjectGuid> best;
+        for (auto* member : members)
         {
-            const float safeSpacingRadius = 11.0f;
-            const float moveIncrement = 2.0f;
-            const float maxMoveDistance = 15.0f;
+            float distance = carrier->GetExactDist(member);
+            if (member == carrier || reserved.contains(member->GetGUID()) || distance > 36.0f ||
+                PlayerbotAI::IsTank(member) || member == boss->GetVictim() || member->IsRooted() ||
+                member->IsFalling() || member->HasUnitState(UNIT_STATE_LOST_CONTROL) ||
+                !member->IsWithinLOSInMap(carrier))
+                continue;
 
-            const GuidVector members = AI_VALUE(GuidVector, "group members");
-
-            // Calculate a combined vector representing all nearby NON-INFECTED members' positions
-            float totalX = 0.0f;
-            float totalY = 0.0f;
-            int nearbyCount = 0;
-
-            for (auto const& memberGuid : members)
+            int rank = Ldw::PlagueRank(member->HasAura(SPELL_DEATH_PLAGUE), protectedUntilTick(member),
+                                       LdwActor(*member), member->GetHealth() > 12000 && !member->HealthBelowPct(65));
+            auto score = std::tuple{rank, PlayerbotAI::IsHeal(member), distance, member->GetGUID()};
+            if (rank < 2 && (!chosen || score < best))
             {
-                Unit* member = botAI->GetUnit(memberGuid);
-                if (!member || !member->IsAlive() || member == bot)
-                    continue;
-
-                // Only spread from non-infected bots (can stay near infected or cured bots)
-                const bool memberIsInfected = botAI->GetAura("death plague", member) != nullptr;
-                if (memberIsInfected)
-                    continue;
-
-                const float distance = bot->GetExactDist2d(member);
-                if (distance < safeSpacingRadius)
-                {
-                    // Calculate vector from member to bot
-                    float dx = bot->GetPositionX() - member->GetPositionX();
-                    float dy = bot->GetPositionY() - member->GetPositionY();
-
-                    // Weight by inverse distance (closer members have more influence)
-                    float weight = (safeSpacingRadius - distance) / safeSpacingRadius;
-                    totalX += dx * weight;
-                    totalY += dy * weight;
-                    nearbyCount++;
-                }
-            }
-
-            // If we have nearby non-infected members, move away in the combined direction
-            if (nearbyCount > 0)
-            {
-                // Normalize the combined vector
-                float magnitude = std::sqrt(totalX * totalX + totalY * totalY);
-                if (magnitude > 0.001f)  // Avoid division by zero
-                {
-                    totalX /= magnitude;
-                    totalY /= magnitude;
-
-                    // Calculate move distance based on nearest member
-                    float moveDistance = std::min(moveIncrement, maxMoveDistance);
-
-                    // Create target position in the combined direction
-                    float targetX = bot->GetPositionX() + totalX * moveDistance;
-                    float targetY = bot->GetPositionY() + totalY * moveDistance;
-                    float targetZ = bot->GetPositionZ();  // Maintain current Z
-
-                    // Check if the target position is valid and move there
-                    if (bot->IsWithinLOS(targetX, targetY, targetZ))
-                    {
-                        return MoveTo(bot->GetMapId(), targetX, targetY, targetZ, false, false, false, true,
-                                      MovementPriority::MOVEMENT_NORMAL);
-                    }
-                    else
-                    {
-                        // If los check fails, try shorter distance
-                        targetX = bot->GetPositionX() + totalX * (moveDistance * 0.5f);
-                        targetY = bot->GetPositionY() + totalY * (moveDistance * 0.5f);
-                        return MoveTo(bot->GetMapId(), targetX, targetY, targetZ, false, false, false, true,
-                                      MovementPriority::MOVEMENT_NORMAL);
-                    }
-                }
+                best = score;
+                chosen = member;
             }
         }
-    */
+
+        if (!chosen)
+            continue;
+
+        reserved.insert(chosen->GetGUID());
+        if (bot == chosen && bot->GetExactDist(carrier) > 5.0f)
+            return MoveTo(bot->GetMapId(), carrier->GetPositionX(), carrier->GetPositionY(), carrier->GetPositionZ(),
+                          false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
+    }
+
+    // Only the assigned partner should be exposed. A healthy bot already in
+    // contact stays until the replacement arrives, even if ranked lower.
+    if (reserved.contains(bot->GetGUID()) || PlayerbotAI::IsTank(bot) || bot->HasAura(SPELL_DEATH_PLAGUE) ||
+        boss->GetVictim() == bot)
+        return false;
+
+    for (auto* carrier : carriers)
+    {
+        if (bot->GetExactDist(carrier) >= 10.0f)
+            continue;
+
+        auto* recent = bot->GetAura(72884);
+        if (recent && recent->GetDuration() > time(carrier))
+            continue;
+
+        bool covered = std::any_of(members.begin(), members.end(),
+                                   [&](Player* member)
+                                   {
+                                       if (member == bot || member == carrier || member->HasAura(SPELL_DEATH_PLAGUE) ||
+                                           carrier->GetExactDist(member) >= 7.0f)
+                                           return false;
+                                       auto* immune = member->GetAura(72884);
+                                       return reserved.contains(member->GetGUID()) || !LdwActor(*member) ||
+                                              PlayerbotAI::IsTank(member) ||
+                                              (immune && immune->GetDuration() > time(carrier));
+                                   });
+        if (!covered)
+            continue;
+
+        float start = carrier->GetAngle(bot);
+        for (int i = 0; i < 12; ++i)
+        {
+            float angle = start + float((i % 2 ? -1 : 1) * ((i + 1) / 2) * M_PI / 6.0);
+            float x = carrier->GetPositionX() + 11.0f * std::cos(angle);
+            float y = carrier->GetPositionY() + 11.0f * std::sin(angle);
+            float z = bot->GetPositionZ();
+            bot->UpdateAllowedPositionZ(x, y, z);
+            if (std::abs(z - bot->GetPositionZ()) > 3.0f || !bot->IsWithinLOS(x, y, z) ||
+                std::any_of(carriers.begin(), carriers.end(),
+                            [&](Player* other) { return other->GetExactDist2d(x, y) < 10.0f; }))
+                continue;
+
+            return MoveTo(bot->GetMapId(), x, y, z, false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
+        }
+    }
     return false;
 }

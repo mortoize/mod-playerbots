@@ -4,16 +4,18 @@
  * or (at your option) any later version.
  */
 
-#include "NearestNpcsValue.h"
-#include "ObjectAccessor.h"
-#include "Playerbots.h"
-#include "RSActions.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <map>
 #include <utility>
 #include <vector>
+
+#include "EncounterMarkers.h"
+#include "NearestNpcsValue.h"
+#include "ObjectAccessor.h"
+#include "Playerbots.h"
+#include "RSActions.h"
 
 namespace
 {
@@ -448,8 +450,13 @@ bool RsBaltharusTankPositionAction::HoldAt(Position const& spot, Unit* faceAwayF
         return MoveTo(bot->GetMapId(), spot.GetPositionX(), spot.GetPositionY(), spot.GetPositionZ(),
                       false, false, false, true, MovementPriority::MOVEMENT_COMBAT);
 
-    if (faceAwayFrom && std::fabs(bot->GetOrientation() - RS_BALTHARUS_TANK_FACING) > 0.1f)
-        bot->SetFacingTo(RS_BALTHARUS_TANK_FACING);
+    if (faceAwayFrom)
+    {
+        bot->SetFacingToObject(faceAwayFrom);
+        if (!botAI->GetMaster() && inMelee && bot->GetVictim() != faceAwayFrom &&
+            bot->IsValidAttackTarget(faceAwayFrom) && faceAwayFrom->IsInCombat())
+            return Attack(faceAwayFrom);
+    }
 
     return false;
 }
@@ -459,42 +466,24 @@ bool RsBaltharusTankPositionAction::Execute(Event )
     if (!PlayerbotAI::IsTank(bot))
         return false;
 
-    if (!(bot->HasAura(RS_SPELL_PAIN_SUPPRESION)))
-        bot->AddAura(RS_SPELL_PAIN_SUPPRESION, bot);
-
     Unit* boss = RsFindTarget(botAI, [](Unit* unit) { return unit->GetEntry() == NPC_BALTHARUS_THE_WARBORN; });
     if (!boss)
         return false;
 
     bool const isMainTank = PlayerbotAI::IsMainTank(bot);
 
-    Player* assistTankPlayer = nullptr;
-    Player* mainTankPlayer = nullptr;
-    bool assistTankAlive = false;
-
+    std::vector<ObjectGuid> assistants;
     if (Group* group = bot->GetGroup())
     {
-        for (GroupReference* itr = group->GetFirstMember(); itr; itr = itr->next())
+        for (auto* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
-            Player* member = itr->GetSource();
-            if (!member || !member->IsAlive())
-                continue;
-
-            if (!assistTankPlayer && PlayerbotAI::IsAssistTank(member))
-            {
-                assistTankPlayer = member;
-                assistTankAlive = true;
-            }
-
-            if (!mainTankPlayer && PlayerbotAI::IsMainTank(member))
-            {
-                mainTankPlayer = member;
-            }
-
-            if (assistTankPlayer && mainTankPlayer)
-                break;
+            Player* member = ref->GetSource();
+            if (member && member->IsAlive() && member->IsInWorld() && member->GetMap() == bot->GetMap() &&
+                bot->InSamePhase(member) && PlayerbotAI::IsAssistTank(member) && !PlayerbotAI::IsMainTank(member))
+                assistants.push_back(member->GetGUID());
         }
     }
+    std::sort(assistants.begin(), assistants.end());
 
     auto IsPlayerMarked = [&](Player* player) -> bool
     {
@@ -514,127 +503,43 @@ bool RsBaltharusTankPositionAction::Execute(Event )
     std::vector<Unit*> clones;
     RsCollectTargets(botAI, clones, [](Unit* unit) { return unit->GetEntry() == NPC_BALTHARUS_THE_WARBORN_CLONE; });
 
+    std::sort(clones.begin(), clones.end(), [](Unit* a, Unit* b) { return a->GetGUID() < b->GetGUID(); });
+    if (isMainTank && (RsTankMitigate(*botAI, *boss) || RsCastClassTaunt(botAI, bot, boss)))
+        return true;
+
+    Unit* assigned = nullptr;
+    for (std::size_t i = 0; i < clones.size(); ++i)
+    {
+        Unit* clone = clones[i];
+        if (!clone->IsInCombat() || !bot->IsValidAttackTarget(clone))
+            continue;
+
+        bool holding = clone->GetVictim() == bot;
+        if (!holding && !(assistants.empty() ? isMainTank : assistants[i % assistants.size()] == bot->GetGUID()))
+            continue;
+
+        if (RsTankMitigate(*botAI, *clone) || RsCastClassTaunt(botAI, bot, clone))
+            return true;
+
+        if (!assigned || holding)
+            assigned = clone;
+    }
+
     if (isMainTank)
     {
         bot->SetTarget(boss->GetGUID());
-
         if (Group* group = bot->GetGroup())
-        {
             if (group->GetTargetIcon(RtiTargetValue::skullIndex) != boss->GetGUID())
-                group->SetTargetIcon(RtiTargetValue::skullIndex, bot->GetGUID(), boss->GetGUID());
-        }
+                EncounterHelpers::SetBotEncounterIcon(bot, group, RtiTargetValue::skullIndex, boss->GetGUID());
 
-        if (boss->GetVictim() != bot)
-            RsCastClassTaunt(botAI, bot, boss);
-
-        if (!assistTankAlive)
-        {
-            for (Unit* clone : clones)
-            {
-                if (!clone)
-                    continue;
-
-                if (clone->GetVictim() != bot)
-                    RsCastClassTaunt(botAI, bot, clone);
-            }
-        }
-
-        boss->SetFacingTo(RS_BALTHARUS_TANK_FACING);
-        for (Unit* clone : clones)
-        {
-            if (clone && clone->IsAlive())
-                clone->SetFacingTo(RS_BALTHARUS_TANK_FACING);
-        }
-
-        if (IsPlayerMarked(bot))
-            return false;
-
-        return HoldAt(RS_BALTHARUS_TANK_POSITION, boss);
+        return !IsPlayerMarked(bot) && HoldAt(RS_BALTHARUS_TANK_POSITION, boss);
     }
 
-    if (PlayerbotAI::IsAssistTank(bot))
-    {
-        if (clones.empty())
-            return false;
-
-        std::vector<Unit*> myClones;
-        for (Unit* clone : clones)
-        {
-            if (!clone)
-                continue;
-
-            if (mainTankPlayer)
-            {
-                float const dAssist = bot->GetExactDist2d(clone);
-                float const dMain = mainTankPlayer->GetExactDist2d(clone);
-                if (dAssist < dMain)
-                    myClones.push_back(clone);
-            }
-            else
-            {
-
-                myClones.push_back(clone);
-            }
-        }
-
-        if (myClones.empty())
-        {
-            Unit* nearest = nullptr;
-            float best = std::numeric_limits<float>::max();
-            for (Unit* clone : clones)
-            {
-                if (!clone)
-                    continue;
-                float const d = bot->GetExactDist2d(clone);
-                if (d < best)
-                {
-                    best = d;
-                    nearest = clone;
-                }
-            }
-            if (nearest)
-                myClones.push_back(nearest);
-        }
-
-        for (Unit* clone : myClones)
-        {
-            if (!clone)
-                continue;
-
-            if (clone->GetVictim() != bot)
-                RsCastClassTaunt(botAI, bot, clone);
-
-            if (clone->IsAlive())
-                clone->SetFacingTo(RS_BALTHARUS_TANK_FACING);
-        }
-
-        Unit* myClone = myClones.front();
-        if (myClone)
-            bot->SetTarget(myClone->GetGUID());
-
-        boss->SetFacingTo(RS_BALTHARUS_TANK_FACING);
-
-        if (IsPlayerMarked(bot))
-            return false;
-
-        float const assistX = RS_BALTHARUS_TANK_POSITION.GetPositionX() - 25.0f;
-        float const assistY = RS_BALTHARUS_TANK_POSITION.GetPositionY();
-        float const assistZ = RS_BALTHARUS_TANK_POSITION.GetPositionZ();
-
-        bool const onAssistSpot = bot->GetExactDist2d(assistX, assistY) <= 3.0f;
-        bool const cloneInMelee = myClone && bot->IsWithinMeleeRange(myClone);
-
-        if (myClone && !cloneInMelee && !onAssistSpot)
-            return MoveTo(bot->GetMapId(), myClone->GetPositionX(), myClone->GetPositionY(),
-                          myClone->GetPositionZ(), false, false, false, true, MovementPriority::MOVEMENT_COMBAT);
-
-        if (!onAssistSpot)
-            return MoveTo(bot->GetMapId(), assistX, assistY, assistZ, false, false, false, true, MovementPriority::MOVEMENT_COMBAT);
-
-        if (std::fabs(bot->GetOrientation() - RS_BALTHARUS_TANK_FACING) > 0.1f)
-            bot->SetFacingTo(RS_BALTHARUS_TANK_FACING);
+    if (!assigned || IsPlayerMarked(bot))
         return false;
-    }
 
-    return false;
+    bot->SetTarget(assigned->GetGUID());
+    Position spot = RS_BALTHARUS_TANK_POSITION;
+    spot.m_positionX -= 25.0f;
+    return HoldAt(spot, assigned);
 }

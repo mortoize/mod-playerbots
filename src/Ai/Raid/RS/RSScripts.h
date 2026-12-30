@@ -73,16 +73,9 @@ namespace RubySanctumHelpers
         BossHealth bossHealth;
         TankCache bossTankCache;
         TankCache twilightTankCache;
-        uint32 tankAuraLastApply = 0;
-        uint32 addBuffLastApply = 0;
-        uint32 halionRootLastScan = 0;
         uint32 portalCountdownLastShown = 0;
         std::map<ObjectGuid, bool> p3TwilightAssignment;
         std::map<ObjectGuid, uint32> portalSeen;
-        std::unordered_map<ObjectGuid, uint32> breathTwilightGrant;
-        std::unordered_map<ObjectGuid, uint32> breathPhysicalGrant;
-        std::unordered_map<ObjectGuid, uint32> p3RescueGrant;
-        std::unordered_map<ObjectGuid, uint32> consumptionGrant;
         std::set<ObjectGuid> meteorCommitted;
         std::set<ObjectGuid> rallyCommitted;
         std::set<ObjectGuid> combustionReturning;

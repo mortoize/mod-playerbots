@@ -64,51 +64,9 @@ inline bool RsSpotInFrontArc(Unit* caster, float x, float y, float range)
     return std::fabs(diff) <= static_cast<float>(M_PI) / 2.0f;
 }
 
-inline bool RsCastClassTaunt(PlayerbotAI* botAI, Player* bot, Unit* target)
-{
-    if (!target || !target->IsAlive())
-        return false;
-
-    bool const threatReset = botAI->HasCheat(BotCheatMask::raid);
-
-    if (threatReset)
-        RsForceThreat(target, bot);
-
-    switch (bot->getClass())
-    {
-        case CLASS_PALADIN:
-            if (threatReset)
-                bot->GetSpellHistory()->ResetCooldown(RS_SPELL_TAUNT_PALADIN, true);
-            if (botAI->CastSpell("hand of reckoning", target))
-                return true;
-            break;
-        case CLASS_DEATH_KNIGHT:
-            if (threatReset)
-                bot->GetSpellHistory()->ResetCooldown(RS_SPELL_TAUNT_DK, true);
-            if (botAI->CastSpell("dark command", target))
-                return true;
-            break;
-        case CLASS_DRUID:
-            if (threatReset)
-                bot->GetSpellHistory()->ResetCooldown(RS_SPELL_TAUNT_DRUID, true);
-            if (botAI->CastSpell("growl", target))
-                return true;
-            break;
-        case CLASS_WARRIOR:
-            if (threatReset)
-                bot->GetSpellHistory()->ResetCooldown(RS_SPELL_TAUNT_WARRIOR, true);
-            if (botAI->CastSpell("taunt", target))
-                return true;
-            break;
-        default:
-            break;
-    }
-
-    if (botAI->CastSpell("shoot", target) || botAI->CastSpell("throw", target))
-        return true;
-
-    return false;
-}
+bool RsCastClassTaunt(PlayerbotAI* botAI, Player* bot, Unit* target);
+bool RsTankMitigate(PlayerbotAI& ai, Unit& boss);
+Player* RsHalionDispelTarget(PlayerbotAI& ai);
 
 inline float RsHalionBeamSignedDist(float px, float py, Unit* a, Unit* b)
 {
@@ -342,11 +300,7 @@ inline GameObject* RsHalionFindPortal(PlayerbotAI* botAI)
 
     if (GameObject* go = bot->FindNearestGameObject(GO_HALION_PORTAL_1, SEARCH_RANGE, true))
         return go;
-    if (GameObject* go = bot->FindNearestGameObject(GO_HALION_PORTAL_2, SEARCH_RANGE, true))
-        return go;
-    if (GameObject* go = bot->FindNearestGameObject(GO_HALION_PORTAL_3, SEARCH_RANGE, true))
-        return go;
-    return bot->FindNearestGameObject(GO_HALION_PORTAL_4, SEARCH_RANGE, true);
+    return bot->FindNearestGameObject(GO_HALION_PORTAL_2, SEARCH_RANGE, true);
 }
 
 inline constexpr uint32 RS_ZARITHRIAN_CLEAVE_SWAP_STACKS = 5;
@@ -623,7 +577,8 @@ inline bool RsHalionCombustionNotClear(Player* bot)
     for (GroupReference* itr = group->GetFirstMember(); itr; itr = itr->next())
     {
         Player* member = itr->GetSource();
-        if (member && member->IsAlive() && RsHalionHasCombustion(member) && !RsHalionCombustionAtSpot(member))
+        if (member && member->IsAlive() && member->IsInWorld() && member->GetMap() == bot->GetMap() &&
+            member->InSamePhase(bot) && RsHalionHasCombustion(member))
             return true;
     }
     return false;
@@ -707,14 +662,13 @@ inline bool RsHalionConsumptionNotClear(PlayerbotAI* botAI)
     for (GroupReference* itr = group->GetFirstMember(); itr; itr = itr->next())
     {
         Player* member = itr->GetSource();
-        if (member && member->IsAlive() && RsHalionHasConsumption(member) &&
-            !RsHalionConsumptionAtSpot(botAI, member))
+        if (member && member->IsAlive() && member->IsInWorld() && member->GetMap() == botAI->GetBot()->GetMap() &&
+            member->InSamePhase(botAI->GetBot()) && RsHalionHasConsumption(member))
             return true;
     }
     return false;
 }
 
-inline constexpr uint32 RS_HALION_CONSUMPTION_HOLD_PCT = 75;
 inline constexpr float RS_HALION_CONSUMPTION_HEAL_PCT = 90.0f;
 
 inline Player* RsHalionConsumptionHealTarget(PlayerbotAI* botAI)
@@ -846,7 +800,13 @@ inline Player* RsHalionAddTank(PlayerbotAI* botAI)
     if (!group)
         return nullptr;
 
-    return RsHalionPickTank(group, [](Player* member) { return !RsHalionInTwilight(member); });
+    Player* bot = botAI->GetBot();
+    return RsHalionPickTank(group,
+                            [bot](Player* member)
+                            {
+                                return member->IsInWorld() && member->GetMap() == bot->GetMap() &&
+                                       bot->InSamePhase(member) && !RsHalionInTwilight(member);
+                            });
 }
 
 inline Player* RsHalionTwilightTankUncached(PlayerbotAI* botAI)

@@ -1,10 +1,10 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2026-12-30 19:53 UTC
+Frissítve 2026-12-30 20:17 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1205 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 44 célzott harci teszt, három külön útvonal- és máguspróba és két Onyxia-próba sikerült. A kilenc Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1247 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 44 célzott harci teszt, három külön útvonal- és máguspróba és két Onyxia-próba sikerült. A kilenc Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a belső lejtő első lépését. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -88,6 +88,14 @@ A második harcban a 42917-es Frost Nova egy addig érintetlen 125900-as ellenf�
 A játékos által vezetett páros meglévő gyógyítója mellett a második gyógyító nem lépett sorba. A tank jelentkezett, az eredeti csoportlétszám és a vezető személye változatlan maradt. Onyxia 10 és 25 fős belépése az egyéni mentések és a függőben lévő átlépések ellenőrzésével is sikerült. A célpontváltásnál a bot már külön látja, melyik őrt és melyik fiókát tartja tank.
 
 Putricide esetén a bot saját mozgásával készíti elő a fertőzés átadását és a változók alapján választ támadható kísérletet. A döntések teszteltek, teljes bosspróba még szükséges. A három kovácsmester ellenőrzése külön vizsgálja a halálok sorrendjét, a harcok közti szünetet és a tűzobjektumokat.
+
+## A botok saját képességei és a csoportvezérlés
+
+Az ICC ágyúhajóin a botnak használható rakétacsomag és elérhető fedélzet kell. Deathwhispernél a Touch, a fenyegetés és a már folyó kontrollvarázslat, Rotface-nél az ooze helye, az áradás és a kijelölt gyógyító határozza meg a következő lépést. A raidjelölők automatikus átírását a modul elutasítja, ha ember, ember által vezérelt bot vagy hiányzó tag van a csapatban. Ezt a jogosultságot a két Onyxia-létszámmal is vizsgáltuk.
+
+A Vaultban Emalon és Toravon célpontválasztása, a Ruby Sanctumban a portálok és a tisztítások, Ulduarban a gőzök, a szemnyaláb, a hideg, a tankváltások, Yogg-Saron és Mimiron kezelése változott. A botok saját varázslatait, mozgását és a szerver eredeti eseményeit használjuk. Mimiron lézerének rövid előrejelzése közelítés. A mágneses mag megszerzése és alkalmazása, valamint a teljes harci próbák még hiányoznak.
+
+A korábbi háromkohós próba négy harc után öt élő bottal elakadt. A szerver az ötödik bot kezdőpontját 0,446 yarddal távolabb találta. Az új ellenőrzés kizárólag álló, harcon kívüli, élő karakter esetén enged legfeljebb fél yard eltérést Utgarde Keepben, ellenőrzött talajjal, emelkedéssel és látóvonallal. Az ismétlődő változatlan terephiba a háromkohós próbát egy perc után sikertelenül lezárja.
 
 ## Ötfős és raidcsapatok
 

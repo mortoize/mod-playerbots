@@ -88,8 +88,6 @@ bool IccLichKingMayDispelPlague(PlayerbotAI* botAI, Unit* carrier, ObjectGuid ad
 bool IccCastClassTaunt(Player* bot, PlayerbotAI* botAI, Unit* target);
 std::optional<bool> IccTryClassCC(Player* bot, PlayerbotAI* botAI, Unit* target);
 void IccEnsureIconOn(Player* bot, PlayerbotAI* botAI, int8 icon, Unit* target);
-void IccApplyHeroicBuffToMember(Player* member, bool applyPainSupp, bool applyNoThreat);
-void IccStripExperienced(Player* bot);
 bool IccBossCastingBlisteringCold(Unit* boss);
 bool IccBossHasRemorselessWinter(Unit* boss);
 bool IccBossCastingRemorselessWinter(Unit* boss);

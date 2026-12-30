@@ -152,104 +152,104 @@ enum CreatureIdsICC
 enum SpellIdsICC
 {
     // ICC cheat spells
-    SPELL_EMPOWERED_BLOOD               = 70227, //70304 -->50%, 70227 /*100% more dmg, 100% more att speed*/
-    SPELL_EXPERIENCED                   = 71188, //dmg 30% 20% att speed
-    SPELL_NO_THREAT                     = 70115, //reduce threat
-    SPELL_SPITEFULL_FURY                = 36886, //500% more threat
-    SPELL_NITRO_BOOSTS                  = 54861, //Speed
-    SPELL_MAGIC_BARRIER                 = 38112, //damage reduction shield
-    SPELL_FROST_TRAP1                   = 13809, //Hunter slow trap
-    SPELL_PAIN_SUPPRESION               = 69910, //40% dmg reduction
-    SPELL_AGEIS_OF_DALARAN              = 71638, //268 all ress
-    SPELL_CYCLONE                       = 33786,
-    SPELL_HAMMER_OF_JUSTICE             = 10308, //stun
-    // Taunt spells (used to reset cooldowns for assist tank)
-    SPELL_TAUNT_WARRIOR                 = 355,
-    SPELL_TAUNT_PALADIN                 = 62124,  // Hand of Reckoning
-    SPELL_TAUNT_DK                      = 56222,  // Dark Command
-    SPELL_TAUNT_DRUID                   = 6795,   // Growl
-    SPELL_VIPER_STING                   = 3034,
+    SPELL_EMPOWERED_BLOOD = 70227,   // 70304 -->50%, 70227 /*100% more dmg, 100% more att speed*/
+    SPELL_EXPERIENCED = 71188,       // dmg 30% 20% att speed
+    SPELL_NO_THREAT = 70115,         // reduce threat
+    SPELL_SPITEFULL_FURY = 36886,    // 500% more threat
+    SPELL_NITRO_BOOSTS = 54861,      // Speed
+    SPELL_MAGIC_BARRIER = 38112,     // damage reduction shield
+    SPELL_FROST_TRAP1 = 13809,       // Hunter slow trap
+    SPELL_PAIN_SUPPRESION = 69910,   // 40% dmg reduction
+    SPELL_AGEIS_OF_DALARAN = 71638,  // 268 all ress
+    SPELL_CYCLONE = 33786,
+    SPELL_HAMMER_OF_JUSTICE = 10308,  // stun
+                                      //  Taunt spells (used to reset cooldowns for assist tank)
+    SPELL_TAUNT_WARRIOR = 355,
+    SPELL_TAUNT_PALADIN = 62124,  // Hand of Reckoning
+    SPELL_TAUNT_DK = 56222,       // Dark Command
+    SPELL_TAUNT_DRUID = 6795,     // Growl
+    SPELL_VIPER_STING = 3034,
 
     // Lord Marrowgar
-    SPELL_LM_IMPALED                    = 69065,
+    SPELL_LM_IMPALED = 69065,
 
     // Lady Deathwhisper
-    SPELL_DARK_RECKONING                = 69483,
-    SPELL_TOUCH_OF_INSIGNIFICANCE       = 71204,
+    SPELL_DARK_RECKONING = 69483,
+    SPELL_TOUCH_OF_INSIGNIFICANCE = 71204,
 
     // Gunship Battle
-    SPELL_DEATH_PLAGUE                  = 72865,
-    SPELL_FROZEN_CANNON                 = 69704,
-    SPELL_BELOW_ZERO                    = 69705,
-    SPELL_ROCKET_PACK_USE               = 68645,
-    SPELL_ROCKET_PACK_USEABLE           = 70348,
-    SPELL_BATTLE_FURY1                  = 69637,
-    SPELL_BATTLE_FURY2                  = 69638,
-    SPELL_BATTLE_FURY3                  = 72306,
-    SPELL_BATTLE_FURY4                  = 72307,
-    SPELL_BATTLE_FURY5                  = 72308,
+    SPELL_DEATH_PLAGUE = 72865,
+    SPELL_FROZEN_CANNON = 69704,
+    SPELL_BELOW_ZERO = 69705,
+    SPELL_ROCKET_PACK_USE = 68645,
+    SPELL_ROCKET_PACK_USEABLE = 70348,
+    SPELL_BATTLE_FURY1 = 69637,
+    SPELL_BATTLE_FURY2 = 69638,
+    SPELL_BATTLE_FURY3 = 72306,
+    SPELL_BATTLE_FURY4 = 72307,
+    SPELL_BATTLE_FURY5 = 72308,
 
     // Festergut
-    SPELL_GAS_SPORE                     = 69279,
+    SPELL_GAS_SPORE = 69279,
     // Rotface
-    SPELL_SLIME_SPRAY                   = 69508,
-    SPELL_OOZE_FLOOD                    = 71215,
-    SPELL_UNSTABLE_OOZE_EXPLOSION       = 69839,
-    SPELL_OOZE_FLOOD_VISUAL             = 69785,
+    SPELL_SLIME_SPRAY = 69508,
+    SPELL_OOZE_FLOOD = 71215,
+    SPELL_UNSTABLE_OOZE_EXPLOSION = 69839,
+    SPELL_OOZE_FLOOD_VISUAL = 69785,
     // Cast by Professor Putricide from balcony during Rotface heroic.
-    // Single ID (no difficulty variants in spelldifficulty_dbc).
-    SPELL_VILE_GAS_H                    = 69240,
+    // SpellDifficulty.dbc 1987 includes 71218, 73019 and 73020.
+    SPELL_VILE_GAS_H = 69240,
 
     // Putricide
-    SPELL_MALLEABLE_GOO                 = 70852,
-    SPELL_GROW_AURA                     = 70347,
+    SPELL_MALLEABLE_GOO = 70852,
+    SPELL_GROW_AURA = 70347,
 
     // Blood Prince Council
-    SPELL_EMPOWERED_SHOCK_VORTEX1       = 72039,
-    SPELL_EMPOWERED_SHOCK_VORTEX2       = 73037,
-    SPELL_EMPOWERED_SHOCK_VORTEX3       = 73038,
-    SPELL_EMPOWERED_SHOCK_VORTEX4       = 73039,
+    SPELL_EMPOWERED_SHOCK_VORTEX1 = 72039,
+    SPELL_EMPOWERED_SHOCK_VORTEX2 = 73037,
+    SPELL_EMPOWERED_SHOCK_VORTEX3 = 73038,
+    SPELL_EMPOWERED_SHOCK_VORTEX4 = 73039,
 
     // Blood Queen Lana'thel
-    SPELL_PACT_OF_THE_DARKFALLEN        = 71340,
-    SPELL_BLOODBOLT_WHIRL               = 71772,
+    SPELL_PACT_OF_THE_DARKFALLEN = 71340,
+    SPELL_BLOODBOLT_WHIRL = 71772,
 
     // Sister Svalna
-    SPELL_AETHER_SHIELD                 = 71463,
+    SPELL_AETHER_SHIELD = 71463,
 
     // Valithria Dreamwalker
-    SPELL_DREAM_STATE                   = 70766,
-    SPELL_EMERALD_VIGOR                 = 70873,
-    SPELL_ACID_BURST                    = 70744,
+    SPELL_DREAM_STATE = 70766,
+    SPELL_EMERALD_VIGOR = 70873,
+    SPELL_ACID_BURST = 70744,
 
     // Sindragosa
-    SPELL_FROST_BEACON                  = 70126,
-    SPELL_ICE_TOMB                      = 70157,
-    SPELL_FROST_BOMB_VISUAL             = 70022,
-    SPELL_BLISTERING_COLD1              = 70123,
-    SPELL_BLISTERING_COLD2              = 71047,
-    SPELL_BLISTERING_COLD3              = 71048,
-    SPELL_BLISTERING_COLD4              = 71049,
-    SPELL_HAND_OF_FREEDOM               = 1044,
-    ITEM_RED_SMOKE_FLARE                = 23769,
-    ITEM_BLUE_SMOKE_FLARE               = 23770,
+    SPELL_FROST_BEACON = 70126,
+    SPELL_ICE_TOMB = 70157,
+    SPELL_FROST_BOMB_VISUAL = 70022,
+    SPELL_BLISTERING_COLD1 = 70123,
+    SPELL_BLISTERING_COLD2 = 71047,
+    SPELL_BLISTERING_COLD3 = 71048,
+    SPELL_BLISTERING_COLD4 = 71049,
+    SPELL_HAND_OF_FREEDOM = 1044,
+    ITEM_RED_SMOKE_FLARE = 23769,
+    ITEM_BLUE_SMOKE_FLARE = 23770,
 
     // The Lich King
-    SPELL_HARVEST_SOUL_VALKYR           = 68985,
-    SPELL_QUAKE                         = 72262,
-    SPELL_REMORSELESS_WINTER1           = 72259,
-    SPELL_REMORSELESS_WINTER2           = 74273,
-    SPELL_REMORSELESS_WINTER3           = 74274,
-    SPELL_REMORSELESS_WINTER4           = 74275,
-    SPELL_REMORSELESS_WINTER5           = 68981,
-    SPELL_REMORSELESS_WINTER6           = 74270,
-    SPELL_REMORSELESS_WINTER7           = 74271,
-    SPELL_REMORSELESS_WINTER8           = 74272,
-    SPELL_HARVEST_SOUL_LK               = 68980,
-    SPELL_HARVEST_SOULS_LK_25           = 73654,
-    SPELL_HARVEST_SOULS_LK_H1           = 74295,
-    SPELL_HARVEST_SOULS_LK_H2           = 74296,
-    SPELL_HARVEST_SOULS_LK_H3           = 74297,
+    SPELL_HARVEST_SOUL_VALKYR = 68985,
+    SPELL_QUAKE = 72262,
+    SPELL_REMORSELESS_WINTER1 = 72259,
+    SPELL_REMORSELESS_WINTER2 = 74273,
+    SPELL_REMORSELESS_WINTER3 = 74274,
+    SPELL_REMORSELESS_WINTER4 = 74275,
+    SPELL_REMORSELESS_WINTER5 = 68981,
+    SPELL_REMORSELESS_WINTER6 = 74270,
+    SPELL_REMORSELESS_WINTER7 = 74271,
+    SPELL_REMORSELESS_WINTER8 = 74272,
+    SPELL_HARVEST_SOUL_LK = 68980,
+    SPELL_HARVEST_SOULS_LK_25 = 73654,
+    SPELL_HARVEST_SOULS_LK_H1 = 74295,
+    SPELL_HARVEST_SOULS_LK_H2 = 74296,
+    SPELL_HARVEST_SOULS_LK_H3 = 74297,
 };
 
 inline constexpr uint32 DEFILE_AURAS[]         = {72756, 74162, 74163, 74164};
@@ -408,13 +408,10 @@ public:
 class IccRotfaceMoveAwayFromExplosionTrigger : public Trigger
 {
 public:
-    IccRotfaceMoveAwayFromExplosionTrigger(PlayerbotAI* botAI)
-        : Trigger(botAI, "icc rotface move away from explosion"), _castEndTime(0), _wasCasting(false) {}
+    IccRotfaceMoveAwayFromExplosionTrigger(PlayerbotAI* botAI) : Trigger(botAI, "icc rotface move away from explosion")
+    {
+    }
     bool IsActive() override;
-
-private:
-    time_t _castEndTime;
-    bool _wasCasting;
 };
 
 class IccRotfaceAvoidVileGasTrigger : public Trigger

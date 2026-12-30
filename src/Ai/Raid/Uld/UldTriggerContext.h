@@ -56,21 +56,16 @@ public:
         creators["thorim fall from floor trigger"] = &RaidUlduarTriggerContext::thorim_fall_from_floor_trigger;
         creators["thorim phase 2 positioning trigger"] = &RaidUlduarTriggerContext::thorim_phase2_positioning_trigger;
         creators["mimiron fire resistance trigger"] = &RaidUlduarTriggerContext::mimiron_fire_resistance_trigger;
-        creators["mimiron shock blast trigger"] = &RaidUlduarTriggerContext::mimiron_shock_blast_trigger;
-        creators["mimiron phase 1 positioning trigger"] = &RaidUlduarTriggerContext::mimiron_phase_1_positioning_trigger;
-        creators["mimiron p3wx2 laser barrage trigger"] = &RaidUlduarTriggerContext::mimiron_p3wx2_laser_barrage_trigger;
-        creators["mimiron rapid burst trigger"] = &RaidUlduarTriggerContext::mimiron_rapid_burst_trigger;
-        creators["mimiron aerial command unit trigger"] = &RaidUlduarTriggerContext::mimiron_aerial_command_unit_trigger;
-        creators["mimiron rocket strike trigger"] = &RaidUlduarTriggerContext::mimiron_rocket_strike_trigger;
-        creators["mimiron phase 4 mark dps trigger"] = &RaidUlduarTriggerContext::mimiron_phase_4_mark_dps_trigger;
-        creators["mimiron cheat trigger"] = &RaidUlduarTriggerContext::mimiron_cheat_trigger;
-        creators["vezax cheat trigger"] = &RaidUlduarTriggerContext::vezax_cheat_trigger;
+        creators["mimiron avoidance trigger"] = &RaidUlduarTriggerContext::mimiron_avoidance_trigger;
+        creators["mimiron focus trigger"] = &RaidUlduarTriggerContext::mimiron_focus_trigger;
+        creators["mimiron spacing trigger"] = &RaidUlduarTriggerContext::mimiron_spacing_trigger;
+        creators["vezax vapor trigger"] = &RaidUlduarTriggerContext::vezax_vapor_trigger;
         creators["vezax shadow crash trigger"] = &RaidUlduarTriggerContext::vezax_shadow_crash_trigger;
         creators["vezax mark of the faceless trigger"] = &RaidUlduarTriggerContext::vezax_mark_of_the_faceless_trigger;
         creators["vezax shadow resistance trigger"] = &RaidUlduarTriggerContext::vezax_shadow_resistance_trigger;
         creators["sara shadow resistance trigger"] = &RaidUlduarTriggerContext::sara_shadow_resistance_trigger;
         creators["yogg-saron shadow resistance triggerr"] = &RaidUlduarTriggerContext::yogg_saron_shadow_resistance_trigger;
-        creators["yogg-saron ominous cloud cheat trigger"] = &RaidUlduarTriggerContext::yogg_saron_ominous_cloud_cheat_trigger;
+        creators["yogg-saron avoid cloud trigger"] = &RaidUlduarTriggerContext::yogg_saron_avoid_cloud_trigger;
         creators["yogg-saron guardian positioning trigger"] = &RaidUlduarTriggerContext::yogg_saron_guardian_positioning_trigger;
         creators["yogg-saron sanity trigger"] = &RaidUlduarTriggerContext::yogg_saron_sanity_trigger;
         creators["yogg-saron death orb trigger"] = &RaidUlduarTriggerContext::yogg_saron_death_orb_trigger;
@@ -79,8 +74,6 @@ public:
         creators["yogg-saron brain link trigger"] = &RaidUlduarTriggerContext::yogg_saron_brain_link_trigger;
         creators["yogg-saron move to enter portal trigger"] = &RaidUlduarTriggerContext::yogg_saron_move_to_enter_portal_trigger;
         creators["yogg-saron use portal trigger"] = &RaidUlduarTriggerContext::yogg_saron_use_portal_trigger;
-        creators["yogg-saron fall from floor trigger"] = &RaidUlduarTriggerContext::yogg_saron_fall_from_floor_trigger;
-        creators["yogg-saron boss room movement cheat trigger"] = &RaidUlduarTriggerContext::yogg_saron_boss_room_movement_cheat_trigger;
         creators["yogg-saron illusion room trigger"] = &RaidUlduarTriggerContext::yogg_saron_illusion_room_trigger;
         creators["yogg-saron move to exit portal trigger"] = &RaidUlduarTriggerContext::yogg_saron_move_to_exit_portal_trigger;
         creators["yogg-saron lunatic gaze trigger"] = &RaidUlduarTriggerContext::yogg_saron_lunatic_gaze_trigger;
@@ -128,21 +121,16 @@ private:
     static Trigger* thorim_fall_from_floor_trigger(PlayerbotAI* botAI) { return new ThorimFallFromFloorTrigger(botAI); }
     static Trigger* thorim_phase2_positioning_trigger(PlayerbotAI* botAI) { return new ThorimPhase2PositioningTrigger(botAI); }
     static Trigger* mimiron_fire_resistance_trigger(PlayerbotAI* botAI) { return new BossFireResistanceTrigger(botAI, "mimiron"); }
-    static Trigger* mimiron_shock_blast_trigger(PlayerbotAI* botAI) { return new MimironShockBlastTrigger(botAI); }
-    static Trigger* mimiron_phase_1_positioning_trigger(PlayerbotAI* botAI) { return new MimironPhase1PositioningTrigger(botAI); }
-    static Trigger* mimiron_p3wx2_laser_barrage_trigger(PlayerbotAI* botAI) { return new MimironP3Wx2LaserBarrageTrigger(botAI); }
-    static Trigger* mimiron_rapid_burst_trigger(PlayerbotAI* botAI) { return new MimironRapidBurstTrigger(botAI); }
-    static Trigger* mimiron_aerial_command_unit_trigger(PlayerbotAI* botAI) { return new MimironAerialCommandUnitTrigger(botAI); }
-    static Trigger* mimiron_rocket_strike_trigger(PlayerbotAI* botAI) { return new MimironRocketStrikeTrigger(botAI); }
-    static Trigger* mimiron_phase_4_mark_dps_trigger(PlayerbotAI* botAI) { return new MimironPhase4MarkDpsTrigger(botAI); }
-    static Trigger* mimiron_cheat_trigger(PlayerbotAI* botAI) { return new MimironCheatTrigger(botAI); }
-    static Trigger* vezax_cheat_trigger(PlayerbotAI* botAI) { return new VezaxCheatTrigger(botAI); }
+    static Trigger* mimiron_avoidance_trigger(PlayerbotAI* botAI) { return new MimironAvoidanceTrigger(botAI); }
+    static Trigger* mimiron_focus_trigger(PlayerbotAI* botAI) { return new MimironFocusTrigger(botAI); }
+    static Trigger* mimiron_spacing_trigger(PlayerbotAI* botAI) { return new MimironSpacingTrigger(botAI); }
+    static Trigger* vezax_vapor_trigger(PlayerbotAI* botAI) { return new VezaxVaporTrigger(botAI); }
     static Trigger* vezax_shadow_crash_trigger(PlayerbotAI* botAI) { return new VezaxShadowCrashTrigger(botAI); }
     static Trigger* vezax_shadow_resistance_trigger(PlayerbotAI* botAI) { return new BossShadowResistanceTrigger(botAI, "general vezax"); }
     static Trigger* sara_shadow_resistance_trigger(PlayerbotAI* botAI) { return new BossShadowResistanceTrigger(botAI, "sara"); }
     static Trigger* yogg_saron_shadow_resistance_trigger(PlayerbotAI* botAI) { return new BossShadowResistanceTrigger(botAI, "yogg-saron"); }
     static Trigger* vezax_mark_of_the_faceless_trigger(PlayerbotAI* botAI) { return new VezaxMarkOfTheFacelessTrigger(botAI); }
-    static Trigger* yogg_saron_ominous_cloud_cheat_trigger(PlayerbotAI* botAI) { return new YoggSaronOminousCloudCheatTrigger(botAI); }
+    static Trigger* yogg_saron_avoid_cloud_trigger(PlayerbotAI* botAI) { return new YoggSaronAvoidCloudTrigger(botAI); }
     static Trigger* yogg_saron_guardian_positioning_trigger(PlayerbotAI* botAI) { return new YoggSaronGuardianPositioningTrigger(botAI); }
     static Trigger* yogg_saron_sanity_trigger(PlayerbotAI* botAI) { return new YoggSaronSanityTrigger(botAI); }
     static Trigger* yogg_saron_death_orb_trigger(PlayerbotAI* botAI) { return new YoggSaronDeathOrbTrigger(botAI); }
@@ -151,8 +139,6 @@ private:
     static Trigger* yogg_saron_brain_link_trigger(PlayerbotAI* botAI) { return new YoggSaronBrainLinkTrigger(botAI); }
     static Trigger* yogg_saron_move_to_enter_portal_trigger(PlayerbotAI* botAI) { return new YoggSaronMoveToEnterPortalTrigger(botAI); }
     static Trigger* yogg_saron_use_portal_trigger(PlayerbotAI* botAI) { return new YoggSaronUsePortalTrigger(botAI); }
-    static Trigger* yogg_saron_fall_from_floor_trigger(PlayerbotAI* botAI) { return new YoggSaronFallFromFloorTrigger(botAI); }
-    static Trigger* yogg_saron_boss_room_movement_cheat_trigger(PlayerbotAI* botAI) { return new YoggSaronBossRoomMovementCheatTrigger(botAI); }
     static Trigger* yogg_saron_illusion_room_trigger(PlayerbotAI* botAI) { return new YoggSaronIllusionRoomTrigger(botAI); }
     static Trigger* yogg_saron_move_to_exit_portal_trigger(PlayerbotAI* botAI) { return new YoggSaronMoveToExitPortalTrigger(botAI); }
     static Trigger* yogg_saron_lunatic_gaze_trigger(PlayerbotAI* botAI) { return new YoggSaronLunaticGazeTrigger(botAI); }

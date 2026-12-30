@@ -4,78 +4,280 @@
  * or (at your option) any later version.
  */
 
-#include "GenericSpellActions.h"
-#include "ICCActions.h"
-#include "ICCScripts.h"
-#include "ICCTriggers.h"
-#include "Multiplier.h"
-#include "NearestNpcsValue.h"
-#include "ObjectAccessor.h"
-#include "Playerbots.h"
-#include "RtiValue.h"
-#include "Timer.h"
-#include "Vehicle.h"
 #include <array>
 #include <cmath>
 #include <map>
 
-// Rotface
-bool IccRotfaceTankPositionAction::Execute(Event /*event*/)
+#include "GenericSpellActions.h"
+#include "ICCActions.h"
+#include "ICCScripts.h"
+#include "ICCTriggers.h"
+#include "IccRotfacePolicy.h"
+#include "InstanceScript.h"
+#include "Multiplier.h"
+#include "NearestNpcsValue.h"
+#include "ObjectAccessor.h"
+#include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
+#include "Playerbots.h"
+#include "RtiValue.h"
+#include "Spell.h"
+#include "SpellAuras.h"
+#include "SpellHistory.h"
+#include "SpellMgr.h"
+#include "SupportCapability.h"
+#include "SupportExecutionPolicy.h"
+#include "TemporarySummon.h"
+#include "Timer.h"
+#include "Vehicle.h"
+#include "WorldSession.h"
+
+namespace
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "rotface");
-    if (!boss)
-        return false;
+namespace Rf = IccRotfacePolicy;
+using Rf::Point;
+Point XY(Position const& p) { return {p.GetPositionX(), p.GetPositionY()}; }
 
-    Unit* smallOoze = AI_VALUE2(Unit*, "find target", "little ooze");
+bool Present(Player& bot, Player* member)
+{
+    return member && member->IsAlive() && member->IsInWorld() && member->GetMap() == bot.GetMap() &&
+           member->InSamePhase(&bot) && member->IsWithinDistInMap(&bot, 100.0f);
+}
 
-    MarkBossWithSkull(boss);
+bool Eligible(Player& bot)
+{
+    auto* ai = sPlayerbotsMgr.GetLifecycleAI(&bot);
+    auto guid = bot.GetGUID();
+    return bot.GetSession() && bot.GetSession()->GetSessionOrigin() == SessionOrigin::Headless && ai &&
+           !ai->GetSupportState().IsPaused() && !ai->GetSupportState().Intent() && !ai->GetSupportState().DueIntent() &&
+           !PlayerbotAdmin::IsBlocked(guid) && !PlayerbotAdmin::IsHeld(guid) && !PlayerbotAdmin::IsSaving(guid) &&
+           !bot.IsBeingTeleported() && !bot.IsDuringRemoveFromWorld() && !bot.GetVehicle() && !bot.GetCharmerGUID();
+}
 
-    if (PlayerbotAI::IsMainTank(bot))
+bool Active(Player& bot, Unit* boss)
+{
+    // icecrown_citadel.h: DATA_ROTFACE = 5, NPC_ROTFACE = 36627.
+    auto* instance = bot.GetInstanceScript();
+    return bot.GetMapId() == 631 && instance && instance->GetBossState(5) == IN_PROGRESS && bot.GetGroup() && boss &&
+           boss->GetEntry() == 36627 && boss->GetGUID() == instance->GetGuidData(5) && boss->IsAlive() &&
+           boss->IsInCombat() && boss->IsInWorld() && bot.IsAlive() && boss->GetMap() == bot.GetMap() &&
+           bot.InSamePhase(boss) && Eligible(bot);
+}
+
+std::vector<Point> Floods(Player& bot)
+{
+    // boss_rotface.cpp: periodic flood is cast by the stalker, not a hostile target.
+    std::vector<Point> out;
+    for (auto* pool : IccGetCreaturesByEntries(&bot, {NPC_PUDDLE}, 100))
+        if (pool->HasAura(69788) && pool->InSamePhase(&bot))
+            out.push_back(XY(*pool));
+    return out;
+}
+
+bool SafeStep(Player& bot, Point end, std::vector<Point> const& pools)
+{
+    for (Point pool : pools)
+        if (!Rf::ClearStep(XY(bot), end, pool, 26))
+            return false;
+    return bot.IsWithinLOS(end.x, end.y, bot.GetPositionZ());
+}
+
+std::vector<Point> Impacts(Player& bot)
+{
+    std::vector<Point> out;
+    for (Creature* marker : IccGetCreaturesByEntries(&bot, {38107}, 100))
     {
-        bool assistTankAlive = false;
-        if (Group* group = bot->GetGroup())
-        {
-            for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
-            {
-                Player* member = itr->GetSource();
-                if (member && member->IsAlive() && member != bot && PlayerbotAI::IsAssistTank(member))
-                {
-                    assistTankAlive = true;
-                    break;
-                }
-            }
-        }
-
-        Unit* bigOoze = bot->FindNearestCreature(NPC_BIG_OOZE, 100.0f);
-        bool const bigOozeHandled = bigOoze && bigOoze->IsAlive() && bigOoze->GetVictim() &&
-                                    bigOoze->GetVictim()->IsPlayer() &&
-                                    PlayerbotAI::IsAssistTank(bigOoze->GetVictim()->ToPlayer());
-
-        if (bigOoze && bigOoze->IsAlive() && !assistTankAlive && !bigOozeHandled)
-            return HandleAssistTankPositioning(boss);
-
-        return PositionMainTankAndMelee(boss, smallOoze);
+        auto* summon = marker->ToTempSummon();
+        if (!summon || !marker->InSamePhase(&bot) || summon->GetSummonerGUID().GetEntry() != NPC_BIG_OOZE)
+            continue;
+        auto* source = summon->GetSummonerCreatureBase();
+        if (source && Rf::Pending(summon->GetTimer(), source->GetExactDist(marker)))
+            out.push_back(XY(*marker));
     }
+    return out;
+}
 
-    if (PlayerbotAI::IsAssistTank(bot))
-        return HandleAssistTankPositioning(boss);
-
+bool DiseaseCastInFlight(Player& member, Player& target)
+{
+    for (auto type : {CURRENT_GENERIC_SPELL, CURRENT_CHANNELED_SPELL})
+        if (auto* cast = member.GetCurrentSpell(type); cast &&
+                                                       cast->m_targets.GetUnitTargetGUID() == target.GetGUID() &&
+                                                       Rf::DiseaseCure(cast->GetSpellInfo()->Id))
+            return true;
     return false;
 }
 
-bool IccRotfaceTankPositionAction::MarkBossWithSkull(Unit* boss)
+uint32 ReadyCure(Player& member, Player& target)
 {
-    IccEnsureIconOn(bot, botAI, RtiTargetValue::skullIndex, boss);
-    return false;
+    if (member.getClass() != CLASS_PALADIN && member.getClass() != CLASS_PRIEST && member.getClass() != CLASS_SHAMAN)
+        return 0;
+    if (!Eligible(member) || !member.IsInCombat() || PlayerbotAI::IsTank(&member) ||
+        member.IsNonMeleeSpellCast(false) || member.HasUnitState(UNIT_STATE_LOST_CONTROL) ||
+        member.HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_SILENCED) || !member.IsStandState() ||
+        !member.IsValidAssistTarget(&target) || !member.IsWithinLOSInMap(&target) ||
+        IccRotfaceAvoidVileGasAction::Targeted(member))
+        return 0;
+
+    if (member.HasAura(sSpellMgr->GetSpellIdForDifficulty(69674, &member)) ||
+        IccRotfaceMoveAwayFromExplosionAction::Threatened(member))
+        return 0;
+    for (auto* add : IccGetCreaturesByEntries(&member, {NPC_SMALL_OOZE, NPC_BIG_OOZE}, 100))
+        if (add->IsVisible() && add->GetVictim() == &member)
+            return 0;
+
+    // PlayerbotAI::CanCastSpell intentionally accepts some range failures
+    // and skips power costs. Check both before electing a single actor.
+    for (uint32 id : {528u, 1152u, 4987u, 526u, 51886u})
+    {
+        if (!member.HasActiveSpell(id))
+            continue;
+        auto const* info = sSpellMgr->GetSpellInfo(id);
+        if (!info || !info->HasEffect(SPELL_EFFECT_DISPEL) || member.GetSpellHistory()->HasCooldown(id) ||
+            member.GetSpellHistory()->HasGlobalCooldown(info) || target.IsImmunedToSpell(info, &member) ||
+            !member.IsWithinDistInMap(&target, info->GetMaxRange(true)) ||
+            !PlayerbotPve::ForecastAvailableSupportBudget(member, id))
+            continue;
+        auto* ai = sPlayerbotsMgr.GetLifecycleAI(&member);
+        if (ai && PlayerbotPve::SupportExecutionPolicy::AllowSpell(*ai, id, &target))
+            return id;
+    }
+    return 0;
+}
+
+bool SafeMerge(Player& target, Unit& boss, int remaining, std::vector<Player*> const& raid)
+{
+    // Match the native combine auras, not the kiter's or carrier's selected target.
+    bool hasOoze = false;
+    bool offTank = false;
+    float anchor = target.GetExactDist(ICC_ROTFACE_BIG_OOZE_POSITION);
+    Player* partner = nullptr;
+    for (auto* add : IccGetCreaturesByEntries(&target, {NPC_SMALL_OOZE, NPC_BIG_OOZE, 37006}, 100))
+    {
+        if (!target.InSamePhase(add))
+            continue;
+        if (add->GetEntry() == 37006)  // Sticky Ooze 69775 -> 69776 -> 69778
+        {
+            if (add->HasAura(69776) && target.GetExactDist2d(add) < 7)
+                return false;
+            continue;
+        }
+        if (!add->IsVisible())
+            continue;
+        if (hasOoze || add->FindCurrentSpellBySpellId(SPELL_UNSTABLE_OOZE_EXPLOSION))
+            return false;
+        auto* victim = add->GetVictim() ? add->GetVictim()->ToPlayer() : nullptr;
+        if (!Present(target, victim) || victim->GetGroup() != target.GetGroup() || victim == &target ||
+            !target.IsWithinLOSInMap(add))
+            return false;
+        if (add->GetEntry() == NPC_SMALL_OOZE)
+        {
+            if (!add->HasAura(69537))
+                return false;
+            partner = victim;
+        }
+        else if (!add->HasAura(69611) || !PlayerbotAI::IsAssistTank(victim))
+            return false;
+        hasOoze = true;
+        anchor = target.GetExactDist(add);
+    }
+
+    float nearest = 100;
+    for (auto* player : raid)
+    {
+        if (player == &target)
+            continue;
+        offTank |= PlayerbotAI::IsAssistTank(player) && player != boss.GetVictim();
+        if (player != partner)
+            nearest = std::min(nearest, target.GetExactDist(player));
+        if (DiseaseCastInFlight(*player, target))
+            return false;
+    }
+    for (Point pool : Floods(target))
+        if (Rf::Distance(XY(target), pool) < 26)
+            return false;
+
+    bool danger =
+        IccRotfaceMoveAwayFromExplosionAction::Threatened(target) || IccRotfaceAvoidVileGasAction::Targeted(target) ||
+        (boss.FindCurrentSpellBySpellId(SPELL_SLIME_SPRAY) && boss.HasInArc(static_cast<float>(M_PI), &target));
+    bool pending = target.HasAura(552) || DiseaseCastInFlight(target, target);
+    return Rf::MayDispel({remaining, target.GetExactDist(&boss), nearest, anchor, hasOoze, offTank, danger, pending});
+}
+
+bool TryInfectionDispel(PlayerbotAI& ai, Unit& boss)
+{
+    auto* bot = ai.GetBot();
+    if (PlayerbotAI::IsTank(bot) ||
+        (bot->getClass() != CLASS_PALADIN && bot->getClass() != CLASS_PRIEST && bot->getClass() != CLASS_SHAMAN))
+        return false;
+    auto spell = sSpellMgr->GetSpellIdForDifficulty(69674, &boss);
+    std::vector<Player*> raid;
+    Player* target = nullptr;
+    int remaining = 0;
+    for (auto const& slot : bot->GetGroup()->GetMemberSlots())
+    {
+        auto* player = ObjectAccessor::GetPlayer(*bot, slot.guid);
+        if (!Present(*bot, player) || player->GetGroup() != bot->GetGroup())
+            continue;
+        raid.push_back(player);
+        if (auto* aura = player->GetAura(spell, boss.GetGUID());
+            aura && player != boss.GetVictim() && aura->GetDuration() > 500 &&
+            (!target || std::tuple{aura->GetDuration(), slot.guid} < std::tuple{remaining, target->GetGUID()}))
+        {
+            target = player;
+            remaining = aura->GetDuration();
+        }
+    }
+    if (!target || raid.size() > 25)
+        return false;
+
+    auto& state = IcecrownHelpers::IccState(bot->GetInstanceId());
+    auto now = getMSTime();
+    if ((state.rotfaceDispelTarget == target->GetGUID() && getMSTimeDiff(state.rotfaceDispelTime, now) < 500) ||
+        !SafeMerge(*target, boss, remaining, raid))
+        return false;
+
+    Rf::DispelCandidate best{};
+    for (auto* member : raid)
+    {
+        if (member == target || member == boss.GetVictim())
+            continue;
+        if (auto id = ReadyCure(*member, *target))
+        {
+            Rf::DispelCandidate candidate{member->GetGUID().GetRawValue(), id, PlayerbotAI::IsHeal(member),
+                                          member->GetExactDist(target)};
+            if (Rf::Prefer(candidate, best))
+                best = candidate;
+        }
+    }
+    if (best.guid != bot->GetGUID().GetRawValue() || !target->HasAura(spell, boss.GetGUID()) ||
+        !ai.CanCastSpell(best.spell, target) || !ai.CastSpell(best.spell, target))
+        return false;
+
+    // Bound duplicate attempts until the instant cast is applied or rejected.
+    state.rotfaceDispelTarget = target->GetGUID();
+    state.rotfaceDispelTime = now;
+    return true;
+}
+}  // namespace
+
+bool IccRotfaceTankPositionAction::Execute(Event /*event*/)
+{
+    Unit* boss = AI_VALUE2(Unit*, "find target", "rotface");
+    if (!Active(*bot, boss))
+        return false;
+
+    if (boss->GetVictim() == bot)
+        return PositionMainTankAndMelee(boss);
+    if (!PlayerbotAI::IsAssistTank(bot) || PlayerbotAI::IsMainTank(bot))
+        return false;
+    if (bot->GetVictim() == boss)
+        bot->AttackStop();
+    return HandleAssistTankPositioning(boss);
 }
 
 bool IccRotfaceTankPositionAction::PositionMainTankAndMelee(Unit* boss, Unit*)
 {
-    bool isBossCasting = false;
-    if (boss && boss->HasUnitState(UNIT_STATE_CASTING))
-        isBossCasting = true;
-
-    if (PlayerbotAI::IsMainTank(bot) && boss && boss->GetVictim() == bot)
+    if (boss && boss->GetVictim() == bot)
     {
         bool const bossInPosition = boss->GetExactDist2d(ICC_ROTFACE_CENTER_POSITION_BOSS) <= 4.0f;
 
@@ -92,488 +294,163 @@ bool IccRotfaceTankPositionAction::PositionMainTankAndMelee(Unit* boss, Unit*)
             }
             float const destX = bot->GetPositionX() + dirX * 2.0f;
             float const destY = bot->GetPositionY() + dirY * 2.0f;
-            MoveTo(bot->GetMapId(), destX, destY, bot->GetPositionZ(), false, false, false, true,
-                   MovementPriority::MOVEMENT_COMBAT);
+            return MoveTo(bot->GetMapId(), destX, destY, bot->GetPositionZ(), false, false, false, true,
+                          MovementPriority::MOVEMENT_COMBAT);
         }
         else if (bot->GetExactDist2d(ICC_ROTFACE_CENTER_POSITION) > 7.0f)
         {
-            MoveTo(bot->GetMapId(), ICC_ROTFACE_CENTER_POSITION.GetPositionX(),
-                   ICC_ROTFACE_CENTER_POSITION.GetPositionY(), ICC_ROTFACE_CENTER_POSITION.GetPositionZ(), false, false,
-                   false, true, MovementPriority::MOVEMENT_COMBAT);
-        }
-        else
-        {
-            if (bot->GetVictim() != boss)
-                bot->Attack(boss, true);
+            return MoveTo(bot->GetMapId(), ICC_ROTFACE_CENTER_POSITION.GetPositionX(),
+                          ICC_ROTFACE_CENTER_POSITION.GetPositionY(), ICC_ROTFACE_CENTER_POSITION.GetPositionZ(), false,
+                          false, false, true, MovementPriority::MOVEMENT_COMBAT);
         }
     }
-
-    if (boss && isBossCasting && !PlayerbotAI::IsTank(bot))
-    {
-        float const x = boss->GetPositionX();
-        float const y = boss->GetPositionY();
-        float const z = boss->GetPositionZ();
-
-        if (bot->GetExactDist2d(x, y) > 0.5f)
-            MoveTo(bot->GetMapId(), x, y, z, false, false, false, false, MovementPriority::MOVEMENT_FORCED, true,
-                   false);
-    }
-
     return false;
 }
 
-bool IccRotfaceTankPositionAction::HandleAssistTankPositioning(Unit*)
+bool IccRotfaceTankPositionAction::HandleAssistTankPositioning(Unit* boss)
 {
-    GuidVector bigOozes = AI_VALUE(GuidVector, "nearest hostile npcs");
-    std::vector<Unit*> activeBigOozes;
+    std::vector<Unit*> oozes;
+    for (Creature* add : IccGetCreaturesByEntries(bot, {NPC_BIG_OOZE}, 100))
+        if (add->IsVisible() && add->IsInCombat() && bot->InSamePhase(add) &&
+            !add->FindCurrentSpellBySpellId(SPELL_UNSTABLE_OOZE_EXPLOSION))
+            oozes.push_back(add);
 
-    for (auto const& guid : bigOozes)
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (unit && unit->IsAlive() && unit->GetEntry() == NPC_BIG_OOZE && unit->IsVisible())
-            activeBigOozes.push_back(unit);
-    }
-
-    if (activeBigOozes.empty())
+    Unit* target = FindAssignedBigOoze(boss, oozes);
+    if (!target)
         return false;
+    if (target->GetVictim() == bot)
+        return HandleBigOozeKiting(target);
+    if (IccCastClassTaunt(bot, botAI, target))
+        return true;
 
-    Unit* uncollectedOoze = nullptr;
-    float minUncollectedDist = FLT_MAX;
-    for (Unit* ooze : activeBigOozes)
-    {
-        if (ooze->GetVictim() == bot)
-            continue;
-
-        if (!bot->HasAura(SPELL_SPITEFULL_FURY))
-            bot->AddAura(SPELL_SPITEFULL_FURY, bot);
-        IccCastClassTaunt(bot, botAI, ooze);
-
-        float const dist = bot->GetExactDist2d(ooze);
-        if (dist < minUncollectedDist)
-        {
-            minUncollectedDist = dist;
-            uncollectedOoze = ooze;
-        }
-    }
-
-    if (uncollectedOoze)
-    {
-        if (!bot->HasAura(SPELL_NITRO_BOOSTS))
-            bot->AddAura(SPELL_NITRO_BOOSTS, bot);
-        return MoveTo(bot->GetMapId(), uncollectedOoze->GetPositionX(), uncollectedOoze->GetPositionY(),
-                      uncollectedOoze->GetPositionZ(), false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
-    }
-
-    Unit* targetOoze = nullptr;
-    float minDist = FLT_MAX;
-    for (Unit* ooze : activeBigOozes)
-    {
-        float const dist = bot->GetExactDist2d(ooze);
-        if (dist < minDist)
-        {
-            minDist = dist;
-            targetOoze = ooze;
-        }
-    }
-
-    if (!targetOoze)
+    // Don't chase into melee while taunt is on cooldown.
+    float distance = bot->GetExactDist2d(target);
+    if (distance <= 28)
         return false;
-
-    return HandleBigOozeKiting(targetOoze);
+    float angle = bot->GetAngle(target);
+    float step = std::min(distance - 26, 7.0f);
+    Point p{bot->GetPositionX() + step * std::cos(angle), bot->GetPositionY() + step * std::sin(angle)};
+    return SafeStep(*bot, p, Floods(*bot)) && MoveTo(bot->GetMapId(), p.x, p.y, bot->GetPositionZ(), false, false,
+                                                     false, true, MovementPriority::MOVEMENT_COMBAT);
 }
 
-Unit* IccRotfaceTankPositionAction::FindAssignedBigOoze(Unit* /*boss*/, std::vector<Unit*>& bigOozes)
+Unit* IccRotfaceTankPositionAction::FindAssignedBigOoze(Unit* boss, std::vector<Unit*>& oozes)
 {
-    Group* group = bot->GetGroup();
-    if (!group)
-        return nullptr;
-
-    Unit* bestOoze = nullptr;
-    float minDistance = FLT_MAX;
-
-    for (Unit* ooze : bigOozes)
+    Unit* owned = nullptr;
+    Unit* loose = nullptr;
+    for (Unit* ooze : oozes)
     {
-        if (!ooze || !ooze->IsAlive() || !ooze->IsVisible())
+        auto* victim = ooze->GetVictim();
+        if (victim == bot)
+        {
+            if (!owned || bot->GetExactDist2d(ooze) < bot->GetExactDist2d(owned))
+                owned = ooze;
             continue;
-
-        ObjectGuid oozeGuid = ooze->GetGUID();
-
-        bool isAssignedToOther = false;
-        for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
-        {
-            Player* member = itr->GetSource();
-            if (!member || !member->IsInWorld() || member == bot)
-                continue;
-
-            Unit* memberTarget = botAI->GetUnit(member->GetTarget());
-            if (memberTarget && memberTarget->GetGUID() == oozeGuid)
-            {
-                isAssignedToOther = true;
-                break;
-            }
         }
-
-        if (!isAssignedToOther)
-        {
-            float const dist = bot->GetExactDist2d(ooze);
-            if (dist < minDistance)
-            {
-                minDistance = dist;
-                bestOoze = ooze;
-            }
-        }
+        auto* player = victim ? victim->ToPlayer() : nullptr;
+        bool guarded = player && (player->GetGroup() != bot->GetGroup() || PlayerbotAI::IsTank(player));
+        if (!loose && Rf::CanCollect(boss->GetVictim() == bot, owned != nullptr, guarded))
+            loose = ooze;
     }
-
-    return bestOoze;
+    if (owned || !loose)
+        return owned;
+    for (auto* ref = bot->GetGroup()->GetFirstMember(); ref; ref = ref->next())
+    {
+        auto* member = ref->GetSource();
+        if (!Present(*bot, member) || !(member->GetGUID() < bot->GetGUID()) || !PlayerbotAI::IsAssistTank(member) ||
+            PlayerbotAI::IsMainTank(member) || !Eligible(*member))
+            continue;
+        bool busy = std::any_of(oozes.begin(), oozes.end(), [&](Unit* o) { return o->GetVictim() == member; });
+        if (!busy && boss->GetVictim() != member)
+            return nullptr;
+    }
+    return loose;
 }
 
-bool IccRotfaceTankPositionAction::HandleBigOozeKiting(Unit* bigOoze)
+bool IccRotfaceTankPositionAction::HandleBigOozeKiting(Unit* ooze)
 {
-    if (bigOoze->GetVictim() != bot && bigOoze->IsAlive())
-    {
-        if (!bot->HasAura(SPELL_SPITEFULL_FURY))
-            bot->AddAura(SPELL_SPITEFULL_FURY, bot);
-        IccCastClassTaunt(bot, botAI, bigOoze);
-    }
-
-    float const oozeDistance = bot->GetExactDist2d(bigOoze);
-
-    if (oozeDistance > 12.0f)
-    {
-        bot->SetTarget(bigOoze->GetGUID());
-        bot->SetFacingToObject(bigOoze);
-        if (bigOoze->GetVictim() != bot)
-        {
-            if (!bot->HasAura(SPELL_SPITEFULL_FURY))
-                bot->AddAura(SPELL_SPITEFULL_FURY, bot);
-            IccCastClassTaunt(bot, botAI, bigOoze);
-        }
-        return false;
-    }
-
-    float const minRadius = 24.0f;
-    float const maxRadius = 34.0f;
-    float const safeDistanceFromOoze = 13.0f;
-
-    float const currentDistance = bot->GetExactDist2d(ICC_ROTFACE_CENTER_POSITION);
-
-    if (currentDistance < minRadius || currentDistance > maxRadius)
-    {
-        float dirX = bot->GetPositionX() - ICC_ROTFACE_CENTER_POSITION.GetPositionX();
-        float dirY = bot->GetPositionY() - ICC_ROTFACE_CENTER_POSITION.GetPositionY();
-        float length = std::sqrt(dirX * dirX + dirY * dirY);
-        dirX /= length;
-        dirY /= length;
-
-        float const targetX = ICC_ROTFACE_CENTER_POSITION.GetPositionX() + dirX * maxRadius;
-        float const targetY = ICC_ROTFACE_CENTER_POSITION.GetPositionY() + dirY * maxRadius;
-
-        if (bigOoze->GetExactDist2d(targetX, targetY) >= safeDistanceFromOoze)
-            return MoveTo(bot->GetMapId(), targetX, targetY, bot->GetPositionZ(), false, false, false, true,
-                          MovementPriority::MOVEMENT_COMBAT);
-    }
-
-    float currentAngle = std::atan2(bot->GetPositionY() - ICC_ROTFACE_CENTER_POSITION.GetPositionY(),
-                                    bot->GetPositionX() - ICC_ROTFACE_CENTER_POSITION.GetPositionX());
-
-    for (int32 i = 0; i < 16; ++i)
-    {
-        float const angleOffset = (i % 2 == 0 ? 1 : -1) * (M_PI / 16.0f) * (i / 2.0f);
-        float const newAngle = currentAngle + angleOffset;
-
-        float const newX = ICC_ROTFACE_CENTER_POSITION.GetPositionX() + maxRadius * std::cos(newAngle);
-        float const newY = ICC_ROTFACE_CENTER_POSITION.GetPositionY() + maxRadius * std::sin(newAngle);
-
-        if (bigOoze->GetExactDist2d(newX, newY) >= safeDistanceFromOoze)
-        {
-            GuidVector puddles = AI_VALUE(GuidVector, "nearest hostile npcs");
-            bool isSafeFromPuddles = true;
-
-            for (auto const& puddleGuid : puddles)
-            {
-                Unit* puddle = botAI->GetUnit(puddleGuid);
-                if (puddle && botAI->GetAura("Ooze Flood", puddle))
-                {
-                    float const puddleDistance = puddle->GetDistance2d(newX, newY);
-                    if (puddleDistance < 30.0f)
-                    {
-                        isSafeFromPuddles = false;
-                        break;
-                    }
-                }
-            }
-
-            if (isSafeFromPuddles)
-            {
-                MoveTo(bot->GetMapId(), newX, newY, bot->GetPositionZ(), false, false, false, true,
-                       MovementPriority::MOVEMENT_COMBAT);
-                return true;
-            }
-        }
-    }
-
-    return false;
+    auto pools = Floods(*bot);
+    auto dest = Rf::Kite(XY(*bot), XY(ICC_ROTFACE_CENTER_POSITION_BOSS), XY(*ooze),
+                         [&](Point p) { return SafeStep(*bot, p, pools); });
+    return dest && MoveTo(bot->GetMapId(), dest->x, dest->y, bot->GetPositionZ(), false, false, false, true,
+                          MovementPriority::MOVEMENT_FORCED);
 }
 
 bool IccRotfaceGroupPositionAction::Execute(Event /*event*/)
 {
     Unit* boss = AI_VALUE2(Unit*, "find target", "rotface");
-    if (!boss)
+    if (!Active(*bot, boss) || boss->GetVictim() == bot)
         return false;
 
-    GuidVector const npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-
-    bool const hasOozeFlood = botAI->HasAura("Ooze Flood", bot);
-    Unit* smallOoze = AI_VALUE2(Unit*, "find target", "little ooze");
-
-    if (!PlayerbotAI::IsTank(bot) && HandlePuddleAvoidance(boss))
-        return true;
-
-    if (HandleOozeTargeting())
-        return true;
-
-    if (!(smallOoze && smallOoze->GetVictim() == bot) && !hasOozeFlood && PositionRangedAndHealers(boss, smallOoze))
-        return true;
-
-    return false;
-}
-
-bool IccRotfaceGroupPositionAction::HandlePuddleAvoidance(Unit* boss)
-{
-    GuidVector const npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-
-    for (auto const& npc : npcs)
+    bool carrier = bot->HasAura(sSpellMgr->GetSpellIdForDifficulty(69674, boss));
+    Unit* big = nullptr;
+    for (auto* add : IccGetCreaturesByEntries(bot, {NPC_SMALL_OOZE, NPC_BIG_OOZE}, 100))
     {
-        Unit* unit = botAI->GetUnit(npc);
-        if (!unit || !botAI->HasAura("Ooze Flood", unit))
+        if (!add->IsVisible() || !bot->InSamePhase(add))
             continue;
+        if (add->GetEntry() == NPC_SMALL_OOZE)
+        {
+            carrier |= add->GetVictim() == bot;
+            continue;
+        }
+        if (add->GetVictim() == bot)
+            return false;  // Keep kiting, even if infected.
+        if (add->FindCurrentSpellBySpellId(SPELL_UNSTABLE_OOZE_EXPLOSION))
+            continue;
+        auto* victim = add->GetVictim() ? add->GetVictim()->ToPlayer() : nullptr;
+        if (Present(*bot, victim) && victim->GetGroup() == bot->GetGroup() && PlayerbotAI::IsAssistTank(victim) &&
+            (!big || bot->GetExactDist2d(add) < bot->GetExactDist2d(big)))
+            big = add;
+    }
 
-        float const puddleDistance = bot->GetExactDist2d(unit);
-        float const bossDistance = bot->GetExactDist2d(ICC_ROTFACE_CENTER_POSITION);
+    auto pools = Floods(*bot);
+    for (Point pool : pools)
+    {
+        if (Rf::Distance(XY(*bot), pool) >= 26)
+            continue;
+        auto p = Rf::Escape(XY(*bot), XY(ICC_ROTFACE_CENTER_POSITION_BOSS), pools, 26,
+                            [&](Point point) { return SafeStep(*bot, point, pools); });
+        return p && MoveTo(bot->GetMapId(), p->x, p->y, bot->GetPositionZ(), false, false, false, true,
+                           MovementPriority::MOVEMENT_FORCED);
+    }
 
-        if (bossDistance < 15.0f)
+    // boss_rotface.cpp: any real removal of Mutated Infection spawns the little ooze.
+    // Stage from application. Deliver to the actual merging add, never chase the kiter.
+    if (carrier)
+    {
+        Point dest = big ? XY(*big) : XY(ICC_ROTFACE_BIG_OOZE_POSITION);
+        return Rf::Distance(XY(*bot), dest) > 2 && SafeStep(*bot, dest, pools) &&
+               MoveTo(bot->GetMapId(), dest.x, dest.y, bot->GetPositionZ(), false, false, false, true,
+                      MovementPriority::MOVEMENT_FORCED);
+    }
+
+    if (boss->FindCurrentSpellBySpellId(SPELL_SLIME_SPRAY))
+    {
+        if (!boss->HasInArc(static_cast<float>(M_PI), bot))
             return false;
-
-        if (puddleDistance < 30.0f)
-            return MoveAwayFromPuddle(boss, unit, puddleDistance);
-    }
-
-    return false;
-}
-
-bool IccRotfaceGroupPositionAction::MoveAwayFromPuddle(Unit* boss, Unit* puddle, float)
-{
-    if (!boss || !puddle)
-        return false;
-
-    float const dx = puddle->GetPositionX() - bot->GetPositionX();
-    float const dy = puddle->GetPositionY() - bot->GetPositionY();
-    float const angle = std::atan2(dy, dx);
-
-    float const stepSize = 7.0f;
-    float const minPuddleDistance = 30.0f;
-    float const minCenterDistance = 15.0f;
-    float const maxCenterDistance = 25.0f;
-    int32 const directions = 8;
-
-    for (int32 i = 0; i < directions; ++i)
-    {
-        float const testAngle = angle + M_PI + (i * M_PI / 4);
-        float const moveX = bot->GetPositionX() + stepSize * std::cos(testAngle);
-        float const moveY = bot->GetPositionY() + stepSize * std::sin(testAngle);
-        float const moveZ = bot->GetPositionZ();
-
-        float const newPuddleDistance = puddle->GetDistance2d(moveX, moveY);
-        float const newCenterDistance = std::sqrt(std::pow(moveX - ICC_ROTFACE_CENTER_POSITION.GetPositionX(), 2) +
-                                                  std::pow(moveY - ICC_ROTFACE_CENTER_POSITION.GetPositionY(), 2));
-
-        if (newPuddleDistance >= minPuddleDistance && newCenterDistance >= minCenterDistance &&
-            newCenterDistance <= maxCenterDistance && bot->IsWithinLOS(moveX, moveY, moveZ))
+        float angle = boss->GetOrientation();
+        for (float sign : {1.0f, -1.0f})
         {
-            return MoveTo(bot->GetMapId(), moveX, moveY, moveZ, false, false, false, false,
-                          MovementPriority::MOVEMENT_COMBAT);
-        }
-    }
-
-    return false;
-}
-
-bool IccRotfaceGroupPositionAction::HandleOozeTargeting()
-{
-    if (PlayerbotAI::IsMainTank(bot))
-        return false;
-
-    GuidVector npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-
-    Player* mainTankWithOoze = nullptr;
-    if (Group* group = bot->GetGroup())
-    {
-        for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
-        {
-            Player* member = itr->GetSource();
-            if (!member || !member->IsAlive() || !PlayerbotAI::IsMainTank(member))
-                continue;
-
-            for (auto const& guid : npcs)
-            {
-                Unit* unit = botAI->GetUnit(guid);
-                if (unit && unit->IsAlive() && unit->GetEntry() == NPC_SMALL_OOZE && unit->GetVictim() == member)
-                {
-                    mainTankWithOoze = member;
-                    break;
-                }
-            }
-            break;
-        }
-    }
-
-    Aura* infectionAura = botAI->GetAura("Mutated Infection", bot, false, false);
-
-    // Find assist tank currently kiting a Big Ooze — preferred merge point
-    Player* assistTankKiting = nullptr;
-    if (Group* group = bot->GetGroup())
-    {
-        for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
-        {
-            Player* member = itr->GetSource();
-            if (!member || !member->IsAlive() || !PlayerbotAI::IsAssistTank(member))
-                continue;
-
-            for (auto const& guid : npcs)
-            {
-                Unit* unit = botAI->GetUnit(guid);
-                if (unit && unit->IsAlive() && unit->GetEntry() == NPC_BIG_OOZE && unit->GetVictim() == member)
-                {
-                    assistTankKiting = member;
-                    break;
-                }
-            }
-            if (assistTankKiting)
-                break;
-        }
-    }
-
-    bool const hasSmallOoze = [&]() -> bool {
-        for (auto const& guid : npcs)
-        {
-            Unit* unit = botAI->GetUnit(guid);
-            if (unit && unit->IsAlive() && unit->GetEntry() == NPC_SMALL_OOZE && unit->GetVictim() == bot)
-                return true;
-        }
-        return false;
-    }();
-
-    bool const needsMerge = hasSmallOoze || (infectionAura && infectionAura->GetDuration() <= 4000);
-
-    if (needsMerge)
-    {
-        if (assistTankKiting && bot->GetExactDist2d(assistTankKiting) > 2.0f)
-            return MoveTo(bot->GetMapId(), assistTankKiting->GetPositionX(), assistTankKiting->GetPositionY(),
-                          assistTankKiting->GetPositionZ(), false, false, false, true,
-                          MovementPriority::MOVEMENT_FORCED);
-
-        if (!assistTankKiting)
-        {
-            if (mainTankWithOoze && bot->GetExactDist2d(mainTankWithOoze) > 2.0f)
-                return MoveTo(bot->GetMapId(), mainTankWithOoze->GetPositionX(), mainTankWithOoze->GetPositionY(),
-                              mainTankWithOoze->GetPositionZ(), false, false, false, true,
+            float side = angle + sign * 1.8f;
+            Point dest{boss->GetPositionX() + 6 * std::cos(side), boss->GetPositionY() + 6 * std::sin(side)};
+            if (SafeStep(*bot, dest, pools))
+                return MoveTo(bot->GetMapId(), dest.x, dest.y, bot->GetPositionZ(), false, false, false, true,
                               MovementPriority::MOVEMENT_FORCED);
-
-            return HandleOozeMemberPositioning(nullptr);
         }
+        return false;
     }
-
-    return false;
+    if (TryInfectionDispel(*botAI, *boss))
+        return true;
+    return PositionRangedAndHealers(boss, nullptr);
 }
 
-bool IccRotfaceGroupPositionAction::HandleOozeMemberPositioning(Unit* /*mySmallOoze*/)
+bool IccRotfaceGroupPositionAction::PositionRangedAndHealers(Unit* boss, Unit*)
 {
-    GuidVector npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-    std::vector<Unit*> bigOozes;
-    for (auto const& guid : npcs)
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (unit && unit->IsAlive() && unit->IsVisible() && unit->GetEntry() == NPC_BIG_OOZE)
-            bigOozes.push_back(unit);
-    }
-
-    if (!bigOozes.empty())
-    {
-        Unit* target = nullptr;
-        float minDist = FLT_MAX;
-
-        for (Unit* ooze : bigOozes)
-        {
-            Unit* victim = ooze->GetVictim();
-            if (victim && victim->IsPlayer() && PlayerbotAI::IsAssistTank(victim->ToPlayer()))
-            {
-                float const dist = bot->GetExactDist2d(ooze);
-                if (dist < minDist)
-                {
-                    minDist = dist;
-                    target = ooze;
-                }
-            }
-        }
-
-        if (!target)
-        {
-            for (Unit* ooze : bigOozes)
-            {
-                float const dist = bot->GetExactDist2d(ooze);
-                if (dist < minDist)
-                {
-                    minDist = dist;
-                    target = ooze;
-                }
-            }
-        }
-
-        if (target && bot->GetExactDist2d(target) > 2.0f && !PlayerbotAI::IsAssistTank(bot))
-            return MoveTo(bot->GetMapId(), target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(),
-                          false, false, false, true, MovementPriority::MOVEMENT_FORCED);
-
-        return false;
-    }
-
-    if (bot->GetExactDist2d(ICC_ROTFACE_BIG_OOZE_POSITION) > 5.0f)
-        return MoveTo(bot->GetMapId(), ICC_ROTFACE_BIG_OOZE_POSITION.GetPositionX(),
-                      ICC_ROTFACE_BIG_OOZE_POSITION.GetPositionY(), ICC_ROTFACE_BIG_OOZE_POSITION.GetPositionZ(), false,
-                      false, false, true, MovementPriority::MOVEMENT_FORCED);
-
-    return false;
-}
-
-bool IccRotfaceGroupPositionAction::PositionRangedAndHealers(Unit* boss, Unit* smallOoze)
-{
-    if (!(PlayerbotAI::IsRanged(bot) || PlayerbotAI::IsHeal(bot)))
+    if (!PlayerbotAI::IsRanged(bot) && !PlayerbotAI::IsHeal(bot))
         return false;
 
-    if (smallOoze && smallOoze->GetVictim() == bot)
-        return false;
-
-    Difficulty const diff = bot->GetRaidDifficulty();
-    bool isBossCasting = false;
-    if (boss && boss->HasUnitState(UNIT_STATE_CASTING) && boss->FindCurrentSpellBySpellId(SPELL_SLIME_SPRAY))
-        isBossCasting = true;
-
-    bool const isHeroic = (diff == RAID_DIFFICULTY_10MAN_HEROIC || diff == RAID_DIFFICULTY_25MAN_HEROIC);
-
-    if (boss && isBossCasting && !isHeroic)
-    {
-        float const x = boss->GetPositionX();
-        float const y = boss->GetPositionY();
-        float const z = boss->GetPositionZ();
-
-        if (bot->GetExactDist2d(x, y) > 0.5f)
-        {
-            MoveTo(bot->GetMapId(), x, y, z, false, false, false, false, MovementPriority::MOVEMENT_FORCED, true,
-                   false);
-        }
-        return false;
-    }
-
-    if (!isHeroic && !isBossCasting && boss && bot->getClass() != CLASS_HUNTER &&
+    bool const isHeroic = bot->GetMap()->IsHeroic();
+    if (!isHeroic && bot->getClass() != CLASS_HUNTER &&
         (bot->GetExactDist2d(boss->GetPositionX(), boss->GetPositionY()) < 2.0f ||
          bot->GetExactDist2d(boss->GetPositionX(), boss->GetPositionY()) > 5.0f))
     {
@@ -591,7 +468,7 @@ bool IccRotfaceGroupPositionAction::PositionRangedAndHealers(Unit* boss, Unit* s
     return PositionHeroicGrid(boss);
 }
 
-bool IccRotfaceGroupPositionAction::PositionHeroicGrid(Unit* boss)
+bool IccRotfaceGroupPositionAction::PositionHeroicGrid(Unit*)
 {
     Group* group = bot->GetGroup();
     if (!group)
@@ -609,27 +486,12 @@ bool IccRotfaceGroupPositionAction::PositionHeroicGrid(Unit* boss)
     };
     constexpr int32 totalSpots = 22;
 
-    GuidVector const npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-    std::vector<Unit*> floodPuddles;
-    for (auto const& npc : npcs)
-    {
-        Unit* unit = botAI->GetUnit(npc);
-        if (unit && botAI->HasAura("Ooze Flood", unit))
-            floodPuddles.push_back(unit);
-    }
-
+    auto pools = Floods(*bot);
     bool spotFlooded[totalSpots] = {};
     for (int32 i = 0; i < totalSpots; ++i)
-    {
-        for (Unit* puddle : floodPuddles)
-        {
-            if (puddle->GetExactDist2d(rangedSpots[i].GetPositionX(), rangedSpots[i].GetPositionY()) < 30.0f)
-            {
+        for (Point pool : pools)
+            if (Rf::Distance(XY(rangedSpots[i]), pool) < 26)
                 spotFlooded[i] = true;
-                break;
-            }
-        }
-    }
 
     std::vector<ObjectGuid> hunterGuids;
     std::vector<ObjectGuid> rangedGuids;
@@ -637,10 +499,16 @@ bool IccRotfaceGroupPositionAction::PositionHeroicGrid(Unit* boss)
     for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
     {
         Player* member = itr->GetSource();
-        if (!member || !member->IsAlive() || PlayerbotAI::IsTank(member))
+        if (!Present(*bot, member))
             continue;
-
-        if (!GET_PLAYERBOT_AI(member))
+        if (!Eligible(*member))
+        {
+            for (int32 i = 0; i < totalSpots; ++i)
+                if (member->GetExactDist2d(rangedSpots[i]) < 9)
+                    spotFlooded[i] = true;
+            continue;
+        }
+        if (PlayerbotAI::IsTank(member))
             continue;
 
         ObjectGuid const guid = member->GetGUID();
@@ -688,9 +556,8 @@ bool IccRotfaceGroupPositionAction::PositionHeroicGrid(Unit* boss)
         float const targetX = bot->GetPositionX() + (dx / dist) * step;
         float const targetY = bot->GetPositionY() + (dy / dist) * step;
 
-        if (!bot->HasAura(SPELL_NITRO_BOOSTS))
-            bot->AddAura(SPELL_NITRO_BOOSTS, bot);
-
+        if (!SafeStep(*bot, {targetX, targetY}, pools))
+            return false;
         return MoveTo(bot->GetMapId(), targetX, targetY, spot.GetPositionZ(), false, false, false, true,
                       MovementPriority::MOVEMENT_COMBAT);
     };
@@ -720,281 +587,59 @@ bool IccRotfaceGroupPositionAction::PositionHeroicGrid(Unit* boss)
             return moveTowardSpot(rangedSpots[tempSpots[displacedRank]]);
     }
 
-    if (boss && boss->HasUnitState(UNIT_STATE_CASTING) && !PlayerbotAI::IsTank(bot))
-    {
-        float const bx = boss->GetPositionX();
-        float const by = boss->GetPositionY();
-        float const bz = boss->GetPositionZ();
-        if (bot->GetExactDist2d(bx, by) > 0.5f)
-            return MoveTo(bot->GetMapId(), bx, by, bz, false, false, false, false, MovementPriority::MOVEMENT_FORCED,
-                          true, false);
-        return false;
-    }
+    // No free grid cell. Never fall back to stacking on the tank.
+    return false;
+}
 
-    if (Group* grp = bot->GetGroup())
-    {
-        for (GroupReference* itr = grp->GetFirstMember(); itr != nullptr; itr = itr->next())
-        {
-            Player* member = itr->GetSource();
-            if (!member || !member->IsAlive() || member == bot)
-                continue;
-            if (PlayerbotAI::IsMainTank(member))
-            {
-                if (bot->getClass() == CLASS_HUNTER)
-                {
-                    float const distToTank = bot->GetExactDist2d(member->GetPositionX(), member->GetPositionY());
-                    if (distToTank <= 12.0f)
-                        return false;
-
-                    if (!bot->HasAura(SPELL_NITRO_BOOSTS))
-                        bot->AddAura(SPELL_NITRO_BOOSTS, bot);
-
-                    return MoveTo(bot->GetMapId(), member->GetPositionX(), member->GetPositionY(),
-                                  member->GetPositionZ(), false, false, false, true, MovementPriority::MOVEMENT_COMBAT);
-                }
-
-                Position const mainTankPos(member->GetPositionX(), member->GetPositionY(), member->GetPositionZ());
-                return moveTowardSpot(mainTankPos);
-            }
-        }
-    }
+bool IccRotfaceMoveAwayFromExplosionAction::Threatened(Player& player)
+{
+    for (Point hit : Impacts(player))
+        if (Rf::Distance(XY(player), hit) < 7)
+            return true;
     return false;
 }
 
 bool IccRotfaceMoveAwayFromExplosionAction::Execute(Event /*event*/)
 {
-    if (PlayerbotAI::IsTank(bot))
+    Unit* boss = AI_VALUE2(Unit*, "find target", "rotface");
+    if (!Active(*bot, boss))
         return false;
 
-    Creature* bigOoze = bot->FindNearestCreature(NPC_BIG_OOZE, 100.0f);
-    bool const castingNow = bigOoze && bigOoze->IsAlive() && bigOoze->HasUnitState(UNIT_STATE_CASTING) &&
-                            bigOoze->FindCurrentSpellBySpellId(SPELL_UNSTABLE_OOZE_EXPLOSION);
+    auto pools = Floods(*bot);
+    auto impacts = Impacts(*bot);
+    auto p = Rf::Escape(XY(*bot), XY(ICC_ROTFACE_CENTER_POSITION_BOSS), impacts, 7,
+                        [&](Point dest) { return SafeStep(*bot, dest, pools); });
+    return p && MoveTo(bot->GetMapId(), p->x, p->y, bot->GetPositionZ(), false, false, false, true,
+                       MovementPriority::MOVEMENT_FORCED);
+}
 
-    uint32 const now = getMSTime();
-    bool const stillHolding = _hasEscape && _holdUntil != 0 && now < _holdUntil;
-
-    if (!castingNow && !stillHolding)
-    {
-        _hasEscape = false;
-        _holdUntil = 0;
-        return false;
-    }
-
-    if (!bot->HasAura(SPELL_NITRO_BOOSTS))
-        bot->AddAura(SPELL_NITRO_BOOSTS, bot);
-
-    Position const anchor = ICC_ROTFACE_CENTER_POSITION_BOSS;
-
-    GuidVector const npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-    std::vector<Unit*> puddles;
-    for (auto const& guid : npcs)
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (unit && botAI->HasAura("Ooze Flood", unit))
-            puddles.push_back(unit);
-    }
-
-    auto isSlotSafe = [&](float x, float y) -> bool
-    {
-        for (Unit* puddle : puddles)
-        {
-            if (puddle->GetDistance2d(x, y) < 30.0f)
-                return false;
-        }
-        return true;
-    };
-
-    constexpr uint32 TOTAL_SLOTS = 25;
-    constexpr float ESCAPE_RADIUS = 40.0f;
-
-    auto slotPos = [&](uint32 i) -> std::pair<float, float>
-    {
-        float const angle = static_cast<float>(i) * (2.0f * static_cast<float>(M_PI) / static_cast<float>(TOTAL_SLOTS));
-        return {anchor.GetPositionX() + ESCAPE_RADIUS * std::cos(angle),
-                anchor.GetPositionY() + ESCAPE_RADIUS * std::sin(angle)};
-    };
-
-    uint32 const instanceId = bot->GetMap()->GetInstanceId();
-    auto& sExplosionSlotMemory = IcecrownHelpers::IccState(instanceId).rfExplosionSlotMemory;
-    auto const myKey = bot->GetGUID();
-
-    // count how many OTHER bots in this instance occupy each slot
-    std::array<int32, TOTAL_SLOTS> otherCount{};
-    for (auto const& [key, slot] : sExplosionSlotMemory)
-    {
-        if (key != bot->GetGUID())
-            ++otherCount[slot];
-    }
-
-    auto assignSlot = [&]() -> int32
-    {
-        int32 bestSlot = -1;
-        float bestDist = FLT_MAX;
-        for (uint32 i = 0; i < TOTAL_SLOTS; ++i)
-        {
-            if (otherCount[i] >= 2)
-                continue;
-            auto [x, y] = slotPos(i);
-            if (!isSlotSafe(x, y))
-                continue;
-            float const d = bot->GetExactDist2d(x, y);
-            if (d < bestDist)
-            {
-                bestDist = d;
-                bestSlot = static_cast<int32>(i);
-            }
-        }
-        return bestSlot;
-    };
-
-    auto currentSlotIt = sExplosionSlotMemory.find(myKey);
-    bool needsAssignment = true;
-
-    if (currentSlotIt != sExplosionSlotMemory.end())
-    {
-        int32 const mySlot = currentSlotIt->second;
-        auto [x, y] = slotPos(mySlot);
-        if (otherCount[mySlot] < 2 && isSlotSafe(x, y))
-            needsAssignment = false;
-    }
-
-    if (needsAssignment)
-    {
-        int32 const slot = assignSlot();
-        if (slot >= 0)
-            sExplosionSlotMemory[myKey] = slot;
-        else
-            sExplosionSlotMemory.erase(myKey);
-    }
-
-    auto finalSlotIt = sExplosionSlotMemory.find(myKey);
-
-    Position escapePos;
-    if (finalSlotIt != sExplosionSlotMemory.end())
-    {
-        auto [x, y] = slotPos(finalSlotIt->second);
-        escapePos = Position(x, y, anchor.GetPositionZ());
-    }
-    else
-    {
-        escapePos = anchor;
-    }
-
-    _escapePosition = escapePos;
-    _hasEscape = true;
-
-    if (castingNow)
-    {
-        _holdUntil = now + 2000;
-        if (bot->GetExactDist2d(_escapePosition) > 2.0f)
-            return MoveTo(bot->GetMapId(), _escapePosition.GetPositionX(), _escapePosition.GetPositionY(),
-                          _escapePosition.GetPositionZ(), false, false, false, false,
-                          MovementPriority::MOVEMENT_FORCED);
-        return false;
-    }
-
-    // Cast finished but still inside 2s hold window: stay at escape spot.
-    if (bot->GetExactDist2d(_escapePosition) <= 2.0f)
-        return true;
-
-    return false;
+bool IccRotfaceAvoidVileGasAction::Targeted(Player& player)
+{
+    auto const& gas = IcecrownHelpers::IccState(player.GetInstanceId()).rotfaceVileGas;
+    return (gas.victimGuid == player.GetGUID() && getMSTimeDiff(gas.castTime, getMSTime()) < 4000) ||
+           player.HasAura(sSpellMgr->GetSpellIdForDifficulty(SPELL_VILE_GAS_H, &player));
 }
 
 bool IccRotfaceAvoidVileGasAction::Execute(Event /*event*/)
 {
-    uint32 const now = getMSTime();
-
-    IcecrownHelpers::IccInstanceState& st = IcecrownHelpers::IccState(bot->GetMap()->GetInstanceId());
-    bool const isVictim =
-        st.rotfaceVileGas.victimGuid == bot->GetGUID() &&
-        getMSTimeDiff(st.rotfaceVileGas.castTime, now) < 8000;
-    bool const hasAura = botAI->HasAura("Vile Gas", bot);
-
-    auto& waitMap = st.rotfaceVileGasWaitUntil;
-    auto waitIt = waitMap.find(bot->GetGUID());
-    bool const inWait = waitIt != waitMap.end() && now < waitIt->second;
-
-    if (!isVictim && !hasAura && !inWait)
-    {
-        if (waitIt != waitMap.end())
-            waitMap.erase(waitIt);
-        _hasSafeSpot = false;
+    Unit* boss = AI_VALUE2(Unit*, "find target", "rotface");
+    if (!Active(*bot, boss) || !Targeted(*bot))
         return false;
-    }
+    auto pools = Floods(*bot);
+    auto impacts = Impacts(*bot);
+    std::vector<Point> raid;
+    for (auto* ref = bot->GetGroup()->GetFirstMember(); ref; ref = ref->next())
+        if (auto* member = ref->GetSource(); member != bot && Present(*bot, member))
+            raid.push_back(XY(*member));
 
-    Position const anchor = ICC_ROTFACE_CENTER_POSITION_BOSS;
-
-    Creature* bigOoze = bot->FindNearestCreature(NPC_BIG_OOZE, 100.0f);
-
-    GuidVector const npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-    std::vector<Unit*> puddles;
-    for (auto const& guid : npcs)
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (unit && botAI->HasAura("Ooze Flood", unit))
-            puddles.push_back(unit);
-    }
-
-    auto isSafe = [&](float x, float y, float z) -> bool
-    {
-        if (bigOoze && bigOoze->IsAlive() && bigOoze->GetDistance2d(x, y) < 20.0f)
-            return false;
-
-        for (Unit* puddle : puddles)
-        {
-            if (puddle->GetDistance2d(x, y) < 30.0f)
-                return false;
-        }
-
-        if (!bot->IsWithinLOS(x, y, z))
-            return false;
-
-        return true;
-    };
-
-    if (!_hasSafeSpot)
-    {
-        float const baseAngle = std::atan2(bot->GetPositionY() - anchor.GetPositionY(),
-                                           bot->GetPositionX() - anchor.GetPositionX());
-
-        constexpr float escapeDistance = 40.0f;
-        constexpr int32 sweepSteps = 24;
-        constexpr float stepAngle = 2.0f * static_cast<float>(M_PI) / sweepSteps;
-
-        float chosenAngle = baseAngle;
-        for (int32 i = 0; i < sweepSteps; ++i)
-        {
-            int32 const sign = (i % 2 == 0) ? 1 : -1;
-            int32 const magnitude = (i + 1) / 2;
-            float const angle = baseAngle + sign * magnitude * stepAngle;
-            float const x = anchor.GetPositionX() + escapeDistance * std::cos(angle);
-            float const y = anchor.GetPositionY() + escapeDistance * std::sin(angle);
-            float const z = anchor.GetPositionZ();
-            if (isSafe(x, y, z))
-            {
-                chosenAngle = angle;
-                break;
-            }
-        }
-
-        _safeSpot = Position(anchor.GetPositionX() + escapeDistance * std::cos(chosenAngle),
-                             anchor.GetPositionY() + escapeDistance * std::sin(chosenAngle),
-                             anchor.GetPositionZ());
-        _hasSafeSpot = true;
-    }
-
-    if (bot->GetExactDist2d(_safeSpot) > 2.0f)
-    {
-        if (!bot->HasAura(SPELL_NITRO_BOOSTS))
-            bot->AddAura(SPELL_NITRO_BOOSTS, bot);
-
-        return MoveTo(bot->GetMapId(), _safeSpot.GetPositionX(), _safeSpot.GetPositionY(),
-                      _safeSpot.GetPositionZ(), false, false, false, false,
-                      MovementPriority::MOVEMENT_FORCED);
-    }
-
-    if (!inWait)
-        waitMap[bot->GetGUID()] = now + 4000;
-
-    return true;
+    auto p = Rf::Escape(XY(*bot), XY(ICC_ROTFACE_CENTER_POSITION_BOSS), raid, 9,
+                        [&](Point dest)
+                        {
+                            for (Point hit : impacts)
+                                if (Rf::Distance(hit, dest) < 7)
+                                    return false;
+                            return SafeStep(*bot, dest, pools);
+                        });
+    return p && MoveTo(bot->GetMapId(), p->x, p->y, bot->GetPositionZ(), false, false, false, true,
+                       MovementPriority::MOVEMENT_FORCED);
 }

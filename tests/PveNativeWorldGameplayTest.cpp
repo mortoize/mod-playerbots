@@ -2097,6 +2097,8 @@ protected:
         std::uint64_t elapsed = 0, nextSample = 0;
         std::string_view failure;
         unsigned survivors = 0;
+        std::optional<PveRouteApproachDiagnostic> blocked;
+        std::uint64_t blockedSince = 0;
         bool firstWeaponsmith = false;
         bool const series = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_SERIES") != nullptr;
         bool const master = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_MASTER") != nullptr;
@@ -2242,6 +2244,8 @@ protected:
                         trace << '\n';
                     }
                 }
+                if (!quiet)
+                    blocked.reset();
                 if (sample)
                 {
                     auto frame = PveRunMapStore::Instance().Read(_group.GetRawValue(), 574, instance, MonotonicNow());
@@ -2250,11 +2254,31 @@ protected:
                               : std::nullopt;
                     record("route", *tank);
                     trace << "frame=" << bool(frame) << ",progress=" << bool(progress);
+                    if (!frame || progress)
+                        blocked.reset();
                     if (frame && !progress && quiet)
                     {
                         PveRouteApproachDiagnostic stop;
                         PveRouteCapture capture;
                         auto forward = ObservePveRouteApproach(*map, *frame, std::nullopt, &stop, &capture);
+                        // Only shorten a failed observation when the same native path repeatedly fails unchanged.
+                        if (allForges && !forward && stop.Reason == "ground-path" && stop.Actor)
+                        {
+                            if (!blocked || blocked->Actor != stop.Actor || blocked->Goal != stop.Goal ||
+                                blocked->Ground.Reason != stop.Ground.Reason ||
+                                blocked->Ground.Previous != stop.Ground.Previous ||
+                                blocked->Ground.NativeStart != stop.Ground.NativeStart ||
+                                blocked->Ground.Point != stop.Ground.Point ||
+                                blocked->Ground.Destination != stop.Ground.Destination)
+                            {
+                                blocked = stop;
+                                blockedSince = elapsed;
+                            }
+                            else if (elapsed - blockedSince >= 60000)
+                                return fail("persistent-ground-refusal");
+                        }
+                        else
+                            blocked.reset();
                         trace << ",forward=" << bool(forward) << ",stop=" << stop.Reason << ",goal=" << stop.Goal
                               << ",blocker=" << stop.Blocker << ",actor=" << stop.Actor
                               << ",ground=" << stop.Ground.Reason << ",pathType=" << stop.Ground.PathType

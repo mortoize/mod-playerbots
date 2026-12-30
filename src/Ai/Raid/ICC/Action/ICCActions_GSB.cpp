@@ -4,17 +4,23 @@
  * or (at your option) any later version.
  */
 
+#include "EncounterMarkers.h"
 #include "EquipAction.h"
 #include "GenericSpellActions.h"
 #include "ICCActions.h"
 #include "ICCEncounterContext.h"
+#include "ICCShared.h"
 #include "ICCTriggers.h"
+#include "IccGunshipPolicy.h"
 #include "InstanceScript.h"
 #include "Multiplier.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
 #include "Playerbots.h"
 #include "RtiValue.h"
+#include "SpellAuraEffects.h"
+#include "SpellHistory.h"
+#include "SpellMgr.h"
 #include "Vehicle.h"
 
 bool IccCannonFireAction::Execute(Event /*event*/)
@@ -136,7 +142,7 @@ bool IccGunshipEnterCannonAction::IsValidCannon(Unit* vehicle)
     if (vehicle->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE))
         return false;
 
-    if (!vehicle->IsFriendlyTo(bot))
+    if (!bot->GetTransport() || vehicle->GetTransport() != bot->GetTransport() || !vehicle->IsFriendlyTo(bot))
         return false;
 
     if (!vehicle->GetVehicleKit() || !vehicle->GetVehicleKit()->GetAvailableSeatCount())
@@ -202,23 +208,12 @@ bool IccGunshipRocketJumpAction::Execute(Event /*event*/)
     if (side == GunshipSide::NONE)
         return false;
 
-    // Z-axis correction: teleport bot back if fallen below deck
-    if (!bot->GetVehicle())
-    {
-        Position const& zRef = (side == GunshipSide::ALLY) ? ICC_GUNSHIP_ROCKET_JUMP_ALLY2 : ICC_GUNSHIP_ROCKET_JUMP_HORDE2;
-        Position const& zDest = (side == GunshipSide::ALLY) ? ICC_GUNSHIP_ROCKET_JUMP_ALLY2 : ICC_GUNSHIP_ROCKET_JUMP_HORDE2;
-        float const Z_THRESHOLD = zRef.GetPositionZ() - 5.0f;
-        if (bot->GetPositionZ() < Z_THRESHOLD)
-        {
-            bot->TeleportTo(bot->GetMapId(), zDest.GetPositionX(), zDest.GetPositionY(),
-                            zDest.GetPositionZ(), bot->GetOrientation());
-            botAI->Reset();
-            return false;
-        }
-    }
+    // spell_igb_check_for_players handles actual falls (67335); never correct
+    // coordinates or reset the AI. Leave flight and native recovery uninterrupted.
+    if (!bot->IsAlive() || bot->IsFalling() || bot->HasAura(SPELL_ROCKET_PACK_USE) ||
+        (!bot->GetVehicle() && !bot->GetTransport()))
+        return false;
 
-    float const maxWaitingDistance = (side == GunshipSide::ALLY) ? 30.0f : 25.0f;
-    static constexpr float MAX_ATTACK_DISTANCE = 20.0f;
     static constexpr float HOLD_RADIUS = 20.0f;
     static constexpr uint8 SKULL_ICON_INDEX = RtiTargetValue::skullIndex;
 
@@ -226,44 +221,39 @@ bool IccGunshipRocketJumpAction::Execute(Event /*event*/)
     Position const& waitPos = (side == GunshipSide::ALLY) ? ICC_GUNSHIP_ROCKET_JUMP_ALLY2 : ICC_GUNSHIP_ROCKET_JUMP_HORDE_FRIENDLY_POINT;
     Position const& attackPos = (side == GunshipSide::ALLY) ? ICC_GUNSHIP_ROCKET_JUMP_ALLY : ICC_GUNSHIP_ROCKET_JUMP_HORDE;
 
+    bool const isHorde = side == GunshipSide::HORDE;
+    auto* friendly = FindNearestFriendlyCannon(side);
+    auto* captain = bot->FindNearestCreature(isHorde ? NPC_MURADIN_BRONZEBEARD : NPC_HIGH_OVERLORD_SAURFANG, 150.0f);
+    if (!friendly || !friendly->GetTransport() || !captain || !captain->IsAlive() || !captain->IsHostileTo(bot) ||
+        !captain->GetTransport() || friendly->GetTransport() == captain->GetTransport())
+        return false;
+    bool const botOnEnemyShip =
+        IccGunshipPolicy::OnEnemyDeck(isHorde, bot->GetTransport() == captain->GetTransport(), bot->GetPositionY());
+    if (!botOnEnemyShip && !bot->GetVehicle() && bot->GetTransport() != friendly->GetTransport())
+        return false;
+
+    // The portal mages also channel, but only the freeze mage owns 69705 on our cannon.
     Unit* boss = nullptr;
+    std::list<Creature*> cannons;
+    bot->GetCreatureListWithEntryInGrid(cannons, isHorde ? NPC_CANNONH : NPC_CANNONA, 150.0f);
+    for (auto* cannon : cannons)
     {
-        std::list<Creature*> mages;
-        bot->GetCreatureListWithEntryInGrid(mages, mageEntry, 200.0f);
-        for (Creature* m : mages)
+        if (!cannon || !cannon->IsFriendlyTo(bot) || cannon->GetTransport() != friendly->GetTransport())
+            continue;
+        auto* freeze = cannon->GetAura(SPELL_BELOW_ZERO);
+        auto* mage = freeze ? ObjectAccessor::GetCreature(*bot, freeze->GetCasterGUID()) : nullptr;
+        if (mage && mage->GetEntry() == mageEntry && mage->IsAlive() && mage->InSamePhase(bot) &&
+            mage->GetTransport() == captain->GetTransport() && bot->IsValidAttackTarget(mage))
         {
-            if (m && m->IsAlive() && m->HasUnitState(UNIT_STATE_CASTING))
-            {
-                boss = m;
-                break;
-            }
-        }
-        if (!boss)
-            boss = bot->FindNearestCreature(mageEntry, 200.0f);
-    }
-
-    CleanupSkullIcon(SKULL_ICON_INDEX);
-
-    uint32 const cannonEntry = (side == GunshipSide::ALLY) ? NPC_CANNONA : NPC_CANNONH;
-    bool cannonsHaveBelowZero = false;
-    {
-        std::list<Creature*> cannons;
-        bot->GetCreatureListWithEntryInGrid(cannons, cannonEntry, 100.0f);
-        for (Creature* c : cannons)
-        {
-            if (c && c->IsFriendlyTo(bot) && c->HasAura(SPELL_BELOW_ZERO))
-            {
-                cannonsHaveBelowZero = true;
-                break;
-            }
+            boss = mage;
+            break;
         }
     }
-
-    bool const botOnEnemyShip = bot->GetExactDist2d(attackPos) <= MAX_ATTACK_DISTANCE;
-    bool const mageAlive = boss && boss->IsAlive() && boss->HasUnitState(UNIT_STATE_CASTING);
+    if (auto* party = bot->GetGroup(); party && party->IsLeader(bot->GetGUID()))
+        CleanupSkullIcon(SKULL_ICON_INDEX);
 
     // Assist tank stays on friendly ship to collect and tank adds
-    if (PlayerbotAI::IsAssistTank(bot))
+    if (!botOnEnemyShip && PlayerbotAI::IsAssistTank(bot))
     {
         GuidVector const npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
 
@@ -332,180 +322,54 @@ bool IccGunshipRocketJumpAction::Execute(Event /*event*/)
     }
 
     bool const isMainTank = PlayerbotAI::IsMainTank(bot);
-    bool const isHorde = (side == GunshipSide::HORDE);
-    Position const& middlePoint = ICC_GUNSHIP_ROCKET_JUMP_HORDE_MIDDLE_POINT;
-    static constexpr float JUMP_GATE = 30.0f;
+    unsigned fury = 0;
+    for (uint32 id : {SPELL_BATTLE_FURY2, SPELL_BATTLE_FURY3, SPELL_BATTLE_FURY4, SPELL_BATTLE_FURY5})
+        if (auto* aura = captain->GetAura(id))
+            fury += IccGunshipPolicy::FuryPercent(id, aura->GetStackAmount());
 
-    // Main tank: tank captain during below-zero OR while an ally is on enemy ship.
-    // Otherwise return to friendly ship — captain one-shots if tanked too long.
+    using IccGunshipPolicy::Order;
+    auto order = IccGunshipPolicy::Decide(
+        isMainTank, PlayerbotAI::IsDps(bot) && !PlayerbotAI::IsHeal(bot) && !PlayerbotAI::IsAssistTank(bot),
+        botOnEnemyShip, boss != nullptr, !isMainTank && IsMainTankOnEnemyShip(side),
+        isMainTank && AnyNonTankAwayFromFriendly(side), fury);
+    if (order == Order::Board || order == Order::Return)
+    {
+        if (bot->GetVehicle())
+            return ExitCannonIfSeated();
+        if (bot->IsCrowdControlled() || bot->HasUnitState(UNIT_STATE_NOT_MOVE))
+            return false;
+        if (order == Order::Return && bot->GetVictim() && bot->GetVictim()->GetTransport() == captain->GetTransport())
+            bot->AttackStop();
+
+        auto const* info = sSpellMgr->GetSpellInfo(SPELL_ROCKET_PACK_USE);
+        float range = info ? info->GetMaxRange(false, bot) - 0.5f : 0.0f;
+        auto const& home =
+            isHorde ? ICC_GUNSHIP_ROCKET_JUMP_HORDE_FRIENDLY_POINT : ICC_GUNSHIP_ROCKET_JUMP_ALLY_FRIENDLY_POINT;
+        auto const& middle =
+            isHorde ? ICC_GUNSHIP_ROCKET_JUMP_HORDE_MIDDLE_POINT : ICC_GUNSHIP_ROCKET_JUMP_ALLY_MIDDLE_POINT;
+        auto const& finish = order == Order::Return ? home : attackPos;
+        auto const& stage = order == Order::Return ? middle : home;
+        using IccGunshipPolicy::Leg;
+        switch (IccGunshipPolicy::NextLeg(bot->GetExactDist(&finish), bot->GetExactDist(&middle),
+                                          bot->GetExactDist(&stage), range))
+        {
+            case Leg::Finish:
+                return UseRocketPack(finish);
+            case Leg::Middle:
+                return UseRocketPack(middle);
+            case Leg::Stage:
+                // Walking is only allowed to the take-off point on our current deck.
+                return MoveTo(bot->GetMapId(), stage.GetPositionX(), stage.GetPositionY(), stage.GetPositionZ(), false,
+                              false, false, false, MovementPriority::MOVEMENT_NORMAL);
+            default:
+                return false;
+        }
+    }
+
     if (isMainTank)
     {
-        uint32 const captainEntry = (side == GunshipSide::ALLY) ? NPC_HIGH_OVERLORD_SAURFANG : NPC_MURADIN_BRONZEBEARD;
-        Unit* captain = bot->FindNearestCreature(captainEntry, 1000.0f);
-
-        // Battle Fury buff bugged on captain - strip all difficulty variants every tick. todo: remove when boss agro fixed
-        if (captain)
-        {
-            static constexpr uint32 BATTLE_FURY_IDS[] = {SPELL_BATTLE_FURY1, SPELL_BATTLE_FURY2,
-                                                        SPELL_BATTLE_FURY3, SPELL_BATTLE_FURY4,
-                                                        SPELL_BATTLE_FURY5};
-            for (uint32 const id : BATTLE_FURY_IDS)
-                if (captain->HasAura(id))
-                    captain->RemoveAurasDueToSpell(id);
-        }
-
-        bool allyAtMage = false;
-        if (Group* group = bot->GetGroup())
-        {
-            for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-            {
-                Player* member = ref->GetSource();
-                if (!member || !member->IsAlive() || member == bot)
-                    continue;
-                if (PlayerbotAI::IsMainTank(member) || PlayerbotAI::IsAssistTank(member))
-                    continue;
-                if (member->GetExactDist2d(attackPos) <= 20.0f)
-                {
-                    allyAtMage = true;
-                    break;
-                }
-            }
-        }
-        bool const shouldTankCaptain = cannonsHaveBelowZero || allyAtMage;
-
-        // Captain gone or outside tanking window: return to friendly ship if stranded, else hold.
-        // Drop target/threat so combat rotation doesn't chase adds on friendly ship.
-        if (!captain || !captain->IsAlive() || !shouldTankCaptain)
-        {
-            if (bot->GetVictim())
-            {
-                bot->AttackStop();
-                bot->CastStop();
-                bot->SetTarget(ObjectGuid::Empty);
-            }
-            if (botOnEnemyShip)
-            {
-                // Main tank jumps back last - wait for all non-tanks to leave enemy ship
-                if (AnyNonTankAwayFromFriendly(side))
-                    return false;
-
-                if (ExitCannonIfSeated())
-                    return true;
-
-                if (isHorde)
-                {
-                    float const distFriendly = bot->GetExactDist2d(waitPos);
-                    float const distMiddle = bot->GetExactDist2d(middlePoint);
-                    if (distMiddle <= 10.0f && distFriendly > 5.0f)
-                    {
-                        if (UseRocketPack(waitPos, /*walkIfOutOfRange=*/true))
-                            return true;
-                        return MoveTo(bot->GetMapId(), waitPos.GetPositionX(), waitPos.GetPositionY(),
-                                      waitPos.GetPositionZ(), false, false, false, false,
-                                      MovementPriority::MOVEMENT_NORMAL);
-                    }
-                    if (distMiddle <= JUMP_GATE)
-                    {
-                        if (UseRocketPack(middlePoint, /*walkIfOutOfRange=*/false))
-                            return true;
-                        return MoveTo(bot->GetMapId(), middlePoint.GetPositionX(), middlePoint.GetPositionY(),
-                                      middlePoint.GetPositionZ(), false, false, false, false,
-                                      MovementPriority::MOVEMENT_NORMAL);
-                    }
-                    if (UseRocketPack(middlePoint, /*walkIfOutOfRange=*/true))
-                        return true;
-                    return MoveTo(bot->GetMapId(), middlePoint.GetPositionX(), middlePoint.GetPositionY(),
-                                  middlePoint.GetPositionZ(), false, false, false, false,
-                                  MovementPriority::MOVEMENT_NORMAL);
-                }
-
-                // Alliance MT return: ALLY_MIDDLE_POINT -> ALLY_FRIENDLY_POINT
-                Position const& allyFriendly = ICC_GUNSHIP_ROCKET_JUMP_ALLY_FRIENDLY_POINT;
-                Position const& allyMiddle = ICC_GUNSHIP_ROCKET_JUMP_ALLY_MIDDLE_POINT;
-                float const distAllyMid = bot->GetExactDist2d(allyMiddle);
-                float const distAllyFriendly = bot->GetExactDist2d(allyFriendly);
-
-                if (distAllyMid <= 10.0f && distAllyFriendly > 5.0f)
-                {
-                    if (UseRocketPack(allyFriendly, /*walkIfOutOfRange=*/true))
-                        return true;
-                    return MoveTo(bot->GetMapId(), allyFriendly.GetPositionX(), allyFriendly.GetPositionY(),
-                                  allyFriendly.GetPositionZ(), false, false, false, false,
-                                  MovementPriority::MOVEMENT_NORMAL);
-                }
-                if (distAllyMid <= JUMP_GATE)
-                {
-                    if (UseRocketPack(allyMiddle, /*walkIfOutOfRange=*/false))
-                        return true;
-                    return MoveTo(bot->GetMapId(), allyMiddle.GetPositionX(), allyMiddle.GetPositionY(),
-                                  allyMiddle.GetPositionZ(), false, false, false, false,
-                                  MovementPriority::MOVEMENT_NORMAL);
-                }
-                if (UseRocketPack(allyMiddle, /*walkIfOutOfRange=*/true))
-                    return true;
-                return MoveTo(bot->GetMapId(), allyMiddle.GetPositionX(), allyMiddle.GetPositionY(),
-                              allyMiddle.GetPositionZ(), false, false, false, false,
-                              MovementPriority::MOVEMENT_NORMAL);
-            }
-            if (bot->GetExactDist2d(waitPos) > maxWaitingDistance)
-            {
-                if (ExitCannonIfSeated())
-                    return true;
-                return UseRocketPack(waitPos, /*walkIfOutOfRange=*/true);
-            }
+        if (order != Order::Engage)
             return false;
-        }
-
-        // Not on enemy ship: rocket directly to captain
-        if (!botOnEnemyShip)
-        {
-            if (ExitCannonIfSeated())
-                return true;
-
-            Position const captainPos(captain->GetPositionX(), captain->GetPositionY(), captain->GetPositionZ());
-
-            if (isHorde)
-            {
-                Position const& friendlyPoint = ICC_GUNSHIP_ROCKET_JUMP_HORDE_FRIENDLY_POINT;
-                float const distFriendly = bot->GetExactDist2d(friendlyPoint);
-                float const distMiddle = bot->GetExactDist2d(middlePoint);
-                float const distCaptain = bot->GetExactDist2d(&captainPos);
-
-                if (distCaptain <= JUMP_GATE || distMiddle <= 5.0f)
-                    return UseRocketPack(captainPos, /*walkIfOutOfRange=*/false);
-                if (distFriendly <= 5.0f)
-                    return RocketPackJumpToward(middlePoint);
-                if (distMiddle > JUMP_GATE && distCaptain > JUMP_GATE)
-                    return UseRocketPack(friendlyPoint, /*walkIfOutOfRange=*/true);
-
-                Position const* nearest = &friendlyPoint;
-                float nearestDist = distFriendly;
-                if (distMiddle < nearestDist) { nearest = &middlePoint; nearestDist = distMiddle; }
-                if (distCaptain < nearestDist) { nearest = &captainPos; nearestDist = distCaptain; }
-                return UseRocketPack(*nearest, /*walkIfOutOfRange=*/true);
-            }
-
-            // Alliance: ALLY_FRIENDLY_POINT -> ALLY_MIDDLE_POINT -> captain
-            Position const& allyFriendly = ICC_GUNSHIP_ROCKET_JUMP_ALLY_FRIENDLY_POINT;
-            Position const& allyMiddle = ICC_GUNSHIP_ROCKET_JUMP_ALLY_MIDDLE_POINT;
-            float const distAllyFriendly = bot->GetExactDist2d(allyFriendly);
-            float const distAllyMid = bot->GetExactDist2d(allyMiddle);
-            float const distCaptainA = bot->GetExactDist2d(&captainPos);
-
-            if (distCaptainA <= JUMP_GATE || distAllyMid <= 5.0f)
-                return UseRocketPack(captainPos, /*walkIfOutOfRange=*/false);
-            if (distAllyFriendly <= 5.0f)
-                return RocketPackJumpToward(allyMiddle);
-            if (distAllyMid > JUMP_GATE && distCaptainA > JUMP_GATE)
-                return UseRocketPack(allyFriendly, /*walkIfOutOfRange=*/true);
-
-            Position const* nearestA = &allyFriendly;
-            float nearestDistA = distAllyFriendly;
-            if (distAllyMid < nearestDistA) { nearestA = &allyMiddle; nearestDistA = distAllyMid; }
-            if (distCaptainA < nearestDistA) { nearestA = &captainPos; nearestDistA = distCaptainA; }
-            return UseRocketPack(*nearestA, /*walkIfOutOfRange=*/true);
-        }
-
         // On enemy ship. If not captain's victim, force aggro.
         if (captain->GetVictim() != bot)
         {
@@ -534,7 +398,8 @@ bool IccGunshipRocketJumpAction::Execute(Event /*event*/)
                 float const tz = bot->GetPositionZ();
                 float const dx = bot->GetPositionX() - tx;
                 float const dy = bot->GetPositionY() - ty;
-                if (std::sqrt(dx * dx + dy * dy) > TANK_POS_TOLERANCE)
+                if (IccGunshipPolicy::OnEnemyDeck(isHorde, true, ty) &&
+                    std::sqrt(dx * dx + dy * dy) > TANK_POS_TOLERANCE)
                 {
                     bot->SetTarget(captain->GetGUID());
                     return MoveTo(bot->GetMapId(), tx, ty, tz, false, false, false, false,
@@ -549,142 +414,18 @@ bool IccGunshipRocketJumpAction::Execute(Event /*event*/)
         return false;
     }
 
-    // Non-tank rocket jump logic
-
-    if (cannonsHaveBelowZero && mageAlive)
+    if (order == Order::Engage && boss)
     {
-        UpdateBossSkullIcon(boss, SKULL_ICON_INDEX);
-        if (!botOnEnemyShip)
-        {
-            if (ExitCannonIfSeated())
-                return true;
-
-            if (isHorde)
-            {
-                Position const& friendlyPoint = ICC_GUNSHIP_ROCKET_JUMP_HORDE_FRIENDLY_POINT;
-                float const distFriendly = bot->GetExactDist2d(friendlyPoint);
-                float const distMiddle = bot->GetExactDist2d(middlePoint);
-                float const distMage = bot->GetExactDist2d(attackPos);
-
-                // Mage in range or already at middle: jump mage
-                if (distMage <= JUMP_GATE || distMiddle <= 5.0f)
-                    return UseRocketPack(attackPos, /*walkIfOutOfRange=*/false);
-                // At friendly: jump middle
-                if (distFriendly <= 5.0f)
-                    return RocketPackJumpToward(middlePoint);
-                // Both middle and mage out of range: detour through friendly
-                if (distMiddle > JUMP_GATE && distMage > JUMP_GATE)
-                    return UseRocketPack(friendlyPoint, /*walkIfOutOfRange=*/true);
-
-                // Fallback: jump nearest of the three
-                Position const* nearest = &friendlyPoint;
-                float nearestDist = distFriendly;
-                if (distMiddle < nearestDist) { nearest = &middlePoint; nearestDist = distMiddle; }
-                if (distMage < nearestDist) { nearest = &attackPos; nearestDist = distMage; }
-                return UseRocketPack(*nearest, /*walkIfOutOfRange=*/true);
-            }
-
-            // Alliance non-tank: ALLY_FRIENDLY_POINT -> ALLY_MIDDLE_POINT -> mage (attackPos)
-            Position const& allyFriendly = ICC_GUNSHIP_ROCKET_JUMP_ALLY_FRIENDLY_POINT;
-            Position const& allyMiddle = ICC_GUNSHIP_ROCKET_JUMP_ALLY_MIDDLE_POINT;
-            float const distAllyFriendly = bot->GetExactDist2d(allyFriendly);
-            float const distAllyMid = bot->GetExactDist2d(allyMiddle);
-            float const distMageA = bot->GetExactDist2d(attackPos);
-
-            if (distMageA <= JUMP_GATE || distAllyMid <= 5.0f)
-                return UseRocketPack(attackPos, /*walkIfOutOfRange=*/false);
-            if (distAllyFriendly <= 5.0f)
-                return RocketPackJumpToward(allyMiddle);
-            if (distAllyMid > JUMP_GATE && distMageA > JUMP_GATE)
-                return UseRocketPack(allyFriendly, /*walkIfOutOfRange=*/true);
-
-            Position const* nearestA = &allyFriendly;
-            float nearestDistA = distAllyFriendly;
-            if (distAllyMid < nearestDistA) { nearestA = &allyMiddle; nearestDistA = distAllyMid; }
-            if (distMageA < nearestDistA) { nearestA = &attackPos; nearestDistA = distMageA; }
-            return UseRocketPack(*nearestA, /*walkIfOutOfRange=*/true);
-        }
-
-        // On enemy ship: attack mage
-        context->GetValue<std::string>("rti")->Set("skull");
+        // Explicit player marks take precedence. Focus locally without rewriting raid orders.
+        if (auto* party = bot->GetGroup();
+            party && party->IsLeader(bot->GetGUID()) && party->GetTargetIcon(SKULL_ICON_INDEX).IsEmpty())
+            UpdateBossSkullIcon(boss, SKULL_ICON_INDEX);
         if (!bot->GetVehicle())
             Attack(boss);
         return false;
     }
     else
     {
-        // Stranded at middle point: force jump back to friendly point
-        if (isHorde)
-        {
-            float const distMiddle = bot->GetExactDist2d(middlePoint);
-            float const distFriendly = bot->GetExactDist2d(waitPos);
-            if (distMiddle <= 10.0f && distFriendly > 5.0f)
-            {
-                if (ExitCannonIfSeated())
-                    return true;
-                if (UseRocketPack(waitPos, /*walkIfOutOfRange=*/true))
-                    return true;
-                return MoveTo(bot->GetMapId(), waitPos.GetPositionX(), waitPos.GetPositionY(),
-                              waitPos.GetPositionZ(), false, false, false, false,
-                              MovementPriority::MOVEMENT_NORMAL);
-            }
-        }
-
-        // Return to friendly point if on enemy ship or drifted too far
-        if (botOnEnemyShip || bot->GetExactDist2d(waitPos) > maxWaitingDistance)
-        {
-            if (ExitCannonIfSeated())
-                return true;
-
-            if (isHorde)
-            {
-                float const distMiddle = bot->GetExactDist2d(middlePoint);
-                // Middle in range: jump middle (next tick stranded override jumps friendly)
-                if (distMiddle <= JUMP_GATE)
-                {
-                    if (UseRocketPack(middlePoint, /*walkIfOutOfRange=*/false))
-                        return true;
-                    return MoveTo(bot->GetMapId(), middlePoint.GetPositionX(), middlePoint.GetPositionY(),
-                                  middlePoint.GetPositionZ(), false, false, false, false,
-                                  MovementPriority::MOVEMENT_NORMAL);
-                }
-                // Middle out of range: walk 10f toward middle
-                if (UseRocketPack(middlePoint, /*walkIfOutOfRange=*/true))
-                    return true;
-                return MoveTo(bot->GetMapId(), middlePoint.GetPositionX(), middlePoint.GetPositionY(),
-                              middlePoint.GetPositionZ(), false, false, false, false,
-                              MovementPriority::MOVEMENT_NORMAL);
-            }
-
-            // Alliance return: ALLY_MIDDLE_POINT -> ALLY_FRIENDLY_POINT
-            Position const& allyFriendly = ICC_GUNSHIP_ROCKET_JUMP_ALLY_FRIENDLY_POINT;
-            Position const& allyMiddle = ICC_GUNSHIP_ROCKET_JUMP_ALLY_MIDDLE_POINT;
-            float const distAllyMid = bot->GetExactDist2d(allyMiddle);
-            float const distAllyFriendly = bot->GetExactDist2d(allyFriendly);
-
-            if (distAllyMid <= 10.0f && distAllyFriendly > 5.0f)
-            {
-                if (UseRocketPack(allyFriendly, /*walkIfOutOfRange=*/true))
-                    return true;
-                return MoveTo(bot->GetMapId(), allyFriendly.GetPositionX(), allyFriendly.GetPositionY(),
-                              allyFriendly.GetPositionZ(), false, false, false, false,
-                              MovementPriority::MOVEMENT_NORMAL);
-            }
-            if (distAllyMid <= JUMP_GATE)
-            {
-                if (UseRocketPack(allyMiddle, /*walkIfOutOfRange=*/false))
-                    return true;
-                return MoveTo(bot->GetMapId(), allyMiddle.GetPositionX(), allyMiddle.GetPositionY(),
-                              allyMiddle.GetPositionZ(), false, false, false, false,
-                              MovementPriority::MOVEMENT_NORMAL);
-            }
-            if (UseRocketPack(allyMiddle, /*walkIfOutOfRange=*/true))
-                return true;
-            return MoveTo(bot->GetMapId(), allyMiddle.GetPositionX(), allyMiddle.GetPositionY(),
-                          allyMiddle.GetPositionZ(), false, false, false, false,
-                          MovementPriority::MOVEMENT_NORMAL);
-        }
-
         // Melee DPS on friendly ship: assist the assist tank on adds it's tanking
         if (PlayerbotAI::IsMelee(bot) && !PlayerbotAI::IsTank(bot))
         {
@@ -759,7 +500,8 @@ bool IccGunshipRocketJumpAction::Execute(Event /*event*/)
 
                     if (nextAdd)
                     {
-                        group->SetTargetIcon(STAR_ICON_INDEX, bot->GetGUID(), nextAdd->GetGUID());
+                        if (group->IsLeader(bot->GetGUID()) && group->GetTargetIcon(STAR_ICON_INDEX).IsEmpty())
+                            EncounterHelpers::SetBotEncounterIcon(bot, group, STAR_ICON_INDEX, nextAdd->GetGUID());
                         lastStarPos = Position(nextAdd->GetPositionX(),
                                                nextAdd->GetPositionY(),
                                                nextAdd->GetPositionZ());
@@ -790,38 +532,28 @@ bool IccGunshipRocketJumpAction::IsMainTankOnEnemyShip(GunshipSide side) const
     if (!group)
         return false;
 
-    uint32 const captainEntry = (side == GunshipSide::ALLY) ? NPC_HIGH_OVERLORD_SAURFANG : NPC_MURADIN_BRONZEBEARD;
-
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-    {
-        Player* member = ref->GetSource();
-        if (!member || !member->IsAlive())
-            continue;
-        if (!PlayerbotAI::IsMainTank(member))
-            continue;
-        Unit* captain = member->FindNearestCreature(captainEntry, 15.0f);
-        return captain != nullptr;
-    }
-    return false;
+    bool const horde = side == GunshipSide::HORDE;
+    auto* captain = bot->FindNearestCreature(horde ? NPC_MURADIN_BRONZEBEARD : NPC_HIGH_OVERLORD_SAURFANG, 150.0f);
+    auto* tank = captain && captain->GetVictim() ? captain->GetVictim()->ToPlayer() : nullptr;
+    return tank && tank->GetGroup() == group && tank->IsAlive() && tank->IsInWorld() &&
+           tank->FindMap() == bot->FindMap() && tank->InSamePhase(bot) && PlayerbotAI::IsMainTank(tank) &&
+           captain->GetTransport() &&
+           IccGunshipPolicy::OnEnemyDeck(horde, tank->GetTransport() == captain->GetTransport(), tank->GetPositionY());
 }
 
 bool IccGunshipRocketJumpAction::AnyNonTankAwayFromFriendly(GunshipSide side) const
 {
-    Group* group = bot->GetGroup();
-    if (!group)
+    auto* group = bot->GetGroup();
+    if (!group || !bot->GetTransport())
         return false;
-
-    Position const& waitPos = (side == GunshipSide::ALLY) ? ICC_GUNSHIP_ROCKET_JUMP_ALLY2 : ICC_GUNSHIP_ROCKET_JUMP_HORDE2;
-    float const threshold = (side == GunshipSide::ALLY) ? 40.0f : 45.0f;
-
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
-        Player* member = ref->GetSource();
-        if (!member || !member->IsAlive())
+        auto* member = ref->GetSource();
+        if (!member || member == bot || !member->IsInWorld() || !member->IsAlive() ||
+            member->FindMap() != bot->FindMap() || !member->InSamePhase(bot) || PlayerbotAI::IsTank(member))
             continue;
-        if (PlayerbotAI::IsMainTank(member) || PlayerbotAI::IsAssistTank(member))
-            continue;
-        if (member->GetExactDist2d(waitPos) > threshold)
+        if (IccGunshipPolicy::OnEnemyDeck(side == GunshipSide::HORDE, member->GetTransport() == bot->GetTransport(),
+                                          member->GetPositionY()))
             return true;
     }
     return false;
@@ -847,19 +579,16 @@ Item* IccGunshipRocketJumpAction::FindRocketPack() const
     return bot->GetItemByEntry(ITEM_GOBLIN_ROCKET_PACK);
 }
 
-bool IccGunshipRocketJumpAction::UseRocketPack(Position const& destination, bool walkIfOutOfRange)
+bool IccGunshipRocketJumpAction::UseRocketPack(Position const& destination)
 {
-    Item* rocketPack = FindRocketPack();
-    if (!rocketPack)
-        return false;
-
-    if (!bot->HasAura(SPELL_ROCKET_PACK_USEABLE))
-        return false;
-
-    if (bot->IsNonMeleeSpellCast(true))
-        return false;
-
-    if (bot->CanUseItem(rocketPack) != EQUIP_ERR_OK)
+    auto* rocketPack = FindRocketPack();
+    auto const* info = sSpellMgr->GetSpellInfo(SPELL_ROCKET_PACK_USE);
+    if (!rocketPack || !rocketPack->IsEquipped() || !info || !bot->GetSession() || bot->GetVehicle() ||
+        !bot->GetTransport() || bot->IsFalling() || bot->HasAura(SPELL_ROCKET_PACK_USE) ||
+        !bot->HasAura(SPELL_ROCKET_PACK_USEABLE) || bot->IsNonMeleeSpellCast(true) ||
+        bot->CanUseItem(rocketPack) != EQUIP_ERR_OK || !bot->GetSpellHistory()->IsReady(info, rocketPack->GetEntry()) ||
+        bot->GetSpellHistory()->HasGlobalCooldown(info) ||
+        bot->GetExactDist(&destination) > info->GetMaxRange(false, bot))
         return false;
 
     // Throttle rocket pack use to prevent mid-air re-jump spam
@@ -870,30 +599,8 @@ bool IccGunshipRocketJumpAction::UseRocketPack(Position const& destination, bool
     bool const onCooldown = it != lastRocketPackUse.end() &&
                             getMSTimeDiff(it->second, now) < ROCKET_PACK_COOLDOWN_MS;
 
-    static constexpr float MAX_JUMP_RANGE = 30.0f;
-    float const dist = bot->GetExactDist(&destination);
-
-    // On cooldown: consume tick to block MoveTo fallback when target is reachable
     if (onCooldown)
-    {
-        if (dist <= MAX_JUMP_RANGE)
-            return true;
         return false;
-    }
-    if (dist > MAX_JUMP_RANGE)
-    {
-        if (!walkIfOutOfRange)
-            return false;
-
-        // Walk 10f toward destination, retry jump next tick
-        static constexpr float STEP_DISTANCE = 10.0f;
-        float const ratio = STEP_DISTANCE / dist;
-        float const stepX = bot->GetPositionX() + (destination.GetPositionX() - bot->GetPositionX()) * ratio;
-        float const stepY = bot->GetPositionY() + (destination.GetPositionY() - bot->GetPositionY()) * ratio;
-        float const stepZ = bot->GetPositionZ() + (destination.GetPositionZ() - bot->GetPositionZ()) * ratio;
-        return MoveTo(bot->GetMapId(), stepX, stepY, stepZ, false, false, false, false,
-                      MovementPriority::MOVEMENT_NORMAL);
-    }
 
     // Settle bot before firing rocket pack - moving bots tend to misfire mid-stride
     if (bot->isMoving())
@@ -922,21 +629,6 @@ bool IccGunshipRocketJumpAction::UseRocketPack(Position const& destination, bool
     return true;
 }
 
-bool IccGunshipRocketJumpAction::RocketPackJumpToward(Position const& target)
-{
-    static constexpr float JUMP_DISTANCE = 30.0f;
-    float const dist = bot->GetExactDist(&target);
-    if (dist <= JUMP_DISTANCE)
-        return UseRocketPack(target, /*walkIfOutOfRange=*/false);
-
-    float const ratio = JUMP_DISTANCE / dist;
-    Position jumpTo(
-        bot->GetPositionX() + (target.GetPositionX() - bot->GetPositionX()) * ratio,
-        bot->GetPositionY() + (target.GetPositionY() - bot->GetPositionY()) * ratio,
-        bot->GetPositionZ() + (target.GetPositionZ() - bot->GetPositionZ()) * ratio);
-    return UseRocketPack(jumpTo, /*walkIfOutOfRange=*/false);
-}
-
 Unit* IccGunshipRocketJumpAction::FindNearestFriendlyCannon(GunshipSide side) const
 {
     if (side == GunshipSide::NONE)
@@ -960,8 +652,9 @@ bool IccGunshipRocketJumpAction::CleanupSkullIcon(uint8 skullIconIndex)
         return false;
 
     Unit* skullTarget = ObjectAccessor::GetUnit(*bot, currentSkullTarget);
-    if (!skullTarget || !skullTarget->IsAlive())
-        group->SetTargetIcon(skullIconIndex, bot->GetGUID(), ObjectGuid::Empty);
+    if (skullTarget && !skullTarget->IsAlive() &&
+        (skullTarget->GetEntry() == NPC_KOR_KRON_BATTLE_MAGE || skullTarget->GetEntry() == NPC_SKYBREAKER_SORCERER))
+        EncounterHelpers::SetBotEncounterIcon(bot, group, skullIconIndex, ObjectGuid::Empty);
 
     return false;
 }
@@ -973,7 +666,7 @@ bool IccGunshipRocketJumpAction::UpdateBossSkullIcon(Unit* boss, uint8 skullIcon
         return false;
 
     if (group->GetTargetIcon(skullIconIndex) != boss->GetGUID())
-        group->SetTargetIcon(skullIconIndex, bot->GetGUID(), boss->GetGUID());
+        EncounterHelpers::SetBotEncounterIcon(bot, group, skullIconIndex, boss->GetGUID());
 
     return false;
 }
