@@ -6540,6 +6540,22 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Use native unit owner/charmer identity and CanStartAttack. Reuse the already qualified module guardian510/spell70907 native SummonProperties fixture and the live proximity adapter; keep owner and body position/level separate. No external module or core edit is introduced."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Current native main guardian combat as a party-defense source",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Combat/ThreatManager.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Base/Value/AttackersValue.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Use GetGuardianPet, direct owner/charmer identity, exact threatened-by reference and actual native combat engagement; reuse existing module ObserveCurrentMapParty and owned control validation. No external module or core edit."
     }
   ],
   "external_modules_added": [],

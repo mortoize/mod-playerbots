@@ -15,6 +15,7 @@
 
 #include "AcceptResurrectAction.h"
 #include "AiObjectContext.h"
+#include "AttackersValue.h"
 #include "AutomaticManaSupport.h"
 #include "CellImpl.h"
 #include "CharmInfo.h"
@@ -1393,6 +1394,12 @@ protected:
                                      bool healing = false)
     {
         EnableSupport();
+        if (defense)
+        {
+            sObjectMgr->LoadCreatureModelInfo();
+            sObjectMgr->LoadCreatureClassLevelStats();
+            sObjectMgr->LoadCreatureTemplates();
+        }
         auto mode = static_cast<Difficulty>(difficulty);
         _base = std::make_unique<Map>(631, 0, mode, nullptr);
         _map = std::make_unique<NativeSupportInstanceMap>(631, 965000 + difficulty, mode, _base.get());
@@ -3058,6 +3065,137 @@ protected:
         }
         RecordProperty("native_owned_waiting_location_spells_rejected", blockedLocations);
         RecordProperty("native_owned_waiting_location_casts_supplied", 0);
+        {
+            auto mage = std::find_if(_supportPlayers.begin(), _supportPlayers.end(),
+                                     [](auto* member) { return member->getClass() == CLASS_MAGE; });
+            ASSERT_NE(mage, _supportPlayers.end());
+            auto* guardianOwner = *mage;
+            ASSERT_FALSE(guardianOwner->GetGuardianPet());
+            ASSERT_TRUE(sObjectMgr->GetCreatureTemplate(510));
+            ScriptRegistry<PetScript>::InitEnabledHooksIfNeeded(PETHOOK_END);
+            if (!sCreatureAIRegistry->HasItem("PetAI"))
+                std::make_unique<CreatureAIFactory<PetAI>>("PetAI").release()->RegisterSelf();
+            auto const* original = sSpellStore.LookupEntry(70907);
+            ASSERT_TRUE(original);
+            auto const* properties = sSummonPropertiesStore.LookupEntry(original->EffectMiscValueB[0]);
+            ASSERT_TRUE(properties);
+            Position supplied(responder->GetPositionX() + 1.0f, responder->GetPositionY(), responder->GetPositionZ());
+            auto* summon = _map->SummonCreature(510, supplied, properties, 30000, guardianOwner, 70907);
+            ASSERT_TRUE(summon);
+            _ownedSummons.push_back(summon->GetGUID());
+            auto* guardian = guardianOwner->GetGuardianPet();
+            ASSERT_TRUE(guardian && guardian == summon);
+            ASSERT_FALSE(guardianOwner->GetPet());
+            auto* opponent = CreateTestCreature(969900 + _supportPlayers.size() + _map->GetDifficulty(), 23961,
+                                                TEST_FACTION_HOSTILE_TO_ALL);
+            opponent->SetEntry(23961);
+            opponent->SetInWorld(false);
+            opponent->ResetMap();
+            opponent->SetTestMap(_map.get());
+            opponent->SetInWorld(true);
+            opponent->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            opponent->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            opponent->Relocate(responder->GetPositionX() + 2.0f, responder->GetPositionY(), responder->GetPositionZ());
+            _map->GetObjectsStore().Insert<Creature>(opponent->GetGUID(), opponent);
+            struct RestoreGuardianDefense
+            {
+                PlayerbotAI* Ai;
+                Unit* OriginalTarget;
+                TestCreature* Opponent;
+                Guardian* Companion;
+                Map* NativeMap;
+                Map* FixtureMap;
+                decltype(sPlayerbotAIConfig.BotActiveAlone) Active = sPlayerbotAIConfig.BotActiveAlone;
+                bool Smart = sPlayerbotAIConfig.BotActiveAloneSmartScale;
+                float Sight = sPlayerbotAIConfig.SightDistance;
+                ~RestoreGuardianDefense()
+                {
+                    Ai->GetAiObjectContext()->GetValue<Unit*>("current target")->Set(OriginalTarget);
+                    Opponent->AttackStop();
+                    Opponent->GetCombatManager().EndAllCombat();
+                    Companion->GetCombatManager().EndAllCombat();
+                    Companion->ToTempSummon()->UnSummon();
+                    NativeMap->RemoveAllObjectsInRemoveList();
+                    NativeMap->GetObjectsStore().Remove<Creature>(Opponent->GetGUID());
+                    Opponent->SetInWorld(false);
+                    Opponent->ResetMap();
+                    Opponent->SetTestMap(FixtureMap);
+                    sPlayerbotAIConfig.BotActiveAlone = Active;
+                    sPlayerbotAIConfig.BotActiveAloneSmartScale = Smart;
+                    sPlayerbotAIConfig.SightDistance = Sight;
+                }
+            } restore{ai, enemy, opponent, guardian, _map.get(), GetTestMap()};
+            ASSERT_TRUE(responder->IsValidAttackTarget(opponent));
+            ASSERT_FALSE(opponent->IsInCombat());
+            ASSERT_FALSE(guardian->IsInCombat());
+            ai->GetAiObjectContext()->GetValue<Unit*>("current target")->Set(opponent);
+            EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, melee));
+            EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*ai, 5143, opponent));
+            sPlayerbotAIConfig.BotActiveAlone = 0;
+            sPlayerbotAIConfig.BotActiveAloneSmartScale = false;
+            std::uint32_t active = 0;
+            for (auto kind : {ALL_ACTIVITY, REACT_ACTIVITY, PARTY_ACTIVITY, DETAILED_MOVE_ACTIVITY})
+            {
+                bool allowed = ai->AllowActivity(kind, true);
+                EXPECT_TRUE(allowed);
+                active += allowed ? 1u : 0u;
+            }
+            // Existing instance scheduling also keeps out-of-party work active.
+            EXPECT_TRUE(ai->AllowActivity(OUT_OF_PARTY_ACTIVITY, true));
+            // Separate selector input from the preceding activity observation.
+            sPlayerbotAIConfig.BotActiveAlone = 100;
+            sPlayerbotAIConfig.SightDistance = 60.0f;
+            ASSERT_TRUE(ai->AllowActivity(ALL_ACTIVITY, true));
+            opponent->EngageWithTarget(guardian);  // Supplied native contact, not autonomous aggro.
+            ASSERT_TRUE(guardian->IsInCombat());
+            ASSERT_TRUE(opponent->IsEngagedBy(guardian));
+            auto const& threatened = guardian->GetThreatMgr().GetThreatenedByMeList();
+            auto native = threatened.find(opponent->GetGUID());
+            ASSERT_NE(native, threatened.end());
+            ASSERT_TRUE(native->second && native->second->GetOwner() == opponent);
+            std::uint32_t directPlayers = 0;
+            for (auto* member : _supportPlayers)
+                directPlayers += member->GetThreatMgr().GetThreatenedByMeList().contains(opponent->GetGUID()) ? 1u : 0u;
+            bool actionAllowed = SupportExecutionPolicy::AllowAction(*ai, melee);
+            bool spellAllowed = SupportExecutionPolicy::AllowSpell(*ai, 5143, opponent);
+            EXPECT_TRUE(actionAllowed);
+            EXPECT_TRUE(spellAllowed);
+            AttackersValue attackers(ai);
+            auto candidates = attackers.Calculate();
+            bool found = std::find(candidates.begin(), candidates.end(), opponent->GetGUID()) != candidates.end();
+            EXPECT_TRUE(found);
+            auto discovered = [&]
+            {
+                auto values = attackers.Calculate();
+                return std::find(values.begin(), values.end(), opponent->GetGUID()) != values.end();
+            };
+            guardian->SetPhaseMask(2, false);
+            EXPECT_FALSE(discovered());
+            EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, melee));
+            EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*ai, 5143, opponent));
+            guardian->SetPhaseMask(1, false);
+            EXPECT_TRUE(discovered());
+            EXPECT_TRUE(SupportExecutionPolicy::AllowAction(*ai, melee));
+            guardianOwner->SetPhaseMask(2, false);
+            EXPECT_FALSE(discovered());
+            EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, melee));
+            guardianOwner->SetPhaseMask(1, false);
+            EXPECT_TRUE(discovered());
+            policy->store(false, std::memory_order_release);
+            EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, melee));
+            EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*ai, 5143, opponent));
+            policy->store(true, std::memory_order_release);
+            EXPECT_TRUE(SupportExecutionPolicy::AllowAction(*ai, melee));
+            RecordProperty("native_owned_guardian_defense_phase_and_control_fences", 1);
+            RecordProperty("native_owned_guardian_defense_active_kinds", active);
+            RecordProperty("native_owned_guardian_defense_direct_player_threat_sources", directPlayers);
+            RecordProperty("native_owned_guardian_defense_melee_allowed", actionAllowed ? 1 : 0);
+            RecordProperty("native_owned_guardian_defense_spell_allowed", spellAllowed ? 1 : 0);
+            RecordProperty("native_owned_guardian_defense_attacker_discovered", found ? 1 : 0);
+            RecordProperty("native_owned_guardian_defense_supplied_native_contact", 1);
+            RecordProperty("native_owned_guardian_defense_supplied_attacks_casts_damage", 0);
+        }
+
         enemy->EngageWithTarget(tank);  // Explicit native party engagement input, not autonomous pull success.
         responder->CombatStop();        // Actual own threat-loss/noncombat state while the party remains attacked.
         ASSERT_TRUE(tank->IsInCombat());
@@ -7869,7 +8007,9 @@ protected:
                 member->ResetMap();
                 member->SetMap(_map.get());
                 member->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
-                member->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+                member->SetByteValue(
+                    UNIT_FIELD_BYTES_0, 1,
+                    recovery == PartyRecoveryProbe::OwnedDefense && index == 4 ? CLASS_MAGE : CLASS_PRIEST);
                 member->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
                 member->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
                 member->SetLevel(80);

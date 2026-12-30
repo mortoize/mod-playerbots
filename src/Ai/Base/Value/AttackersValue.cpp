@@ -10,6 +10,8 @@
 #include "EncounterTargetPolicy.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
+#include "NativeMapParty.h"
+#include "Pet.h"
 #include "Playerbots.h"
 #include "ReputationMgr.h"
 #include "ServerFacade.h"
@@ -70,42 +72,50 @@ GuidVector AttackersValue::Calculate()
 
 void AttackersValue::AddAttackersOf(Group* group, std::unordered_set<Unit*>& targets)
 {
-    Group::MemberSlotList const& groupSlot = group->GetMemberSlots();
-    for (Group::member_citerator itr = groupSlot.begin(); itr != groupSlot.end(); itr++)
+    if (bot->FindMap() && bot->FindMap()->IsDungeon())
     {
-        Player* member = ObjectAccessor::FindPlayer(itr->guid);
-        if (!member || !member->IsAlive() || member == bot || member->GetMapId() != bot->GetMapId() ||
-            ServerFacade::instance().GetDistance2d(bot, member) > sPlayerbotAIConfig.SightDistance)
-            continue;
-
-        AddAttackersOf(member, targets);
+        // Instance parties are observed on their map thread, including human members. A far
+        // owner can have a guardian beside this bot; distance belongs to the actual attacker.
+        if (auto party = EncounterHelpers::ObserveCurrentMapParty(bot, 40))
+            for (auto* member : *party)
+                if (member != bot && member->IsAlive())
+                    AddAttackersOf(member, targets);
+        return;
+    }
+    // Keep open-world groups independent of the bounded instance player-map observation.
+    for (auto const& slot : group->GetMemberSlots())
+    {
+        auto* member = ObjectAccessor::GetPlayer(*bot, slot.guid);
+        if (member && member != bot && member->IsAlive() && member->InSamePhase(bot))
+            AddAttackersOf(member, targets);
     }
 }
 
-struct AddGuardiansHelper
-{
-    explicit AddGuardiansHelper(std::vector<Unit*>& units) : units(units) {}
-
-    void operator()(Unit* target) const { units.push_back(target); }
-
-    std::vector<Unit*>& units;
-};
-
 void AttackersValue::AddAttackersOf(Player* player, std::unordered_set<Unit*>& targets)
 {
-    if (!player || !player->IsInWorld() || player->IsBeingTeleported())
+    if (!player || !player->IsInWorld() || player->IsDuringRemoveFromWorld() || player->IsBeingTeleported() ||
+        player->FindMap() != bot->FindMap() || !player->InSamePhase(bot))
         return;
-
-    for (auto const& [guid, ref] : player->GetThreatMgr().GetThreatenedByMeList())
+    auto collect = [&](Unit* source, bool guardian)
     {
-        Unit* attacker = ref->GetOwner();
-        if (!attacker)
-            continue;
-
-        if (player->IsValidAttackTarget(attacker) &&
-            player->GetDistance2d(attacker) < sPlayerbotAIConfig.SightDistance)
-            targets.insert(attacker);
-    }
+        for (auto const& [guid, ref] : source->GetThreatMgr().GetThreatenedByMeList())
+        {
+            auto* attacker = ref ? ref->GetOwner() : nullptr;
+            if (!attacker || attacker->GetGUID() != guid || !attacker->IsInWorld() ||
+                attacker->IsDuringRemoveFromWorld() || attacker->FindMap() != bot->FindMap() ||
+                !attacker->InSamePhase(bot) || (guardian && !attacker->IsEngagedBy(source)))
+                continue;
+            if (player->IsValidAttackTarget(attacker) &&
+                bot->GetDistance2d(attacker) < sPlayerbotAIConfig.SightDistance)
+                targets.insert(attacker);
+        }
+    };
+    collect(player, false);
+    auto* guardian = player->GetGuardianPet();
+    if (guardian && guardian->IsInWorld() && !guardian->IsDuringRemoveFromWorld() && guardian->IsAlive() &&
+        guardian->IsInCombat() && guardian->FindMap() == bot->FindMap() && guardian->InSamePhase(bot) &&
+        guardian->GetOwnerGUID() == player->GetGUID() && guardian->GetCharmerGUID().IsEmpty())
+        collect(guardian, true);
 }
 
 void AttackersValue::RemoveNonThreating(std::unordered_set<Unit*>& targets)
@@ -113,7 +123,8 @@ void AttackersValue::RemoveNonThreating(std::unordered_set<Unit*>& targets)
     for (std::unordered_set<Unit*>::iterator tIter = targets.begin(); tIter != targets.end();)
     {
         Unit* unit = *tIter;
-        if (bot->GetMapId() != unit->GetMapId() || !hasRealThreat(unit) || !IsValidTarget(unit, bot))
+        if (bot->FindMap() != unit->FindMap() || !unit->InSamePhase(bot) || !hasRealThreat(unit) ||
+            !IsValidTarget(unit, bot))
         {
             std::unordered_set<Unit*>::iterator tIter2 = tIter;
             ++tIter;
@@ -145,7 +156,8 @@ bool AttackersValue::IsPossibleTarget(Unit* attacker, Player* bot, float /*range
     // bool enemy = botAI->GetAiObjectContext()->GetValue<Unit*>("enemy player target")->Get();
 
     // Validity checks
-    if (!attacker->IsVisible() || !attacker->IsInWorld() || attacker->GetMapId() != bot->GetMapId())
+    if (!attacker->IsVisible() || !attacker->IsInWorld() || attacker->IsDuringRemoveFromWorld() ||
+        attacker->FindMap() != bot->FindMap() || !attacker->InSamePhase(bot))
         return false;
 
     if (attacker->isDead() || attacker->HasSpiritOfRedemptionAura())

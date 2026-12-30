@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T10:30:45.097409+00:00",
+  "at": "2026-12-30T13:30:58.197492+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_uk_owned_guardian_proximity_input",
+  "latest_verified_checkpoint": "native_owned_main_guardian_party_defense",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -33256,6 +33256,357 @@
     "full_feature_complete": false,
     "new_pull_permission": false,
     "observer_bound_to_controller": false,
+    "unintended_combat_resolved": false,
+    "full_core_sanitized": false,
+    "live_sql": false,
+    "pr": false,
+    "merge": false,
+    "release": false,
+    "deployment": false
+  },
+  "native_owned_main_guardian_party_defense": {
+    "at": "2026-12-30T13:30:58.197492+00:00",
+    "status": "verified_actual_native_main_guardian_threat_and_owned_party_defense",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T104853085982/validation/receipt.json",
+        "receipt_sha256": "7256e2c420d4b1993a53c65a6b104e65d68d43fe0f1ab2f62152ea79b1a11511",
+        "tests": {
+          "tests": 1014,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.65s"
+        },
+        "binary_sha256": "1e55708a0dc0117cd9a6e69b2bdfcb900b755f3a2993d88e28ea91ac14f5f707"
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T105223434115/validation/receipt.json",
+        "receipt_sha256": "695579e3ca138fff43c8ae1003ace5af8e571bae3b962662932d3dc15e5a5bd9",
+        "tests": {
+          "tests": 6,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.689s"
+        },
+        "binary_sha256": "1e55708a0dc0117cd9a6e69b2bdfcb900b755f3a2993d88e28ea91ac14f5f707"
+      },
+      {
+        "kind": "native_full_regression",
+        "receipt": "source-native-encounter-debug-20261230T105255509087/validation/receipt.json",
+        "receipt_sha256": "70e60908bc0b56079e92817609f05f47fae6d25a01aeb19534e6dac176185e1c",
+        "tests": {
+          "tests": 83,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "556.739s"
+        },
+        "binary_sha256": "1e55708a0dc0117cd9a6e69b2bdfcb900b755f3a2993d88e28ea91ac14f5f707"
+      },
+      {
+        "kind": "targeted_native_sanitized",
+        "receipt": "source-native-owned-guardian-defense-sanitized-20261230T105256306379/validation/receipt.json",
+        "receipt_sha256": "067b4649608b6e89116ebe078e93b39641db9500546e9e62636c7e623f06c2d5",
+        "tests": {
+          "tests": 6,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.245s"
+        },
+        "binary_sha256": "69b9ee700c2f6a9fbd069b5ef7773e2faf49376929bef12ba237125d5c7ec322"
+      },
+      {
+        "kind": "targeted_runtime_sanitized",
+        "receipt": "source-runtime-guardian-defense-sanitized-20261230T105241517188/validation/receipt.json",
+        "receipt_sha256": "4e8c07aa2e0b608bdefa691d1b98c11d32ee1052836efa723e9aab97e3876b21",
+        "tests": {
+          "tests": 151,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.614s"
+        },
+        "binary_sha256": "0936b1b34abede09b529b383a1b88e5238ca5da3990d2d93539fca81a50034ef"
+      },
+      {
+        "kind": "owned_world",
+        "receipt": "native-full-world-integration-20261230T105238538861/receipt.json",
+        "receipt_sha256": "238b31d8f169f19f906339e8384e9ef2fe8bac93cebf011d04a6f827eee3f9ee",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "305.782s"
+        },
+        "binary_sha256": "1e55708a0dc0117cd9a6e69b2bdfcb900b755f3a2993d88e28ea91ac14f5f707"
+      }
+    ],
+    "outcomes": {
+      "native": [
+        {
+          "name": "NativeNormalOwnedBotDefendsItsActuallyEngagedPartyWithoutPullingAQuietBoss",
+          "native_owned_guardian_defense_phase_and_control_fences": "1",
+          "native_owned_guardian_defense_active_kinds": "4",
+          "native_owned_guardian_defense_direct_player_threat_sources": "0",
+          "native_owned_guardian_defense_melee_allowed": "1",
+          "native_owned_guardian_defense_spell_allowed": "1",
+          "native_owned_guardian_defense_attacker_discovered": "1",
+          "native_owned_guardian_defense_supplied_native_contact": "1",
+          "native_owned_guardian_defense_supplied_attacks_casts_damage": "0"
+        },
+        {
+          "name": "NativeHeroicOwnedBotDefendsItsActuallyEngagedPartyWithoutPullingAQuietBoss",
+          "native_owned_guardian_defense_phase_and_control_fences": "1",
+          "native_owned_guardian_defense_active_kinds": "4",
+          "native_owned_guardian_defense_direct_player_threat_sources": "0",
+          "native_owned_guardian_defense_melee_allowed": "1",
+          "native_owned_guardian_defense_spell_allowed": "1",
+          "native_owned_guardian_defense_attacker_discovered": "1",
+          "native_owned_guardian_defense_supplied_native_contact": "1",
+          "native_owned_guardian_defense_supplied_attacks_casts_damage": "0"
+        },
+        {
+          "name": "NativeRaidOwnedPartyDefenseTenNormal",
+          "native_owned_guardian_defense_phase_and_control_fences": "1",
+          "native_owned_guardian_defense_active_kinds": "4",
+          "native_owned_guardian_defense_direct_player_threat_sources": "0",
+          "native_owned_guardian_defense_melee_allowed": "1",
+          "native_owned_guardian_defense_spell_allowed": "1",
+          "native_owned_guardian_defense_attacker_discovered": "1",
+          "native_owned_guardian_defense_supplied_native_contact": "1",
+          "native_owned_guardian_defense_supplied_attacks_casts_damage": "0"
+        },
+        {
+          "name": "NativeRaidOwnedPartyDefenseTwentyFiveNormal",
+          "native_owned_guardian_defense_phase_and_control_fences": "1",
+          "native_owned_guardian_defense_active_kinds": "4",
+          "native_owned_guardian_defense_direct_player_threat_sources": "0",
+          "native_owned_guardian_defense_melee_allowed": "1",
+          "native_owned_guardian_defense_spell_allowed": "1",
+          "native_owned_guardian_defense_attacker_discovered": "1",
+          "native_owned_guardian_defense_supplied_native_contact": "1",
+          "native_owned_guardian_defense_supplied_attacks_casts_damage": "0"
+        },
+        {
+          "name": "NativeRaidOwnedPartyDefenseTenHeroic",
+          "native_owned_guardian_defense_phase_and_control_fences": "1",
+          "native_owned_guardian_defense_active_kinds": "4",
+          "native_owned_guardian_defense_direct_player_threat_sources": "0",
+          "native_owned_guardian_defense_melee_allowed": "1",
+          "native_owned_guardian_defense_spell_allowed": "1",
+          "native_owned_guardian_defense_attacker_discovered": "1",
+          "native_owned_guardian_defense_supplied_native_contact": "1",
+          "native_owned_guardian_defense_supplied_attacks_casts_damage": "0"
+        },
+        {
+          "name": "NativeRaidOwnedPartyDefenseTwentyFiveHeroic",
+          "native_owned_guardian_defense_phase_and_control_fences": "1",
+          "native_owned_guardian_defense_active_kinds": "4",
+          "native_owned_guardian_defense_direct_player_threat_sources": "0",
+          "native_owned_guardian_defense_melee_allowed": "1",
+          "native_owned_guardian_defense_spell_allowed": "1",
+          "native_owned_guardian_defense_attacker_discovered": "1",
+          "native_owned_guardian_defense_supplied_native_contact": "1",
+          "native_owned_guardian_defense_supplied_attacks_casts_damage": "0"
+        }
+      ],
+      "native_full_regression": [
+        {
+          "name": "NativeNormalOwnedBotDefendsItsActuallyEngagedPartyWithoutPullingAQuietBoss",
+          "native_owned_guardian_defense_phase_and_control_fences": "1",
+          "native_owned_guardian_defense_active_kinds": "4",
+          "native_owned_guardian_defense_direct_player_threat_sources": "0",
+          "native_owned_guardian_defense_melee_allowed": "1",
+          "native_owned_guardian_defense_spell_allowed": "1",
+          "native_owned_guardian_defense_attacker_discovered": "1",
+          "native_owned_guardian_defense_supplied_native_contact": "1",
+          "native_owned_guardian_defense_supplied_attacks_casts_damage": "0"
+        },
+        {
+          "name": "NativeHeroicOwnedBotDefendsItsActuallyEngagedPartyWithoutPullingAQuietBoss",
+          "native_owned_guardian_defense_phase_and_control_fences": "1",
+          "native_owned_guardian_defense_active_kinds": "4",
+          "native_owned_guardian_defense_direct_player_threat_sources": "0",
+          "native_owned_guardian_defense_melee_allowed": "1",
+          "native_owned_guardian_defense_spell_allowed": "1",
+          "native_owned_guardian_defense_attacker_discovered": "1",
+          "native_owned_guardian_defense_supplied_native_contact": "1",
+          "native_owned_guardian_defense_supplied_attacks_casts_damage": "0"
+        },
+        {
+          "name": "NativeRaidOwnedPartyDefenseTenNormal",
+          "native_owned_guardian_defense_phase_and_control_fences": "1",
+          "native_owned_guardian_defense_active_kinds": "4",
+          "native_owned_guardian_defense_direct_player_threat_sources": "0",
+          "native_owned_guardian_defense_melee_allowed": "1",
+          "native_owned_guardian_defense_spell_allowed": "1",
+          "native_owned_guardian_defense_attacker_discovered": "1",
+          "native_owned_guardian_defense_supplied_native_contact": "1",
+          "native_owned_guardian_defense_supplied_attacks_casts_damage": "0"
+        },
+        {
+          "name": "NativeRaidOwnedPartyDefenseTwentyFiveNormal",
+          "native_owned_guardian_defense_phase_and_control_fences": "1",
+          "native_owned_guardian_defense_active_kinds": "4",
+          "native_owned_guardian_defense_direct_player_threat_sources": "0",
+          "native_owned_guardian_defense_melee_allowed": "1",
+          "native_owned_guardian_defense_spell_allowed": "1",
+          "native_owned_guardian_defense_attacker_discovered": "1",
+          "native_owned_guardian_defense_supplied_native_contact": "1",
+          "native_owned_guardian_defense_supplied_attacks_casts_damage": "0"
+        },
+        {
+          "name": "NativeRaidOwnedPartyDefenseTenHeroic",
+          "native_owned_guardian_defense_phase_and_control_fences": "1",
+          "native_owned_guardian_defense_active_kinds": "4",
+          "native_owned_guardian_defense_direct_player_threat_sources": "0",
+          "native_owned_guardian_defense_melee_allowed": "1",
+          "native_owned_guardian_defense_spell_allowed": "1",
+          "native_owned_guardian_defense_attacker_discovered": "1",
+          "native_owned_guardian_defense_supplied_native_contact": "1",
+          "native_owned_guardian_defense_supplied_attacks_casts_damage": "0"
+        },
+        {
+          "name": "NativeRaidOwnedPartyDefenseTwentyFiveHeroic",
+          "native_owned_guardian_defense_phase_and_control_fences": "1",
+          "native_owned_guardian_defense_active_kinds": "4",
+          "native_owned_guardian_defense_direct_player_threat_sources": "0",
+          "native_owned_guardian_defense_melee_allowed": "1",
+          "native_owned_guardian_defense_spell_allowed": "1",
+          "native_owned_guardian_defense_attacker_discovered": "1",
+          "native_owned_guardian_defense_supplied_native_contact": "1",
+          "native_owned_guardian_defense_supplied_attacks_casts_damage": "0"
+        }
+      ],
+      "targeted_native_sanitized": [
+        {
+          "name": "NativeNormalOwnedBotDefendsItsActuallyEngagedPartyWithoutPullingAQuietBoss",
+          "native_owned_guardian_defense_phase_and_control_fences": "1",
+          "native_owned_guardian_defense_active_kinds": "4",
+          "native_owned_guardian_defense_direct_player_threat_sources": "0",
+          "native_owned_guardian_defense_melee_allowed": "1",
+          "native_owned_guardian_defense_spell_allowed": "1",
+          "native_owned_guardian_defense_attacker_discovered": "1",
+          "native_owned_guardian_defense_supplied_native_contact": "1",
+          "native_owned_guardian_defense_supplied_attacks_casts_damage": "0"
+        },
+        {
+          "name": "NativeHeroicOwnedBotDefendsItsActuallyEngagedPartyWithoutPullingAQuietBoss",
+          "native_owned_guardian_defense_phase_and_control_fences": "1",
+          "native_owned_guardian_defense_active_kinds": "4",
+          "native_owned_guardian_defense_direct_player_threat_sources": "0",
+          "native_owned_guardian_defense_melee_allowed": "1",
+          "native_owned_guardian_defense_spell_allowed": "1",
+          "native_owned_guardian_defense_attacker_discovered": "1",
+          "native_owned_guardian_defense_supplied_native_contact": "1",
+          "native_owned_guardian_defense_supplied_attacks_casts_damage": "0"
+        },
+        {
+          "name": "NativeRaidOwnedPartyDefenseTenNormal",
+          "native_owned_guardian_defense_phase_and_control_fences": "1",
+          "native_owned_guardian_defense_active_kinds": "4",
+          "native_owned_guardian_defense_direct_player_threat_sources": "0",
+          "native_owned_guardian_defense_melee_allowed": "1",
+          "native_owned_guardian_defense_spell_allowed": "1",
+          "native_owned_guardian_defense_attacker_discovered": "1",
+          "native_owned_guardian_defense_supplied_native_contact": "1",
+          "native_owned_guardian_defense_supplied_attacks_casts_damage": "0"
+        },
+        {
+          "name": "NativeRaidOwnedPartyDefenseTwentyFiveNormal",
+          "native_owned_guardian_defense_phase_and_control_fences": "1",
+          "native_owned_guardian_defense_active_kinds": "4",
+          "native_owned_guardian_defense_direct_player_threat_sources": "0",
+          "native_owned_guardian_defense_melee_allowed": "1",
+          "native_owned_guardian_defense_spell_allowed": "1",
+          "native_owned_guardian_defense_attacker_discovered": "1",
+          "native_owned_guardian_defense_supplied_native_contact": "1",
+          "native_owned_guardian_defense_supplied_attacks_casts_damage": "0"
+        },
+        {
+          "name": "NativeRaidOwnedPartyDefenseTenHeroic",
+          "native_owned_guardian_defense_phase_and_control_fences": "1",
+          "native_owned_guardian_defense_active_kinds": "4",
+          "native_owned_guardian_defense_direct_player_threat_sources": "0",
+          "native_owned_guardian_defense_melee_allowed": "1",
+          "native_owned_guardian_defense_spell_allowed": "1",
+          "native_owned_guardian_defense_attacker_discovered": "1",
+          "native_owned_guardian_defense_supplied_native_contact": "1",
+          "native_owned_guardian_defense_supplied_attacks_casts_damage": "0"
+        },
+        {
+          "name": "NativeRaidOwnedPartyDefenseTwentyFiveHeroic",
+          "native_owned_guardian_defense_phase_and_control_fences": "1",
+          "native_owned_guardian_defense_active_kinds": "4",
+          "native_owned_guardian_defense_direct_player_threat_sources": "0",
+          "native_owned_guardian_defense_melee_allowed": "1",
+          "native_owned_guardian_defense_spell_allowed": "1",
+          "native_owned_guardian_defense_attacker_discovered": "1",
+          "native_owned_guardian_defense_supplied_native_contact": "1",
+          "native_owned_guardian_defense_supplied_attacks_casts_damage": "0"
+        }
+      ],
+      "owned_world": {
+        "native_owned_opening_precombat_quiet_observed": "5",
+        "native_owned_opening_precombat_control_preserved": "5",
+        "native_owned_opening_native_admission_level": "68",
+        "native_owned_opening_precombat_level68_to80_input": "5",
+        "native_owned_opening_actor_level": "80",
+        "native_owned_opening_actual_frost_mages": "3",
+        "native_owned_opening_current_ready_before_combat": "1",
+        "native_owned_opening_owned_tank_contact_spline": "1",
+        "native_owned_opening_route_progress_before_contact": "1",
+        "native_owned_opening_native_combat": "1",
+        "native_owned_opening_original_native_deaths": "2",
+        "native_owned_opening_predicted_window_ms": "38020",
+        "native_owned_opening_actual_combat_window_ms": "16266",
+        "native_owned_opening_guard_guid_0": "17379391364021616702",
+        "native_owned_opening_guard_spawn_0": "126047",
+        "native_owned_opening_guard_guid_1": "17379391364021616703",
+        "native_owned_opening_guard_spawn_1": "126048",
+        "native_owned_opening_actor_guid_0": "1",
+        "native_owned_opening_actor_guid_1": "2",
+        "native_owned_opening_actor_guid_2": "3",
+        "native_owned_opening_actor_guid_3": "4",
+        "native_owned_opening_actor_guid_4": "5",
+        "native_owned_opening_supplied_attacks": "0",
+        "native_owned_opening_supplied_casts": "0",
+        "native_owned_opening_supplied_damage": "0",
+        "native_owned_opening_supplied_heals": "0",
+        "native_owned_opening_supplied_movement": "0",
+        "native_owned_opening_supplied_post_arrival_placement": "0",
+        "native_owned_opening_supplied_in_combat_resource_changes": "0",
+        "native_owned_opening_supplied_combat_or_threat_grants": "0",
+        "native_owned_opening_full_dungeon_clear": "0",
+        "native_owned_opening_completed": "1",
+        "native_owned_forge_frontier_observed": "1",
+        "native_owned_forge_frontier_scan_complete": "1",
+        "native_owned_forge_frontier_first_blocker_spawn": "125906",
+        "native_owned_forge_frontier_first_blocker_entry": "24080",
+        "native_owned_forge_frontier_first_guard_clear_preserved": "1",
+        "native_owned_forge_frontier_actual_new_pull": "0"
+      }
+    },
+    "source_files": 1892,
+    "red_receipt": "source-native-encounter-debug-20261230T104655404857/validation/receipt.json",
+    "red_receipt_sha256": "d49990065a8defda5fe4dae38f887c764e8f82126ea9616511ef2baeff5d59f1",
+    "implementation": "AttackersValue collects exact native threat from the current living uncharmed directly owned main guardian, using actual map/phase identity and bot-to-attacker sight distance. Instance group membership uses bounded map-local observation including human members; open-world grouping retains its separate source. The owned-run guard recognizes guardian native combat while validating all current party/control claims. No scheduling product change.",
+    "scope": "Six normal/heroic five/ten/twenty-five actor cases use actual guardian510 and original spell70907 SummonProperties, an explicitly placed hostile fixture NPC and supplied EngageWithTarget. No direct player threat exists. Permission and attacker discovery pass; guardian/owner phase separation and policy revocation deny. Quiet hostile controls and all previous direct-party controls remain.",
+    "red_qualification": "The initial probe also wrongly expected OUT_OF_PARTY inactivity inside an instance. Existing non-overworld scheduling already grants it; only the fixture expectation changed. The three guardian permission/discovery failures and zero native player threat are independently recorded in every case.",
+    "limits": [
+      "No actual responder attack, cast, damage or autonomous pull is supplied in the new guardian probe.",
+      "Main guardian only; secondary summons, complete controlled roster, actual pet following arrival and complete mixed-party gameplay remain open.",
+      "The World check covers the existing entrance guard pair and quiet frontier, not a new forge pull, complete dungeon, general capacity or performance acceptance.",
+      "Targeted sanitizers reuse unsanitized core libraries. Earlier unexpected World combat remains causally unresolved."
+    ],
+    "full_feature_complete": false,
+    "new_forge_pull": false,
     "unintended_combat_resolved": false,
     "full_core_sanitized": false,
     "live_sql": false,

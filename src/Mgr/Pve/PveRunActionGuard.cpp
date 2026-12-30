@@ -20,6 +20,7 @@
 #include "MovementActions.h"
 #include "NativeMapParty.h"
 #include "NativeResurrectRequest.h"
+#include "Pet.h"
 #include "PetsAction.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
@@ -97,11 +98,23 @@ bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit* target)
             return false;
         // Both actual combat and this exact native threat source are required. Merely sharing a
         // current target, nearby hostile, encounter state or same entry cannot authorize a pull.
-        if (!member->IsAlive() || !member->IsInCombat() || !target->IsEngagedBy(member))
+        if (!member->IsAlive())
             continue;
-        auto const& threatened = member->GetThreatMgr().GetThreatenedByMeList();
-        auto source = threatened.find(target->GetGUID());
-        if (source != threatened.end() && source->second && source->second->GetOwner() == target)
+        auto hasNativeSource = [&](Unit* body)
+        {
+            if (!body->IsInCombat() || !target->IsEngagedBy(body))
+                return false;
+            auto const& threatened = body->GetThreatMgr().GetThreatenedByMeList();
+            auto source = threatened.find(target->GetGUID());
+            return source != threatened.end() && source->second && source->second->GetOwner() == target;
+        };
+        if (hasNativeSource(member))
+            engaged = true;
+        auto* guardian = member->GetGuardianPet();
+        if (guardian && guardian->IsInWorld() && !guardian->IsDuringRemoveFromWorld() && guardian->IsAlive() &&
+            guardian->FindMap() == map && guardian->InSamePhase(player) &&
+            guardian->GetOwnerGUID() == member->GetGUID() && guardian->GetCharmerGUID().IsEmpty() &&
+            hasNativeSource(guardian))
             engaged = true;
     }
     return engaged;
