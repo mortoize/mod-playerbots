@@ -100,6 +100,7 @@ std::optional<PveEntranceMusterObservation> ObservePveForgeStep(Map& map, PveSta
 // Bounded noncombat UK first-floor approach only. This never grants a pull, event interaction,
 // boss progression or full-route readiness. Existing active steps supply their fixed destination
 // for fresh clearance checks; geometry itself never authorizes movement.
+bool CanContinuePveForgeRegroup(Map& map, PveStagedRunFrame const& frame, PveEntranceMusterMember const& move);
 std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
     Map& map, PveStagedRunFrame const& frame, std::optional<std::array<float, 3>> fixedDestination = std::nullopt,
     PveRouteApproachDiagnostic* diagnostic = nullptr, PveRouteCapture* capture = nullptr,

@@ -7867,6 +7867,62 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Track real summoned water totem and native redirect procs, expire unspent reservation, reject old bot casts after session handover."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Short regroup for occluded forge members",
+      "paths": [
+        "src/server/game/Entities/Object/Object.cpp",
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp",
+        "src/server/game/Maps/Map.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Original LOS and path checks on five positions after 125909. Limit to stationary friendly group at rest with one short support movement. Keep pre-pull cohesion mandatory."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Native HoR dispel response",
+      "paths": [
+        "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/instance_halls_of_reflection.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/boss_falric.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/boss_marwyn.cpp",
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/spell_script_names.sql",
+        "src/server/game/Spells/Auras/SpellAuras.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Dungeon/HoRNative.h",
+        "src/Ai/Dungeon/HoRWaveStrategy.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Use native instance scripts, original templates, spells and externally applied auras for both difficulties. Observe preparation of 72373 on dispel. SpellAuras.cpp requests 72373 on the caster for remaining ticks. Enemy dispel invokes a separate script request targeting the player."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Lord Jaraxxus in mixed groups",
+      "paths": [
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/boss_lord_jaraxxus.cpp",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/trial_of_the_crusader.h",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/instance_trial_of_the_crusader.cpp",
+        "data/sql/base/db_world/creature_template.sql",
+        "data/sql/base/db_world/creature_template_addon.sql"
+      ],
+      "destinations": [
+        "src/Ai/Raid/TocrStrategy.cpp",
+        "src/Ai/Raid/TocrStrategy.h",
+        "tests/TocrJaraxxusTest.cpp"
+      ],
+      "behavior": "Observe SpellDifficulty 241/304/349/872/873/783 and original actors, coordinate Fel Fireball interrupt, Incinerate Flesh healing, Nether Power purge, add selection and movement around Legion Flame."
     }
   ],
   "external_modules_added": [],

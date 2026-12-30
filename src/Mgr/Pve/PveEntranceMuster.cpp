@@ -105,6 +105,7 @@ struct MusterTask
     bool DispatchingThrow = false;
     std::uint64_t ForgeTarget = 0;
     std::optional<PveUkDrakeSpread> Spread;
+    std::optional<PveEntranceMusterMember> Regroup;
     std::uint64_t HallBlocker = 0;
     std::optional<std::array<float, 3>> BlockedDestination;
     PveAuthorityWitness OpeningRosterAuthority;
@@ -514,6 +515,24 @@ void UpdatePveEntranceMuster(Map& map)
             progress.Stop.reset();
             PveRouteApproachDiagnostic stop;
             PveRouteCapture capture;
+            // Do not cancel a short repair step simply because its owner is now moving.
+            // Retain only the launched corridor and keep all new commands on hold until arrival.
+            auto regroupMove = std::find_if(board->Actors.begin(), board->Actors.end(),
+                                            [&](auto const& entry)
+                                            {
+                                                auto const& task = entry.second;
+                                                return task->Regroup &&
+                                                       task->Movement->Status == PveGroundMovementStatus::Moving &&
+                                                       HasSamePveStagedRunSource(task->Source, frame);
+                                            });
+            if (regroupMove != board->Actors.end())
+            {
+                auto const& task = regroupMove->second;
+                if (task->Movement->Source.Deadline > MonotonicNow() &&
+                    CanContinuePveForgeRegroup(map, frame, *task->Regroup))
+                    retained.insert(regroupMove->first);
+                continue;
+            }
             PveUkDrakeSpread const* moving = nullptr;
             for (auto const& [guid, task] : board->Actors)
                 if (task->Spread && task->Movement->Status == PveGroundMovementStatus::Moving &&
@@ -829,6 +848,8 @@ void UpdatePveEntranceMuster(Map& map)
             task->OpeningRosterAuthority = observation->OpeningRosterAuthority;
             task->RefreshedAt = now;
             task->Destination = demand->Path.Destination;
+            if (task->RouteGoal == PveForgeRegroupGoal)
+                task->Regroup = *demand;
             task->Movement = std::make_shared<PveGroundMovementTask>();
             auto& source = task->Movement->Source;
             source.Actor = member.Actor.Ticket.Actor;

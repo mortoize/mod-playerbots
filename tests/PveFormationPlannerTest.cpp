@@ -1148,6 +1148,83 @@ TEST(PveFormationPlannerTest, UkCohortRepairsTiedUnfundedFirstBoltsWithLaterAcce
     }
 }
 
+TEST(PveFormationPlannerTest, RandomUkCommonManaWindowEndsBeforeTheFirstUnfundedCompletion)
+{
+    for (bool heroic : {false, true})
+    {
+        auto slot = RandomFormationCategory(heroic).Slots.front();
+        auto party = RandomPartyFixture(heroic);
+        party[3].Actor.Spells.front().Timing->GlobalCooldown = 2500;
+        party[4].Actor.Spells.front().CastStartDelay = 500;
+        auto work = MeasurePveRandomParty(slot, party, 1000, RandomUkFixture(heroic));
+        ASSERT_TRUE(work);
+        ASSERT_TRUE(work->UkManaWindow);
+        auto const& window = *work->UkManaWindow;
+        // First at 5000ms. Sixteen costs fit including one final cast, so 35000ms is excluded.
+        EXPECT_EQ(window.HorizonMs, 34999u);
+        EXPECT_EQ(window.TimedBolts, (std::array<std::uint32_t, 3>{15, 12, 15}));
+        EXPECT_EQ(window.CommittedMana, (std::array<std::uint64_t, 3>{8000, 6500, 8000}));
+        EXPECT_EQ(window.DirectHeals, 16u);
+        for (auto state : work->Assessment.Capacity)
+            EXPECT_EQ(state, Readiness::Unknown);
+        EXPECT_EQ(work->Assessment.Mechanics, Readiness::Unknown);
+
+        auto& mage = party[2].Actor;
+        mage.MaximumMana = 10001;
+        mage.Spells.front().PowerWithoutDiscounts->Maximum = mage.MaximumMana;
+        mage.PendingCastMana = 6999;
+        party[1].Actor.PendingCastMana = 7501;
+        work = MeasurePveRandomParty(slot, party, 1000);
+        ASSERT_TRUE(work);
+        ASSERT_TRUE(work->UkManaWindow);
+        EXPECT_EQ(work->UkManaWindow->HorizonMs, 6999u);
+        EXPECT_EQ(work->UkManaWindow->TimedBolts, (std::array<std::uint32_t, 3>{1, 1, 1}));
+        EXPECT_EQ(work->UkManaWindow->DirectHeals, 0u);
+        EXPECT_EQ(work->Assessment.Capacity[1], Readiness::Unknown);
+        mage.PendingCastMana = 7000;
+        work = MeasurePveRandomParty(slot, party, 1000);
+        ASSERT_TRUE(work);
+        ASSERT_TRUE(work->UkManaWindow);
+        EXPECT_EQ(work->UkManaWindow->HorizonMs, 4999u);
+        EXPECT_EQ(work->UkManaWindow->TimedBolts, (std::array<std::uint32_t, 3>{0, 0, 0}));
+        EXPECT_EQ(work->Assessment.Capacity[2], Readiness::NotReady);
+    }
+}
+
+TEST(PveFormationPlannerTest, RandomUkManaWindowSeparatesUnknownUnfundedAndFreeCasts)
+{
+    auto slots = RandomFormationCategory().Slots;
+    auto party = RandomPartyFixture(false);
+    for (auto index : {1, 2, 3, 4})
+        party[index].Actor.Spells.front().PowerWithoutDiscounts->CostUpperBound = 0;
+    auto work = MeasurePveRandomParty(slots.front(), party, 1000);
+    ASSERT_TRUE(work);
+    ASSERT_TRUE(work->UkManaWindow);
+    EXPECT_EQ(work->UkManaWindow->HorizonMs, 120000u);
+    EXPECT_EQ(work->UkManaWindow->TimedBolts[0], 58u);
+    EXPECT_EQ(work->UkManaWindow->CommittedMana[0], 0u);
+    EXPECT_EQ(work->UkManaWindow->DirectHeals, 60u);
+    EXPECT_EQ(work->Assessment.Capacity[2], Readiness::Unknown);
+    EXPECT_EQ(work->Assessment.Mechanics, Readiness::Unknown);
+    party[1].Actor.Spells.front().CastStartDelay.reset();
+    work = MeasurePveRandomParty(slots.front(), party, 1000);
+    ASSERT_TRUE(work);
+    ASSERT_TRUE(work->UkManaWindow);
+    EXPECT_FALSE(work->UkManaWindow->DirectHeals);
+    party[2].Actor.PendingCastMana = 8001;
+    work = MeasurePveRandomParty(slots.front(), party, 1000);
+    ASSERT_TRUE(work);
+    ASSERT_TRUE(work->UkManaWindow);
+    EXPECT_EQ(work->UkManaWindow->HorizonMs, 0u);
+    party[3].Actor.Spells.front().Timing.reset();
+    work = MeasurePveRandomParty(slots.front(), party, 1000);
+    ASSERT_TRUE(work);
+    EXPECT_FALSE(work->UkManaWindow);
+    work = MeasurePveRandomParty(slots.back(), RandomPartyFixture(false), 1000);
+    ASSERT_TRUE(work);
+    EXPECT_FALSE(work->UkManaWindow);
+}
+
 TEST(PveFormationPlannerTest, RandomUkUsesBothHeroicLevelsAndOnlyCastsCompletedBeforeSlap)
 {
     for (bool heroic : {false, true})

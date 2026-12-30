@@ -3125,6 +3125,38 @@ std::optional<PveOnyxiaWarderContact> ObservePveOnyxiaWarderContact(Map& map, Pv
     return result;
 }
 
+bool CanContinuePveForgeRegroup(Map& map, PveStagedRunFrame const& frame, PveEntranceMusterMember const& move)
+{
+    auto now = MonotonicNow();
+    if (!sPlayerbotAIConfig.AutonomousPveEnabled || !frame.IsCurrent(now) || frame.ProfileId != 574 ||
+        frame.ProfileVersion != 1 || frame.Difficulty != DUNGEON_DIFFICULTY_NORMAL || frame.Members.size() != 5 ||
+        move.Path.Length <= 1 || move.Path.Length > 6 || move.Actor.Human || !map.ToInstanceMap() ||
+        !map.ToInstanceMap()->GetInstanceScript() || map.ToInstanceMap()->GetInstanceScript()->IsEncounterInProgress())
+        return false;
+    auto report = ObservePveRunMapReadiness(map, frame, now);
+    if (!report || report->OpeningPack.State != PveObjectiveState::Satisfied ||
+        report->OrderedPacks.State != PveObjectiveState::Pending || !IsPveForgeGoal(report->OrderedPacks.Goal) ||
+        report->OrderedPacks.InProgress || report->Encounter.Goal != 1 || report->Encounter.InProgress)
+        return false;
+    Player* actor = nullptr;
+    uint32 phases = std::numeric_limits<uint32>::max();
+    for (auto const& member : frame.Members)
+    {
+        auto const& id = member.Actor.Ticket.Actor;
+        Player* p = nullptr;
+        for (auto const& ref : map.GetPlayers())
+            if (auto* found = ref.GetSource(); found && found->GetGUID().GetRawValue() == id.Guid)
+                p = found;
+        if (!p || id.Human || !p->IsAlive() || p->IsInCombat() || p->GetVictim() || member.Actor.Paused ||
+            (member.Role == Role::Tank && !p->IsStopped()))
+            return false;
+        phases &= p->GetPhaseMask();
+        if (id == move.Actor && member.Role != Role::Tank)
+            actor = p;
+    }
+    return phases && actor && Clear(*actor, move.Path, frame.Group, nullptr, {}, true, true);
+}
+
 std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
     Map& map, PveStagedRunFrame const& frame, std::optional<std::array<float, 3>> fixedDestination,
     PveRouteApproachDiagnostic* diagnostic, PveRouteCapture* capture, PveUkDrakeSpread const* moving)
@@ -3162,7 +3194,18 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
     auto& readiness = capture ? capture->Report : local;
     readiness =
         ObservePveRunMapReadiness(map, frame, now, nullptr, std::nullopt, capture ? &capture->Members : nullptr);
-    if (!instance || instance->IsEncounterInProgress() || !readiness || readiness->Cohesion != Readiness::Ready)
+    if (!instance || instance->IsEncounterInProgress() || !readiness || frame.Members.size() != 5)
+        return fail("cohort-or-native-goal");
+    // A fight can end with two nearby casters on opposite sides of a forge.
+    // Only the single-member regroup below may run without all pairwise sight lines.
+    bool const repair = readiness->Cohesion != Readiness::Ready;
+    if (repair &&
+        (readiness->Cohesion != Readiness::NotReady || fixedDestination ||
+         frame.Difficulty != DUNGEON_DIFFICULTY_NORMAL ||
+         readiness->OpeningPack.State != PveObjectiveState::Satisfied ||
+         readiness->OrderedPacks.State != PveObjectiveState::Pending || readiness->OrderedPacks.InProgress ||
+         !IsPveForgeGoal(readiness->OrderedPacks.Goal) || readiness->Encounter.State != PveObjectiveState::Pending ||
+         readiness->Encounter.Goal != 1 || readiness->Encounter.InProgress))
         return fail("cohort-or-native-goal");
     std::uint16_t routeGoal = 0;
     std::optional<std::array<float, 3>> targetPosition;
@@ -3256,6 +3299,25 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
                    std::hypot(point[0] - origin[0], point[1] - origin[1], point[2] - origin[2]) <= 300;
         };
         std::array<float, 3> rally{tank->GetPositionX(), tank->GetPositionY(), tank->GetPositionZ()};
+        std::array<bool, 5> occluded{};
+        if (repair)
+        {
+            uint32 phases = tank->GetPhaseMask();
+            for (auto* p : players)
+            {
+                if (!p || !p->IsStopped() || p->GetExactDist(tank) > 16 || !p->InSamePhase(tank) || !p->IsAlive() ||
+                    p->IsInCombat() || p->GetVictim() || p->GetTransport() || p->GetVehicle() ||
+                    p->IsBeingTeleported() || p->IsFlying() || p->IsInFlight())
+                    return fail("regroup-party");
+                phases &= p->GetPhaseMask();
+            }
+            if (!phases)
+                return fail("regroup-phase");
+            for (std::size_t i = 0; i < players.size(); ++i)
+                for (std::size_t j = i + 1; j < players.size(); ++j)
+                    if (!players[i]->IsWithinLOSInMap(players[j]) || !players[j]->IsWithinLOSInMap(players[i]))
+                        occluded[i] = occluded[j] = true;
+        }
         std::size_t trailing = players.size();
         float farthest = 0;
         for (std::size_t i = 0; i < players.size(); ++i)
@@ -3267,8 +3329,9 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
                 return fail("regroup-party");
             float gap = p->GetExactDist(tank);
             if (m.Role != Role::Tank && gap > farthest &&
-                PveForgeTrailingSupport(gap, distance(*tank), distance(*p),
-                                        routeGoal == 4 ? p->GetPositionZ() - rally[2] : 0.0f))
+                (repair ? (occluded[i] && gap > 1.0f)
+                        : PveForgeTrailingSupport(gap, distance(*tank), distance(*p),
+                                                  routeGoal == 4 ? p->GetPositionZ() - rally[2] : 0.0f)))
             {
                 farthest = gap;
                 trailing = i;
@@ -3301,6 +3364,8 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
             }
         }
     }
+    if (repair)
+        return fail("regroup-sight");
     std::array<float, 3> center{};
     if (routeGoal == 2)
     {

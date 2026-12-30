@@ -197,6 +197,87 @@ inline int WormSlot(bool acid, bool partner, std::array<bool, 3> const& free)
             return i;
     return -1;
 }
+// Paired SpellDifficulty rows 241, 304, 349, 872, 873 and 783.
+// Incinerate Flesh is an absorb (301), including at full health.
+struct DemonSpells
+{
+    unsigned Fireball, Incinerate, Power, Warning, Trail, Kiss;
+};
+inline constexpr std::array<DemonSpells, 4> Demon{{{66532, 66237, 66228, 66197, 66199, 66334},
+                                                   {66963, 67049, 67106, 68123, 68126, 67905},
+                                                   {66964, 67050, 67107, 68124, 68127, 67906},
+                                                   {66965, 67051, 67108, 68125, 68128, 67907}}};
+
+struct Cure
+{
+    std::uint64_t Guid = 0;
+    unsigned Spell = 0;
+    unsigned CastMs = 0;
+    unsigned Estimate = 0;
+};
+// Plan against remaining native absorption. A preparing direct cast is
+// provisional coverage until the next observation. Never credit health
+// gained, future procs, crits or a completed cast which may have missed.
+inline bool NeedsCure(int left, int ms, unsigned incoming, Cure const& option)
+{
+    return left > 0 && ms > 0 && incoming < static_cast<unsigned>(left) && option.Guid && option.Spell &&
+           option.Estimate && option.CastMs < static_cast<unsigned>(ms);
+}
+
+inline bool FasterCure(Cure const& a, Cure const& b, unsigned missing)
+{
+    if (!b.Guid)
+        return true;
+    bool aFits = a.Estimate >= missing, bFits = b.Estimate >= missing;
+    if (aFits != bFits)
+        return aFits;
+    if (!aFits)
+    {
+        auto rateA = std::uint64_t(a.Estimate) * std::max(1u, b.CastMs);
+        auto rateB = std::uint64_t(b.Estimate) * std::max(1u, a.CastMs);
+        if (rateA != rateB)
+            return rateA > rateB;
+    }
+    return a.CastMs != b.CastMs ? a.CastMs < b.CastMs : a.Guid < b.Guid;
+}
+
+struct Purger
+{
+    std::uint64_t Guid = 0;
+    unsigned Spell = 0;
+    bool Healer = false;
+};
+inline bool PreferredPurger(Purger const& option, Purger const& current)
+{
+    if (!option.Guid || !option.Spell)
+        return false;
+    if (!current.Guid)
+        return true;
+    if (option.Healer != current.Healer)
+        return !option.Healer;
+    if ((option.Spell == 30449) != (current.Spell == 30449))
+        return option.Spell == 30449;
+    return option.Guid < current.Guid;
+}
+
+// NPCs summoned by Jaraxxus or his two spawners. Only heroic spawners
+// persist beyond their original fixed duration. Native attack flags still win.
+inline unsigned AddPriority(unsigned entry, bool heroic, bool tank, bool controlled)
+{
+    if (entry == 34825 || entry == 34813)
+        return heroic && !tank ? (entry == 34825 ? 1u : 2u) : 0u;
+    if ((entry != 34826 && entry != 34815) || tank == controlled)
+        return 0;
+    return entry == 34826 ? 3u : 4u;
+}
+
+// Spell 66201 triggers 66877 every second (3yd), with one yard clearance.
+// The first segment may already start inside a patch. Do not cut through it.
+inline bool ClearFire(float ax, float ay, float bx, float by, float radius)
+{
+    return radius > 0 && std::isfinite(radius) && std::isfinite(ax) && std::isfinite(ay) && std::isfinite(bx) &&
+           std::isfinite(by) && PoolSegment(ax, ay, bx, by) + 0.05f >= std::min(radius, std::hypot(ax, ay));
+}
 }  // namespace Tocr
 
 class TocrStrategy : public Strategy
@@ -294,11 +375,68 @@ public:
     bool Execute(Event event) override;
 };
 
+enum class DemonJob
+{
+    Interrupt,
+    Support,
+    Move,
+    Add
+};
+
+class TocrDemonTrigger : public Trigger
+{
+public:
+    TocrDemonTrigger(PlayerbotAI* ai, std::string name, DemonJob task) : Trigger(ai, name, 0), job(task) {}
+    bool IsActive() override;
+
+private:
+    DemonJob job;
+};
+
+class TocrDemonCastAction : public Action
+{
+public:
+    TocrDemonCastAction(PlayerbotAI* ai, std::string name, bool kick) : Action(ai, name), interrupt(kick) {}
+    Unit* GetTarget() override;
+    uint32 GetSupportSpellId() override;
+    bool isUseful() override;
+    bool Execute(Event event) override;
+
+private:
+    bool interrupt;
+};
+
+class TocrDemonMoveAction : public MovementAction
+{
+public:
+    explicit TocrDemonMoveAction(PlayerbotAI* ai) : MovementAction(ai, "tocr escape flame") {}
+    bool isUseful() override;
+    bool Execute(Event event) override;
+};
+
+class TocrDemonAddAction : public AttackAction
+{
+public:
+    explicit TocrDemonAddAction(PlayerbotAI* ai) : AttackAction(ai, "tocr stop adds") {}
+    Unit* GetTarget() override;
+    uint32 GetSupportSpellId() override;
+    bool isUseful() override;
+    bool Execute(Event event) override;
+};
+
 class TocrTriggers : public NamedObjectContext<Trigger>
 {
 public:
     TocrTriggers()
     {
+        creators["tocr fel fireball"] = [](PlayerbotAI* ai) -> Trigger*
+        { return new TocrDemonTrigger(ai, "tocr fel fireball", DemonJob::Interrupt); };
+        creators["tocr nether power or flesh"] = [](PlayerbotAI* ai) -> Trigger*
+        { return new TocrDemonTrigger(ai, "tocr nether power or flesh", DemonJob::Support); };
+        creators["tocr legion flame"] = [](PlayerbotAI* ai) -> Trigger*
+        { return new TocrDemonTrigger(ai, "tocr legion flame", DemonJob::Move); };
+        creators["tocr demon adds"] = [](PlayerbotAI* ai) -> Trigger*
+        { return new TocrDemonTrigger(ai, "tocr demon adds", DemonJob::Add); };
         creators["tocr worms"] = [](PlayerbotAI* ai) -> Trigger* { return new TocrWormTrigger(ai, false); };
         creators["tocr worm hazard"] = [](PlayerbotAI* ai) -> Trigger* { return new TocrWormTrigger(ai, true); };
         creators["tocr impale"] = [](PlayerbotAI* ai) -> Trigger* { return new TocrImpaleTrigger(ai); };
@@ -311,6 +449,12 @@ class TocrActions : public NamedObjectContext<Action>
 public:
     TocrActions()
     {
+        creators["tocr interrupt fireball"] = [](PlayerbotAI* ai) -> Action*
+        { return new TocrDemonCastAction(ai, "tocr interrupt fireball", true); };
+        creators["tocr assist jaraxxus"] = [](PlayerbotAI* ai) -> Action*
+        { return new TocrDemonCastAction(ai, "tocr assist jaraxxus", false); };
+        creators["tocr escape flame"] = [](PlayerbotAI* ai) -> Action* { return new TocrDemonMoveAction(ai); };
+        creators["tocr stop adds"] = [](PlayerbotAI* ai) -> Action* { return new TocrDemonAddAction(ai); };
         creators["tocr worm target"] = [](PlayerbotAI* ai) -> Action* { return new TocrWormAction(ai); };
         creators["tocr worm positioning"] = [](PlayerbotAI* ai) -> Action* { return new TocrWormMoveAction(ai); };
         creators["tocr swap gormok"] = [](PlayerbotAI* ai) -> Action* { return new TocrGormokAction(ai); };

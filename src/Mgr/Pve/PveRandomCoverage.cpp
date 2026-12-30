@@ -13,6 +13,7 @@
 #include "PveCastWorkInput.h"
 #include "PveLfgCategory.h"
 #include "PveResourceTargets.h"
+#include "PveRunMapStore.h"
 #include "PveUkForgeHealing.h"
 #include "SharedDefines.h"
 
@@ -256,8 +257,63 @@ std::optional<PveUkCastFloor> MeasurePveUkCastFloor(PveReadinessSnapshot const& 
     // EstimatePveUkOpeningParty and ForecastPveUkForgeHealing both retain ceil(20%).
     // No target scaling, regeneration, proc or future cost stability is assumed.
     return PveUkCastFloor{*work->StartDelayMs + *work->CastOccupancyMs, work->Mana - *work->PendingMana,
-                          (std::uint64_t{work->MaximumMana} * 20 + 99) / 100, *work->SingleCastMana};
+                          (std::uint64_t{work->MaximumMana} * 20 + 99) / 100, *work->SingleCastMana,
+                          std::max(*work->CastOccupancyMs, *work->GlobalCooldownMs)};
 }
+
+namespace
+{
+// EstimatePveUkOpeningParty runs all three continuously, retaining one final cast per mage.
+// Find the last shared millisecond before any scheduled completion would exceed that budget.
+// Without live target stages, Second Wind and incoming damage this is diagnostic only.
+PveRandomUkManaWindow MeasureUkManaWindow(std::array<std::optional<PveUkCastFloor>, 3> const& floors,
+                                          std::optional<PveUkCastFloor> const& heal)
+{
+    PveRandomUkManaWindow window;
+    auto const startup = PveUkOpeningPartyEstimate{}.DamageStartupMs;
+    std::uint64_t horizon = 120000;
+    for (auto const& floor : floors)
+    {
+        if (!floor->Fits(1))
+            return {};
+
+        if (!floor->Cost)
+            continue;
+
+        auto funded = (floor->Available - floor->Reserve) / floor->Cost - 1;
+        auto firstUnfunded = startup + floor->FirstCompletionMs + funded * floor->IntervalMs;
+        horizon = std::min(horizon, firstUnfunded - 1);
+    }
+
+    window.HorizonMs = static_cast<std::uint32_t>(horizon);
+    auto timed = [&](PveUkCastFloor const& floor, std::uint32_t delay)
+    {
+        auto first = delay + floor.FirstCompletionMs;
+        return window.HorizonMs < first ? 0u : 1u + (window.HorizonMs - first) / floor.IntervalMs;
+    };
+    for (std::size_t i = 0; i < floors.size(); ++i)
+    {
+        auto const& floor = *floors[i];
+        window.TimedBolts[i] = timed(floor, startup);
+        window.CommittedMana[i] = (1u + window.TimedBolts[i]) * floor.Cost;
+    }
+
+    // Only the class-specific direct root, no emergency alternatives or target healing assumptions.
+    if (heal)
+    {
+        window.DirectHeals = 0;
+        if (heal->Fits(1))
+        {
+            auto count = timed(*heal, 0);
+            if (heal->Cost)
+                count = std::min(count, static_cast<std::uint32_t>((heal->Available - heal->Reserve) / heal->Cost));
+
+            window.DirectHeals = count;
+        }
+    }
+    return window;
+}
+}  // namespace
 
 std::optional<PveRandomPartyWork> MeasurePveRandomParty(PveRandomDungeonSlot const& slot,
                                                         std::span<PveFormationCandidate const> selected,
@@ -344,6 +400,7 @@ std::optional<PveRandomPartyWork> MeasurePveRandomParty(PveRandomDungeonSlot con
         // therefore spent at least two costs. An unmeasured peer may be faster.
         if (std::all_of(floors.begin(), floors.end(), [](auto const& floor) { return floor.has_value(); }))
         {
+            result.UkManaWindow = MeasureUkManaWindow(floors, MeasurePveUkCastFloor(selected[1].Actor));
             auto first =
                 std::min({floors[0]->FirstCompletionMs, floors[1]->FirstCompletionMs, floors[2]->FirstCompletionMs});
             for (std::size_t i = 0; i < floors.size(); ++i)

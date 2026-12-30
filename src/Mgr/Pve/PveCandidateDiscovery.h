@@ -59,6 +59,16 @@ struct PveRandomActionWork
     std::uint64_t DirectBaseMinimum = 0;
 };
 
+// Shared mana horizon for the opening model at the copied costs. Timed bolts are not hits.
+// Entries correspond to party members 2..4. Each committed amount includes one extra cast.
+struct PveRandomUkManaWindow
+{
+    std::uint32_t HorizonMs = 0;
+    std::array<std::uint32_t, 3> TimedBolts{};
+    std::array<std::uint64_t, 3> CommittedMana{};
+    std::optional<std::uint32_t> DirectHeals;
+};
+
 struct PveRandomPartyWork
 {
     std::array<PveRandomActionWork, 5> Members;
@@ -68,6 +78,8 @@ struct PveRandomPartyWork
     std::uint64_t PackMaximumHealth = 0;
     std::int64_t RawSlapMargin = 0;
     std::uint64_t CasterBaseMinimum = 0;
+    // Absent if any mage is unmeasured. Zero horizon means the initial extra casts do not fit.
+    std::optional<PveRandomUkManaWindow> UkManaWindow;
 };
 
 // Exact current, undiscounted costs for a single UK role action. The selection hint
@@ -78,6 +90,7 @@ struct PveUkCastFloor
     std::uint64_t Available = 0;
     std::uint64_t Reserve = 0;
     std::uint64_t Cost = 0;
+    std::uint32_t IntervalMs = 0;
 
     bool Fits(std::uint32_t casts) const
     {

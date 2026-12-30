@@ -1,8 +1,8 @@
-# Playerbots fejlesztési állapot — 2026-12-30 22:02 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 22:14 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1340 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba és négy Onyxia-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1350 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba és négy Onyxia-próba, valamint két HoR-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -125,6 +125,13 @@ A 15555bd teljes szerverpróbáján mind az öt bot túlélte a nyitóharcot és
 - Gormoknál két saját Impale után tiszta váltótankot keresnek, Icehowlnál a roham rögzített irányából térnek ki. Acidmaw és Dreadscale esetében a botok külön tankot keresnek, a mérgezett játékoshoz epét hordozó társat párosítanak, és ellenőrzik az útvonalat a növekvő tócsák mellett. Az eredeti raidben még harci ellenőrzés kell.
 - A késői emberi védelem esetén az el sem indult Divine Guardian és Mana Tide kiosztása lejáratkor felszabadul. A ténylegesen megkezdett varázslásra ez nem vonatkozik. A teszt a lejárati időt előrelépteti, az aurákat és totemeket a szerver kezeli.
 - Az ötödik műhelyharc után hat eredeti ellenfél halott, mind az öt bot életben maradt. A 150 másodperces megfigyelésben 508 csapatellenőrzés akadályozta a továbbhaladást. A próbát leállítottuk, a visszarendeződés javítása folyamatban van.
+
+## Látótávolság, Jaraxxus és a Shared Suffering
+
+- Az ötödik műhelyharc végén rögzített öt pozícióból a szerver terepén egy rövid lépés helyreállította a kölcsönös rálátást. Normál Utgarde Keepben csak az álló tankhoz visszatérő, saját irányítású csapattag indulhat el ilyen esetben, legfeljebb hat yardra. A harc indításához továbbra is szükséges a teljes csapat rálátása. A lépés alatt a bot újra ellenőrzi az útvonal veszélyeit.
+- A sorba állás előtti UK-mérés három mágus manájából, varázslási idejéből, közös újratöltéséből és egy-egy további lövedék költségéből számít közös időtartamot. Mutatja a gyógyító közvetlen varázslásainak számát is. A mérés 20% manát meghagy, és önmagában nem engedélyez jelentkezést.
+- Jaraxxusnál a Fel Fireball megszakítása, a Nether Power eltávolítása, az Incinerate Flesh gyógyítása, az idézett ellenfelek kiválasztása és a Legion Flame kerülése kapott döntési szabályokat. A teljes harci próba még hiányzik.
+- Falric és Marwyn ellen normál és heroic módban eredeti bossokkal és a tesztben felhelyezett aurákkal ellenőriztük a reakciókat. A Shared Suffering idő előtti levételekor a core a hátralévő sebzést Marwynra célzott 72373-as kéréssel kezeli. Leoszlatáskor a boss-szkript külön kérést indít a játékosra is. A teszt a két indítást és célpontot figyeli, a tényleges találatokat nem méri.
 
 ## Ötfős és raidcsapatok
 

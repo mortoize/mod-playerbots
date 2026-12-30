@@ -266,6 +266,13 @@ PveRandomSlotAssessment AssessNativeRandomSlot(PveRandomDungeonSlot const& slot,
                   report->RawSlapMargin, report->Members[0].Taunt, report->Members[0].WeaponResetMs.value_or(0),
                   report->Members[1].Learned, report->Members[1].DirectBaseMinimum, report->Members[1].ManaSpent,
                   report->CasterBaseMinimum);
+    if (auto const& window = report->UkManaWindow; window)
+        LOG_DEBUG("playerbots",
+                  "RDF UK mode={} shared-mana-ms={} timed-bolts={}/{}/{} bolt-mana-with-final={}/{}/{} "
+                  "direct-heals-known={} direct-heals={} target-outcomes-unmeasured",
+                  unsigned(slot.Difficulty), window->HorizonMs, window->TimedBolts[0], window->TimedBolts[1],
+                  window->TimedBolts[2], window->CommittedMana[0], window->CommittedMana[1], window->CommittedMana[2],
+                  window->DirectHeals.has_value(), window->DirectHeals.value_or(0));
     return report->Assessment;
 }
 

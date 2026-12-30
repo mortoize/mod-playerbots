@@ -43,6 +43,8 @@
 #include "GroupRosterStore.h"
 #include "GroupSupportAi.h"
 #include "GroupSupportMgr.h"
+#include "HoRNative.h"
+#include "HoRWavePolicy.h"
 #include "HunterTriggers.h"
 #include "IccBqlVampiricBiteAction.h"
 #include "IccReaperWindow.h"
@@ -88,6 +90,7 @@
 #include "PveGroundMovement.h"
 #include "PveGroundPath.h"
 #include "PveHealingTarget.h"
+#include "PveInterruptAssignments.h"
 #include "PveManaWorkload.h"
 #include "PveMusterClearance.h"
 #include "PveNativeAdmission.h"
@@ -172,6 +175,9 @@ void AddPlayerbotsPveResurrectObserverScript();
 void AddSC_instance_icecrown_citadel();
 void AddSC_instance_onyxias_lair();
 void AddSC_instance_utgarde_keep();
+void AddSC_instance_halls_of_reflection();
+void AddSC_boss_falric();
+void AddSC_boss_marwyn();
 void AddSC_instance_pit_of_saron();
 void AddSC_boss_ick();
 void AddSC_boss_tyrannus();
@@ -446,6 +452,7 @@ public:
 
     static inline EncounterCastSignals* Signals = nullptr;
     static inline std::uint64_t Incarnation = 0;
+    static inline std::vector<std::pair<ObjectGuid, ObjectGuid>> SharedDischarges;
     static inline std::vector<std::string> TideCasts;
     static inline std::vector<std::pair<ObjectGuid, std::uint8_t>> SmashTargets;
     static inline std::vector<std::pair<ObjectGuid, SpellMissInfo>> SmashMisses;
@@ -507,6 +514,9 @@ public:
         CaptureTide(spell, source, "prepare");
         auto* caster = spell && spell->GetCaster() ? spell->GetCaster()->ToCreature() : nullptr;
         auto* target = targets ? targets->GetUnitTarget() : nullptr;
+        if (caster && target && caster->GetEntry() == HoRWave::Marwyn && spell->GetSpellInfo()->Id == 72373 &&
+            SharedDischarges.size() < 8)
+            SharedDischarges.emplace_back(caster->GetGUID(), target->GetGUID());
         if (CaptureWeaponsmith && caster && caster->GetEntry() == 24080 && target &&
             (spell->GetSpellInfo()->Id == 42724 || spell->GetSpellInfo()->Id == 22427 ||
              spell->GetSpellInfo()->Id == 6713) &&
@@ -886,6 +896,26 @@ public:
             catalogSpells.insert(QueenSpells.begin(), QueenSpells.end());
         if (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_WARDERS"))
             catalogSpells.insert({57755, 20203, 68969, 18958, 69308, 15284, 12097});
+        // Original paired SpellDifficulty rows, including both modes. Indexing
+        // is performed only for these loaded entries and reset by TearDownTestSuite.
+        std::set<std::uint32_t> horSpells;
+        if (std::getenv("PLAYERBOTS_NATIVE_HOR_TEST"))
+        {
+            horSpells = {527,   72395, 72396, 72397, 72426, 72428, 72362, 72373, 72321, 69780,
+                         69781, 69817, 69818, 69835, 69836, 70070, 70653, 70150, 40505};
+            for (auto index : {1582u, 1583u, 1584u, 1585u, 2134u, 2139u, 2140u, 2141u, 2144u, 2157u, 2159u, 2161u,
+                               2162u, 2164u, 2167u, 2168u, 2173u, 2174u, 2175u})
+            {
+                auto const* row = sSpellDifficultyStore.LookupEntry(index);
+                ASSERT_TRUE(row) << index;
+                for (auto mode : {0, 1})
+                {
+                    ASSERT_GT(row->SpellID[mode], 0);
+                    horSpells.insert(row->SpellID[mode]);
+                }
+            }
+            catalogSpells.insert(horSpells.begin(), horSpells.end());
+        }
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
         {
@@ -905,7 +935,7 @@ public:
                     std::find(PungentVariants.begin(), PungentVariants.end(), spell) != PungentVariants.end() ||
                     (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_WARDERS") &&
                      (spell == 20203 || spell == 68969 || spell == 18958 || spell == 69308)) ||
-                    spell == 43667 || spell == 59389 || spell == SPELL_STAGGERING_ROAR_N ||
+                    horSpells.contains(spell) || spell == 43667 || spell == 59389 || spell == SPELL_STAGGERING_ROAR_N ||
                     spell == SPELL_STAGGERING_ROAR_H || spell == SPELL_DREADFUL_ROAR_N ||
                     spell == SPELL_DREADFUL_ROAR_H || spell == SPELL_SMASH_N || spell == SPELL_SMASH_H ||
                     spell == SPELL_DARK_SMASH_N || spell == SPELL_DARK_SMASH_H)
@@ -938,6 +968,9 @@ public:
                 names.push_back(name);
         if (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_TRIAL"))
             names.push_back("instance_onyxias_lair");
+        if (std::getenv("PLAYERBOTS_NATIVE_HOR_TEST"))
+            for (auto name : {"instance_halls_of_reflection", "boss_falric", "boss_marwyn"})
+                names.push_back(name);
         std::sort(names.begin(), names.end());  // Native GetScriptId uses sorted names, before any registration.
         sObjectMgr->LoadInstanceTemplate();
         ASSERT_TRUE(sObjectMgr->GetInstanceTemplate(631));
@@ -958,6 +991,13 @@ public:
             AddSC_boss_ick();
             AddSC_boss_tyrannus();
         }
+        if (std::getenv("PLAYERBOTS_NATIVE_HOR_TEST"))
+        {
+            ASSERT_TRUE(sObjectMgr->GetInstanceTemplate(668));
+            AddSC_instance_halls_of_reflection();
+            AddSC_boss_falric();
+            AddSC_boss_marwyn();
+        }
         ScriptRegistry<CreatureScript>::AddALScripts();
         ScriptRegistry<InstanceMapScript>::AddALScripts();
         ASSERT_TRUE(ScriptRegistry<InstanceMapScript>::GetScriptById(sObjectMgr->GetScriptId("instance_utgarde_keep")));
@@ -973,6 +1013,8 @@ public:
             names.push_back("spell_gen_overlords_brand");
             names.push_back("spell_gen_overlords_brand_dot");
         }
+        if (std::getenv("PLAYERBOTS_NATIVE_HOR_TEST"))
+            names.push_back("spell_hor_shared_suffering_aura");
         names.push_back("spell_hun_misdirection");
         names.push_back("spell_hun_misdirection_proc");
         names.push_back("spell_pal_hand_of_protection");
@@ -1849,6 +1891,15 @@ protected:
                 EXPECT_FALSE(context->GetAction("tocr rescue carrier")->isUseful());
                 ASSERT_TRUE(context->GetAction("tocr swap gormok"));
                 ASSERT_TRUE(context->GetAction("tocr dodge icehowl"));
+                for (auto name :
+                     {"tocr interrupt fireball", "tocr assist jaraxxus", "tocr escape flame", "tocr stop adds"})
+                    ASSERT_TRUE(context->GetAction(name));
+                for (auto name :
+                     {"tocr fel fireball", "tocr nether power or flesh", "tocr legion flame", "tocr demon adds"})
+                {
+                    ASSERT_TRUE(context->GetTrigger(name));
+                    EXPECT_FALSE(context->GetTrigger(name)->IsActive());
+                }
                 ASSERT_TRUE(context->GetAction("tocr worm target"));
                 ASSERT_TRUE(context->GetAction("tocr worm positioning"));
                 for (auto name : {"tocr impale", "tocr charge", "tocr worms", "tocr worm hazard"})
@@ -3247,6 +3298,51 @@ protected:
             }
             EXPECT_GT(exits, 0u);
             RecordProperty("native_uk_forge_worker_exit_paths", exits);
+            // Recorded after the fourth Weaponsmith. Replay short member steps
+            // against the actual collision map, never change the tank position.
+            using Point = std::array<float, 3>;
+            std::array<Point, 5> party{{{278.566f, -46.7789f, 24.6786f},
+                                        {280.273f, -52.0026f, 24.6786f},
+                                        {287.417f, -49.6126f, 24.6786f},
+                                        {286.247f, -51.9226f, 24.6786f},
+                                        {287.417f, -49.6126f, 24.6786f}}};
+            auto los = [&](Point const& a, Point const& b)
+            {
+                auto h = _player->GetCollisionHeight();
+                return _map->isInLineOfSight(a[0], a[1], a[2] + h, b[0], b[1], b[2] + h, _player->GetPhaseMask(),
+                                             LINEOFSIGHT_ALL_CHECKS, VMAP::ModelIgnoreFlags::Nothing);
+            };
+            unsigned steps = 0;
+            for (; steps < 12; ++steps)
+            {
+                unsigned chosen = 0;
+                for (unsigned i = 1; i < party.size(); ++i)
+                {
+                    if (distance(party[i], party[0]) <= 1 ||
+                        distance(party[i], party[0]) <= distance(party[chosen], party[0]))
+                        continue;
+                    for (auto const& other : party)
+                        if (!los(party[i], other) || !los(other, party[i]))
+                            chosen = i;
+                }
+                if (!chosen)
+                    break;
+                auto& start = party[chosen];
+                _player->Relocate(start[0], start[1], start[2], 0);
+                PveGroundPathDiagnostic diag;
+                auto path = ObservePveLivingRouteStep(*_player, party[0], &diag);
+                ASSERT_TRUE(path) << diag.Reason << " actor=" << chosen << " x=" << start[0] << " y=" << start[1];
+                ASSERT_LE(path->Length, 6);
+                ASSERT_GT(path->Length, 1);
+                ASSERT_LT(distance(path->Destination, party[0]) + 0.25f, distance(start, party[0]));
+                start = path->Destination;
+            }
+            for (auto const& a : party)
+                for (auto const& b : party)
+                    EXPECT_TRUE(los(a, b));
+            EXPECT_EQ(steps, 1u);
+            RecordProperty("native_uk_post_patrol_regroup_steps", steps);
+
             RecordProperty("native_uk_forge_turn_steps", checked);
             RecordProperty("native_uk_forge_ledge_offset_milliyards", static_cast<int>(offset * 1000));
             RecordProperty("native_uk_forge_ramp_support_starts", 2);
@@ -9597,6 +9693,181 @@ protected:
                        1);  // Presence only; periodic effect execution is not proved here.
     }
 
+    void CheckNativeHor(std::uint8_t difficulty)
+    {
+        ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_HOR_TEST"));
+        if (!sCreatureAIRegistry->HasItem("AggressorAI"))
+            std::make_unique<CreatureAIFactory<AggressorAI>>("AggressorAI").release()->RegisterSelf();
+        if (!sCreatureAIRegistry->HasItem("NullCreatureAI"))
+            std::make_unique<CreatureAIFactory<NullCreatureAI>>("NullCreatureAI").release()->RegisterSelf();
+        if (!sMovementGeneratorRegistry->HasItem(IDLE_MOTION_TYPE))
+            std::make_unique<IdleMovementFactory>().release()->RegisterSelf();
+        sObjectMgr->LoadCreatureModelInfo();
+        sObjectMgr->LoadCreatureClassLevelStats();
+        sObjectMgr->LoadCreatureTemplates();
+        sObjectMgr->LoadEquipmentTemplates();
+        ASSERT_TRUE(sObjectMgr->GetAllCreatureData().empty());
+        sObjectMgr->LoadCreatures();
+        NativeUkPopulation scene;  // Reuse RAII, not the UK population selector.
+        for (auto const& [spawn, data] : sObjectMgr->GetAllCreatureData())
+            scene.Spawns.push_back(spawn);
+        _base = std::make_unique<Map>(668, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(668, 976680 + difficulty, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        ASSERT_EQ(_map->GetScriptName(), "instance_halls_of_reflection");
+        ASSERT_EQ(_instance->GetData(HoRWave::WaveNumber), 0u);
+        ASSERT_FALSE(_instance->IsEncounterInProgress());
+        for (auto spawn : {1971983u, 1971984u})
+        {
+            auto const* data = sObjectMgr->GetCreatureData(spawn);
+            ASSERT_TRUE(data);
+            ASSERT_EQ(data->mapid, 668u);
+            ASSERT_EQ(data->spawnMask, 3u);
+            ASSERT_EQ(data->id, spawn == 1971983 ? HoRWave::Falric : HoRWave::Marwyn);
+            auto owned = std::make_unique<Creature>();
+            ASSERT_TRUE(owned->LoadCreatureFromDB(spawn, _map.get(), false, true)) << spawn;
+            auto* boss = owned.get();
+            scene.Creatures.push_back(std::move(owned));
+            _map->InsertFixtureObject<Creature>(*boss);
+            boss->AddToWorld();
+            ASSERT_TRUE(boss->AI());
+            EXPECT_EQ(boss->GetScriptName(), spawn == 1971983 ? "boss_falric" : "boss_marwyn");
+            EXPECT_EQ(_instance->GetGuidData(spawn - 1971983), boss->GetGUID());
+            EXPECT_FALSE(boss->IsVisible());
+            EXPECT_TRUE(boss->IsImmuneToPC());
+        }
+        auto* falric = scene.Find(1971983);
+        auto* marwyn = scene.Find(1971984);
+        ASSERT_TRUE(falric && marwyn);
+        bool heroic = difficulty == DUNGEON_DIFFICULTY_HEROIC;
+        EXPECT_EQ(_map->IsHeroic(), heroic);
+        auto native = [&](uint32 spell) { return sSpellMgr->GetSpellIdForDifficulty(spell, marwyn); };
+        auto* mending = sSpellMgr->GetSpellInfo(native(72322));
+        auto* volley = sSpellMgr->GetSpellInfo(native(70145));
+        auto* shoot = sSpellMgr->GetSpellInfo(native(72208));
+        auto* doom = sSpellMgr->GetSpellInfo(native(70144));
+        auto* spray = sSpellMgr->GetSpellInfo(native(70176));
+        ASSERT_TRUE(mending && volley && shoot && doom && spray);
+        EXPECT_TRUE(InterruptibleCreatureSpell(*mending, false));
+        EXPECT_TRUE(InterruptibleCreatureSpell(*volley, false));
+        EXPECT_FALSE(InterruptibleCreatureSpell(*shoot, false));
+        EXPECT_TRUE(mending->HasEffect(SPELL_EFFECT_HEAL));
+        EXPECT_EQ(mending->CalcCastTime(), 2500u);
+        EXPECT_EQ(volley->CalcCastTime(), 2000u);
+        EXPECT_EQ(HoRWave::InterruptRank(38175, mending->Id, heroic), 5u);
+        EXPECT_EQ(HoRWave::InterruptRank(HoRWave::Witch, volley->Id, heroic), 4u);
+        EXPECT_EQ(HoRWave::InterruptRank(38176, shoot->Id, heroic), 0u);
+        EXPECT_EQ(doom->Dispel, DISPEL_CURSE);
+        EXPECT_EQ(doom->CalcCastTime(), 0u);
+        EXPECT_EQ(doom->Effects[EFFECT_0].Amplitude, 10000u);
+        EXPECT_EQ(spray->Dispel, DISPEL_DISEASE);
+        EXPECT_EQ(sSpellMgr->GetSpellInfo(69818)->Effects[EFFECT_0].TriggerSpell, 69817u);
+        for (auto id : {69817u, 69836u, 69835u})
+        {
+            auto const& effect = sSpellMgr->GetSpellInfo(id)->Effects[EFFECT_0];
+            EXPECT_EQ(effect.Effect, SPELL_EFFECT_SUMMON);
+            EXPECT_EQ(effect.MiscValueB, 64);
+            EXPECT_EQ(effect.MiscValue, id == 69817 ? 36940 : id == 69836 ? 36941 : 37069);
+        }
+        auto const* summon = sSummonPropertiesStore.LookupEntry(64);
+        ASSERT_TRUE(summon);
+        EXPECT_EQ(summon->Category, SUMMON_CATEGORY_WILD);
+        EXPECT_EQ(summon->Type, 0u);
+        EXPECT_EQ(summon->Flags, 0u);
+        auto const* horror = sSpellMgr->GetSpellInfo(native(72435));
+        auto const* well = sSpellMgr->GetSpellInfo(72362);
+        ASSERT_TRUE(horror && well);
+        EXPECT_EQ(horror->Id, heroic ? 72452u : 72435u);
+        EXPECT_FLOAT_EQ(horror->Effects[EFFECT_0].CalcRadius(), 200.0f);
+        EXPECT_FLOAT_EQ(horror->Effects[EFFECT_1].CalcRadius(), 200.0f);
+        EXPECT_FLOAT_EQ(well->Effects[EFFECT_0].CalcRadius(), 3.0f);
+        EXPECT_EQ(well->Effects[EFFECT_0].Amplitude, 2000u);
+        EXPECT_EQ(well->GetDuration(), 8000);
+        auto curse = native(well->Effects[EFFECT_0].TriggerSpell);
+        ASSERT_EQ(curse, heroic ? 72450u : 72383u);
+        ASSERT_EQ(sSpellMgr->GetSpellInfo(curse)->Dispel, DISPEL_CURSE);
+        auto shared = native(72368);
+        ASSERT_EQ(shared, heroic ? 72369u : 72368u);
+        auto scripts = sObjectMgr->GetSpellScriptsBounds(shared);
+        ASSERT_NE(scripts.first, scripts.second);
+        auto scriptId = sObjectMgr->GetScriptId("spell_hor_shared_suffering_aura");
+        ASSERT_NE(scriptId, 0u);
+        EXPECT_TRUE(
+            std::any_of(scripts.first, scripts.second, [&](auto const& row) { return row.second == scriptId; }));
+        ASSERT_TRUE(ScriptRegistry<SpellScriptLoader>::GetScriptById(scriptId));
+
+        // Supplied aura applications on an actual player, without forcing a wave,
+        // starting a fight, editing immunities or awarding any completion.
+        _player = CreateTestPlayer(976690 + difficulty);
+        _player->RemoveFromWorld();
+        _player->ResetMap();
+        _player->SetMap(_map.get());
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+        _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        _player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        _player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        _player->SetUnitFlag(UNIT_FLAG_PLAYER_CONTROLLED);
+        _player->SetLevel(80);
+        _player->SetMaxHealth(100000);
+        _player->SetHealth(70000);
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        _player->Relocate(marwyn->GetPositionX() + 3, marwyn->GetPositionY(), marwyn->GetPositionZ(), 0);
+        _map->InsertFixtureObject<Player>(*_player);
+        _player->AddToWorld();
+        _player->GetMapRef().link(_map.get(), _player);
+        ObjectAccessor::AddObject<Player>(_player);
+        _player->GetMotionMaster()->Initialize();
+
+        EXPECT_FALSE(HoRNative::Despair(*_player, *falric));
+        ASSERT_TRUE(marwyn->AddAura(72426, _player));
+        EXPECT_FALSE(HoRNative::Despair(*_player, *falric));
+        _player->RemoveAurasDueToSpell(72426);
+        ASSERT_TRUE(falric->AddAura(72426, _player));
+        auto* despair = HoRNative::Despair(*_player, *falric);
+        ASSERT_TRUE(despair);
+        EXPECT_EQ(despair->GetDuration(), 6000);
+        EXPECT_EQ(despair->GetSpellInfo()->Effects[EFFECT_0].Amplitude, 6000u);
+        _player->RemoveAurasDueToSpellByDispel(72426, 527, falric->GetGUID(), _player);
+        EXPECT_FALSE(HoRNative::Despair(*_player, *falric));
+        EXPECT_FALSE(_player->HasAura(72428));
+
+        NativeEncounterCastHook::SharedDischarges.clear();
+        ASSERT_TRUE(falric->AddAura(shared, _player));
+        EXPECT_FALSE(HoRNative::Shared(*_player, *marwyn));
+        EXPECT_EQ(HoRNative::BossPressure(*_player, *marwyn, false), 0u);
+        _player->RemoveAurasDueToSpell(shared);
+        ASSERT_TRUE(marwyn->AddAura(shared, _player));
+        EXPECT_TRUE(HoRNative::Shared(*_player, *marwyn));
+        EXPECT_EQ(HoRNative::BossPressure(*_player, *marwyn, false), 3u);
+        EXPECT_EQ(HoRNative::BossPressure(*_player, *marwyn, true), 0u);
+        EXPECT_EQ(_player->GetHealth(), 70000u);
+        _player->RemoveAurasDueToSpell(shared);
+        // SpellAuras.cpp handles remaining ticks on early removal, targeting the caster.
+        auto& discharge = NativeEncounterCastHook::SharedDischarges;
+        auto nativeRequest = std::pair{marwyn->GetGUID(), marwyn->GetGUID()};
+        auto scriptRequest = std::pair{marwyn->GetGUID(), _player->GetGUID()};
+        ASSERT_EQ(discharge.size(), 1u);
+        EXPECT_EQ(discharge.front(), nativeRequest);
+        discharge.clear();
+        ASSERT_TRUE(marwyn->AddAura(shared, _player));
+        // Use the native dispel-removal path as a controlled negative control.
+        // CanPrepare observes the actual linked 72373 request; this is not a hit assertion.
+        _player->RemoveAurasDueToSpellByDispel(shared, 527, marwyn->GetGUID(), _player);
+        EXPECT_FALSE(HoRNative::Shared(*_player, *marwyn));
+        // The boss script additionally targets the dispelled player. Callback order is irrelevant.
+        ASSERT_EQ(discharge.size(), 2u);
+        EXPECT_EQ(std::count(discharge.begin(), discharge.end(), nativeRequest), 1);
+        EXPECT_EQ(std::count(discharge.begin(), discharge.end(), scriptRequest), 1);
+        RecordProperty("native_hor_early_dispel_requests", static_cast<int>(discharge.size()));
+        discharge.clear();
+        EXPECT_NE(_instance->GetBossState(0), DONE);
+        EXPECT_NE(_instance->GetBossState(1), DONE);
+        RecordProperty("native_hor_supplied_auras", 1);
+        RecordProperty("native_hor_boss_clears", 0);
+    }
+
     void CheckNativePosSources(std::uint8_t difficulty, bool brand = false)
     {
         ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_POS_SOURCE_TEST"));
@@ -12218,6 +12489,20 @@ protected:
     std::vector<std::unique_ptr<PlayerbotAI>> _supportAis;
     std::unique_ptr<NativeSupportFixtureGroup> _supportGroup;
 };
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHorNormalBossSourcesAndDispelResponse)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_HOR_TEST"))
+        GTEST_SKIP() << "Requires the isolated Halls of Reflection fixture";
+    CheckNativeHor(DUNGEON_DIFFICULTY_NORMAL);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHorHeroicBossSourcesAndDispelResponse)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_HOR_TEST"))
+        GTEST_SKIP() << "Requires the isolated Halls of Reflection fixture";
+    CheckNativeHor(DUNGEON_DIFFICULTY_HEROIC);
+}
 
 TEST_F(PveNativeEncounterDatabaseTest, ActualNativeIccScriptPublishesTypedEncounterStateWithoutClearAuthority)
 {

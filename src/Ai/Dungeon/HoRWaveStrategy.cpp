@@ -17,6 +17,7 @@
 #include "GenericSpellActions.h"
 #include "Group.h"
 #include "GroupRosterStore.h"
+#include "HoRNative.h"
 #include "HoRWavePolicy.h"
 #include "InstanceScript.h"
 #include "LFG.h"
@@ -462,6 +463,21 @@ Aura* WellCurse(Player& member, Creature& boss)
     return aura ? aura : member.GetAura(id, boss.GetGUID());
 }
 
+}  // namespace
+
+namespace HoRNative
+{
+Aura* Despair(Player& member, Creature& boss)
+{
+    if (boss.GetEntry() != HoRWave::Falric)
+        return nullptr;
+    auto* aura = member.GetAura(HoRWave::Despair, boss.GetGUID());
+    return aura && aura->GetDuration() > 0 && aura->GetSpellInfo()->Dispel == DISPEL_MAGIC &&
+                   aura->GetSpellInfo()->Effects[EFFECT_0].TriggerSpell == 72428
+               ? aura
+               : nullptr;
+}
+
 bool Shared(Player& member, Creature& boss)
 {
     return boss.GetEntry() == HoRWave::Marwyn &&
@@ -484,6 +500,13 @@ unsigned BossPressure(Player& member, Creature& boss, bool incoming)
     return HoRWave::BossHealRank(member.GetHealthPct(), boss.GetVictim() == &member, Shared(member, boss), flesh,
                                  vulnerable, horror, stage, incoming);
 }
+
+}  // namespace HoRNative
+
+namespace
+{
+using HoRNative::BossPressure;
+using HoRNative::Shared;
 
 Plan Heal(PlayerbotAI& ai, Wave const& wave)
 {
@@ -723,9 +746,8 @@ Plan Cleanse(PlayerbotAI& ai, Wave const& wave)
     HoRWave::Priority best;
     for (auto* member : wave.Party)
     {
-        auto* aura = falric ? member->GetAura(HoRWave::Despair, wave.Boss->GetGUID()) : WellCurse(*member, *wave.Boss);
-        if (!aura || aura->GetDuration() <= 0 || aura->GetSpellInfo()->Dispel != kind ||
-            (falric && aura->GetSpellInfo()->Effects[EFFECT_0].TriggerSpell != 72428) || !member->IsAlive() ||
+        auto* aura = falric ? HoRNative::Despair(*member, *wave.Boss) : WellCurse(*member, *wave.Boss);
+        if (!aura || aura->GetDuration() <= 0 || aura->GetSpellInfo()->Dispel != kind || !member->IsAlive() ||
             !member->IsInCombat() || member->GetCharmerGUID() || !bot->IsValidAssistTarget(member) ||
             !bot->IsWithinLOSInMap(member))
             continue;
