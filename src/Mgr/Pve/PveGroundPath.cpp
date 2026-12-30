@@ -28,10 +28,11 @@ namespace PlayerbotPve
 {
 namespace
 {
-std::optional<PveGroundPathObservation> ObserveGroundPath(Player& player, std::array<float, 3> const& destination,
-                                                          bool corpseReturn,
-                                                          PveGroundPathDiagnostic* diagnostic = nullptr,
-                                                          bool raidApproach = false)
+std::optional<PveGroundPathObservation> ObserveGroundPathVariant(Player& player,
+                                                                 std::array<float, 3> const& destination,
+                                                                 bool corpseReturn,
+                                                                 PveGroundPathDiagnostic* diagnostic = nullptr,
+                                                                 bool raidApproach = false, bool useCorners = false)
 {
     if (diagnostic)
     {
@@ -93,7 +94,7 @@ std::optional<PveGroundPathObservation> ObserveGroundPath(Player& player, std::a
     // Detour smoothing can overshoot a nearby corner and double back on the Onyxia descent.
     // Use native portal corners for short interior legs. Check every yard against the floor and
     // climb predicate as well as each complete segment against collision before spline dispatch.
-    bool const corners = !corpseReturn && !raidApproach && map->GetId() == 249 &&
+    bool const corners = !corpseReturn && !raidApproach && (map->GetId() == 249 || useCorners) &&
                          player.GetExactDist(destination[0], destination[1], destination[2]) <= 12.0f;
     if (corners)
         path.SetUseStraightPath(true);
@@ -227,6 +228,28 @@ std::optional<PveGroundPathObservation> ObserveGroundPath(Player& player, std::a
         diagnostic->Reason = "ground-ready";
     return result;
 }
+
+bool ForgeTurn(Player& player)
+{
+    return player.GetMapId() == 574 && player.GetPositionX() >= 245 && player.GetPositionX() <= 280 &&
+           player.GetPositionY() >= -65 && player.GetPositionY() <= -25 && player.GetPositionZ() >= 22 &&
+           player.GetPositionZ() <= 27;
+}
+
+std::optional<PveGroundPathObservation> ObserveGroundPath(Player& player, std::array<float, 3> const& destination,
+                                                          bool corpseReturn,
+                                                          PveGroundPathDiagnostic* diagnostic = nullptr,
+                                                          bool raidApproach = false)
+{
+    auto path = ObserveGroundPathVariant(player, destination, corpseReturn, diagnostic, raidApproach);
+    if (corpseReturn || raidApproach || !ForgeTurn(player) || !player.IsStopped() || player.IsInCombat() ||
+        player.GetExactDist(destination[0], destination[1], destination[2]) > 6.1f || (path && path->Length <= 6.0f))
+        return path;
+    // At the first forge turn the smoothed path can double back over a portal.
+    // Retry short legs with native corners and the existing per-yard checks.
+    auto corners = ObserveGroundPathVariant(player, destination, false, diagnostic, false, true);
+    return corners ? corners : path;
+}
 }  // namespace
 
 std::optional<PveGroundPathObservation> ObservePveGroundPath(Player& player, std::array<float, 3> const& destination,
@@ -317,11 +340,14 @@ std::optional<PveGroundPathObservation> ObserveRouteStep(Player& player, std::ar
         previous = {point.x, point.y, point.z};
     }
     // For a six-yard step the first three probes used to request the same expensive native path.
+    bool const forgeTurn = !corpseReturn && !raidApproach && ForgeTurn(player);
     float previousProbe = 0;
-    for (float distance : {30.0f, 20.0f, 10.0f, 5.0f, 4.0f, 3.0f, 2.0f, 1.5f, 1.0f})
+    for (float distance : {30.0f, 20.0f, 10.0f, 5.0f, 4.0f, 3.0f, 2.0f, 1.5f, 1.25f, 1.0f})
     {
         // The narrow Onyxia descent can reject five yards for slope and round one below the minimum.
-        if ((distance == 4.0f || distance == 3.0f || distance == 1.5f) &&
+        if (distance == 1.25f && !forgeTurn)
+            continue;
+        if (!forgeTurn && (distance == 4.0f || distance == 3.0f || distance == 1.5f) &&
             (map->GetId() != 249 || corpseReturn || raidApproach))
             continue;
         float remaining = std::min({distance, total, maximumStep});
@@ -343,6 +369,15 @@ std::optional<PveGroundPathObservation> ObserveRouteStep(Player& player, std::ar
                 if (auto step = ObserveGroundPath(player, candidate, corpseReturn, diagnostic, raidApproach);
                     step && step->Length >= 1.0f && step->Length <= maximumStep)
                 {
+                    if (forgeTurn && (step->Points.empty() ||
+                                      player.GetExactDist(candidate[0], candidate[1], candidate[2]) <= 1.0f ||
+                                      player.GetExactDist(step->Points.back()[0], step->Points.back()[1],
+                                                          step->Points.back()[2]) <= 1.0f))
+                    {
+                        if (diagnostic)
+                            diagnostic->Reason = "route-inside-arrival";
+                        break;
+                    }
                     if (remainingYards)
                         *remainingYards = total;
                     return step;

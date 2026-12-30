@@ -11,6 +11,16 @@
 
 namespace PlayerbotPve
 {
+// Only an automatic assignment with no native or observed spend may release its projected cooldown.
+inline bool UnspentThreatOpener(SupportTask const& task)
+{
+    return (task.Family == AbilityFamily::Misdirection || task.Family == AbilityFamily::TricksOfTheTrade) &&
+           task.OpenerEnemyGuid && task.TargetGuid && !task.AssignmentAuthority && !task.Trigger.Authority &&
+           task.Trigger.IsCurrent() && !task.PreparedIncarnation && !task.PreparedAt && !task.CastIncarnation &&
+           !task.CastAt && !task.NativeSourceGuid && !task.NativeSourceEndedAt && !task.ObservedEvidence &&
+           task.ObservedRecipients.empty() && task.Effects.empty();
+}
+
 // Value-only native observations suppress redundant openers. They never complete a support task.
 struct ThreatRedirectWitness
 {

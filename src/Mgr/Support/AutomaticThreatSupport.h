@@ -7,12 +7,14 @@
 #ifndef PLAYERBOTS_AUTOMATIC_THREAT_SUPPORT_H
 #define PLAYERBOTS_AUTOMATIC_THREAT_SUPPORT_H
 
+#include <algorithm>
 #include <map>
 #include <span>
 
 #include "GroupSupportModel.h"
 #include "OnyPhase.h"
 #include "SupportCasterRotation.h"
+#include "ThreatRedirectWitness.h"
 
 class Player;
 class PlayerbotAI;
@@ -24,6 +26,25 @@ class SupportReservations;
 
 bool IsCurrentThreatOpener(PlayerbotAI& ai, SupportTask const& task, GroupRosterSnapshot const& roster);
 bool ThreatOpenerAvailable(Player& actor, Player& tank, AbilityFamily family);
+
+inline bool ReleasableThreatOpener(SupportTask const& task, GroupContextKey const& context,
+                                   std::span<std::uint64_t const> humans)
+{
+    if (!UnspentThreatOpener(task) || !FailedBeforeSupportCast(task))
+        return false;
+
+    if (task.State == TaskState::Expired)
+        return true;
+
+    auto const& old = task.Token.Context;
+    return task.State == TaskState::Cancelled && task.AssignmentRevoked && task.TargetSessionEpoch &&
+           (task.Reason == SupportReason::StaleContext || task.Reason == SupportReason::StaleControl) &&
+           old.GroupGuid == context.GroupGuid && old.MapId == context.MapId && old.InstanceId == context.InstanceId &&
+           old.MapIncarnation == context.MapIncarnation && old.PullEpoch == context.PullEpoch &&
+           old.ControlEpoch == context.ControlEpoch && old.WorldRosterRevision &&
+           old.WorldRosterRevision < context.WorldRosterRevision &&
+           std::find(humans.begin(), humans.end(), task.Token.Actor.Guid) != humans.end();
+}
 
 // Occurrence memory contains values only. A changed plan never turns an uncertain cast into a fresh opportunity.
 class ThreatOpenerAssignments
@@ -72,11 +93,11 @@ public:
         return family == AbilityFamily::Misdirection ? _misdirection : _tricks;
     }
 
-    void Reconcile(std::span<SupportTask const> tasks)
+    void Reconcile(std::span<SupportTask const> tasks, std::span<std::uint64_t const> humans = {})
     {
         for (auto const& task : tasks)
         {
-            if (!task.OpenerEnemyGuid || task.State != TaskState::Expired || !FailedBeforeSupportCast(task))
+            if (!ReleasableThreatOpener(task, _context, humans))
                 continue;
 
             auto found = _assignments.find({task.Family, task.TargetGuid});

@@ -49,7 +49,8 @@ bool AssignedTank(Player& player, GroupRosterMember const& member)
     auto const assigned = member.Roles & (lfg::PLAYER_ROLE_TANK | lfg::PLAYER_ROLE_HEALER | lfg::PLAYER_ROLE_DAMAGE);
     if (assigned == lfg::PLAYER_ROLE_TANK)
         return true;
-    if (assigned)
+    if (assigned || member.Kind != RosterMemberKind::Bot ||
+        player.GetSession()->GetSessionOrigin() != SessionOrigin::Headless)
         return false;
     auto* ai = sPlayerbotsMgr.GetLifecycleAI(&player);
     return ai && SelectPveCombatRole(ai->ContainsStrategy(STRATEGY_TYPE_TANK, BOT_STATE_COMBAT),
@@ -145,7 +146,17 @@ void AutomaticThreatSupportPlanner::Update(std::span<Player* const> players, Gro
     if (std::any_of(ordered.begin(), ordered.end(), [](auto* player) { return player == nullptr; }))
         return;
     auto tasks = reservations.Snapshot();
-    _assignments.Reconcile(tasks);
+    std::vector<std::uint64_t> humans;
+    for (auto* player : ordered)
+    {
+        auto const* member = CurrentMember(*player, roster);
+        if (member && member->Kind == RosterMemberKind::Human && player->IsInWorld() && !player->IsBeingTeleported() &&
+            !player->IsDuringRemoveFromWorld() && player->GetGroup() &&
+            player->GetGroup()->GetGUID().GetRawValue() == roster.GroupGuid &&
+            player->GetSession()->GetSessionOrigin() == SessionOrigin::HumanClient)
+            humans.push_back(member->Guid);
+    }
+    _assignments.Reconcile(tasks, humans);
     for (auto family : {AbilityFamily::Misdirection, AbilityFamily::TricksOfTheTrade})
     {
         auto const& rotation = _assignments.Rotation(family);
@@ -183,9 +194,14 @@ void AutomaticThreatSupportPlanner::Update(std::span<Player* const> players, Gro
                                 if (task.Family != family || task.TargetGuid != target || now >= task.EffectWindow.End)
                                     return false;
 
-                                // Only an expired, untouched opener can yield to another bot.
-                                return !task.OpenerEnemyGuid || task.State != TaskState::Expired ||
-                                       !FailedBeforeSupportCast(task) || task.Token.Actor.Guid == actor->Guid;
+                                if (!ReleasableThreatOpener(task, reservations.Context(), humans) ||
+                                    task.Token.Actor.Guid == actor->Guid)
+                                    return true;
+
+                                // A human takeover can release the same opener only for its original recipient.
+                                return task.State == TaskState::Cancelled &&
+                                       (task.TargetSessionEpoch != tank->GetSession()->GetSessionEpoch() ||
+                                        task.OpenerEnemyGuid != enemy->GetGUID().GetRawValue());
                             }))
                 continue;
             auto* info = sSpellMgr->GetSpellInfo(spell);

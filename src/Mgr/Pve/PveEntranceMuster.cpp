@@ -138,6 +138,7 @@ struct RouteProgress
     PveLaterForgeWatch LaterForge{};
     PveForgeRegroupProbe RegroupProbe{};
     Milliseconds SightProbe = 0;
+    std::optional<PveRouteApproachDiagnostic> Stop;
     Milliseconds LastRouteReport = 0;
     PveUkDrakeWatch Drake{};
     Milliseconds LastDrakeDiagnostic = 0;
@@ -428,6 +429,8 @@ std::optional<PveRouteProgressDiagnostic> ReadPveRouteProgressDiagnostic(Map& ma
         return std::nullopt;
     PveRouteProgressDiagnostic result;
     result.Goal = route->second.Goal;
+    if (route->second.Source.IsCurrent(MonotonicNow()))
+        result.Stop = route->second.Stop;
     auto now = MonotonicNow();
     auto const& forge = route->second.Forge;
     if (forge && route->second.Source.IsCurrent(now) && now >= forge->SampledAt &&
@@ -508,6 +511,7 @@ void UpdatePveEntranceMuster(Map& map)
         if (route != board->Routes.end())
         {
             auto& progress = route->second;
+            progress.Stop.reset();
             PveRouteApproachDiagnostic stop;
             PveRouteCapture capture;
             PveUkDrakeSpread const* moving = nullptr;
@@ -739,6 +743,8 @@ void UpdatePveEntranceMuster(Map& map)
                           progress.Forge ? progress.Forge->SupportBlocker : 0,
                           progress.Forge ? progress.Forge->SecondaryBlocker : 0, current - progress.BlockedSince);
             }
+            if (!observation)
+                progress.Stop = stop;
             progress.Source = frame;
             // A blocked approach holds its place. It must not oscillate back to the entrance.
         }

@@ -328,6 +328,40 @@ TEST(AutomaticThreatSupportTest, OnlyExactUntouchedExpiredAutomaticOpenersCanYie
     EXPECT_TRUE(assignments.Rotation(family).Before(11, 10));
 }
 
+TEST(AutomaticThreatSupportTest, CancelledOpenerRequiresVerifiedHumanTakeoverInTheSamePull)
+{
+    SupportTask task;
+    task.Family = AbilityFamily::Misdirection;
+    task.TargetGuid = 20;
+    task.TargetSessionEpoch = 2;
+    task.OpenerEnemyGuid = 1234;
+    task.Token = OpenerToken();
+    task.State = TaskState::Cancelled;
+    task.Outcome = TaskOutcome::Failed;
+    task.AssignmentRevoked = true;
+    task.Reason = SupportReason::StaleContext;
+    auto context = OpenerContext();
+    std::uint64_t const humans[] = {10, 20};
+    EXPECT_FALSE(ReleasableThreatOpener(task, context, humans));
+    ++context.WorldRosterRevision;
+    EXPECT_FALSE(ReleasableThreatOpener(task, context, {}));
+    EXPECT_TRUE(ReleasableThreatOpener(task, context, humans));
+    ++context.ControlEpoch;
+    EXPECT_FALSE(ReleasableThreatOpener(task, context, humans));
+    --context.ControlEpoch;
+    ++context.PullEpoch;
+    EXPECT_FALSE(ReleasableThreatOpener(task, context, humans));
+    --context.PullEpoch;
+    task.PreparedIncarnation = 1;
+    EXPECT_FALSE(ReleasableThreatOpener(task, context, humans));
+    task.PreparedIncarnation = 0;
+    task.ObservedRecipients.push_back(20);
+    EXPECT_FALSE(ReleasableThreatOpener(task, context, humans));
+    task.ObservedRecipients.clear();
+    task.AssignmentAuthority = std::make_shared<ExecutionIntent>();
+    EXPECT_FALSE(ReleasableThreatOpener(task, context, humans));
+}
+
 class OpenerGroup : public Group
 {
 public:
@@ -524,6 +558,37 @@ TEST_F(AutomaticThreatSupportNativeTest, AssignedActionRefusesVictimChangeAndAnE
     EXPECT_TRUE(cast.isUseful());
     EXPECT_EQ(bot->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(34477)), 0u);
     EXPECT_EQ(ai.GetSupportState().Reservations()->Find(tasks.front().Token)->CastIncarnation, 0u);
+}
+
+TEST_F(AutomaticThreatSupportNativeTest, HumanTakingOverQueuedHunterLeavesOnlyTheBackupAssigned)
+{
+    ASSERT_TRUE(PublishWorldGroupRoster(_group.get(), MonotonicNow()));
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    auto const& primary = tasks.front();
+    ASSERT_EQ(primary.Token.Actor.Guid, _players.front()->GetGUID().GetRawValue());
+    _players.front()->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    ASSERT_TRUE(PublishWorldGroupRoster(_group.get(), MonotonicNow()));
+    std::this_thread::sleep_for(std::chrono::milliseconds(260));
+    GroupSupportMgr::Instance().UpdateMap(GetTestMap());
+    auto ledger = _ais[1]->GetSupportState().Reservations();
+    ASSERT_TRUE(ledger);
+    EXPECT_FALSE(ledger->Find(primary.Token));
+    auto const* old = ledger->FindObservation(primary.Token);
+    ASSERT_TRUE(old);
+    EXPECT_EQ(old->State, TaskState::Cancelled);
+    EXPECT_EQ(old->CastIncarnation, 0u);
+    EXPECT_FALSE(_ais.front()->GetSupportState().DueIntent());
+    auto retried = ledger->Snapshot();
+    ASSERT_EQ(retried.size(), 2u);
+    auto next = std::find_if(retried.begin(), retried.end(),
+                             [](auto const& task) { return task.Outcome == TaskOutcome::Pending; });
+    ASSERT_NE(next, retried.end());
+    EXPECT_EQ(next->Token.Actor.Guid, _players[1]->GetGUID().GetRawValue());
+    EXPECT_EQ(next->TargetGuid, primary.TargetGuid);
+    EXPECT_EQ(next->TargetSessionEpoch, primary.TargetSessionEpoch);
+    EXPECT_EQ(next->OpenerEnemyGuid, primary.OpenerEnemyGuid);
+    EXPECT_TRUE(_ais[1]->GetSupportState().DueIntent());
 }
 
 TEST_F(AutomaticThreatSupportNativeTest, ExpiredUnspentOpenerMovesToTheNextEligibleBot)
@@ -739,6 +804,36 @@ protected:
     SpellDurationEntry _duration{};
     bool _registered = false;
 };
+
+TEST_F(AutomaticTricksSupportNativeTest, LoneRogueCanReassignUnusedTricksAfterHumanTankSwap)
+{
+    _group->SetLfgRoles(_players[1]->GetGUID(), lfg::PLAYER_ROLE_TANK);
+    ASSERT_TRUE(PublishWorldGroupRoster(_group.get(), MonotonicNow()));
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    auto const& first = tasks.front();
+    ASSERT_EQ(first.Family, AbilityFamily::TricksOfTheTrade);
+    ASSERT_EQ(first.TargetGuid, _players.back()->GetGUID().GetRawValue());
+    auto ledger = _ais.front()->GetSupportState().Reservations();
+    ASSERT_TRUE(ledger);
+    ResourceKey const cooldown{first.Token.Actor.Guid, ResourceKind::SpellCooldown, 57934, 0};
+    ASSERT_TRUE(ledger->HasResource(cooldown));
+    ASSERT_TRUE(_enemy->Attack(_players[1], true));
+    ledger->Expire(first.CastWindow.End);
+    EXPECT_FALSE(ledger->HasResource(cooldown));
+    std::this_thread::sleep_for(std::chrono::milliseconds(260));
+    auto retried = UpdateAndTasks();
+    ASSERT_EQ(retried.size(), 2u);
+    auto next = std::find_if(retried.begin(), retried.end(),
+                             [](auto const& task) { return task.Outcome == TaskOutcome::Pending; });
+    ASSERT_NE(next, retried.end());
+    EXPECT_EQ(next->Token.Actor.Guid, first.Token.Actor.Guid);
+    EXPECT_EQ(next->TargetGuid, _players[1]->GetGUID().GetRawValue());
+    EXPECT_EQ(next->TargetSessionEpoch, _players[1]->GetSession()->GetSessionEpoch());
+    EXPECT_EQ(next->OpenerEnemyGuid, first.OpenerEnemyGuid);
+    EXPECT_TRUE(ledger->HasResource(cooldown));
+    EXPECT_EQ(_players.front()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(57934)), 0u);
+}
 
 TEST_F(AutomaticTricksSupportNativeTest, HumanRecipientBuffSuppressesOnlyTricksBeforeAndAfterQueueing)
 {

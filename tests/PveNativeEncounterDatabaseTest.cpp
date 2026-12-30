@@ -2960,6 +2960,32 @@ protected:
             EXPECT_EQ(regroup->Start, ledge);
             EXPECT_LE(regroup->Length, 6);
             EXPECT_EQ(_player->GetPositionX(), ledge[0]);
+            // The whole party converged here after three fights. Reproduce the native
+            // corridor without issuing a single gameplay or movement command.
+            unsigned checked = 0;
+            for (float x : {255.9746f, 255.975f, 255.9754f})
+            {
+                std::array cursor{x, -43.6545f, 24.6786f};
+                for (unsigned iteration = 0; iteration < 12 && cursor[0] < 268.0f; ++iteration)
+                {
+                    _player->Relocate(cursor[0], cursor[1], cursor[2], 0.0f);
+                    PveGroundPathDiagnostic diag;
+                    auto leg = ObservePveLivingRouteStep(*_player, master, &diag);
+                    ASSERT_TRUE(leg) << diag.Reason << " start=" << cursor[0] << "," << cursor[1]
+                                     << " point=" << diag.Point[0] << "," << diag.Point[1] << "," << diag.Point[2]
+                                     << " floor=" << diag.ObservedHeight;
+                    ASSERT_FALSE(leg->Points.empty());
+                    auto next = leg->Points.back();
+                    ASSERT_GT(distance(cursor, leg->Destination), 1.0f) << cursor[0] << "," << cursor[1];
+                    ASSERT_GT(distance(cursor, next), 1.0f) << cursor[0] << "," << cursor[1];
+                    ASSERT_LE(leg->Length, 6.0f);
+                    ASSERT_TRUE(ObservePveGroundPath(*_player, leg->Destination));
+                    cursor = next;
+                    ++checked;
+                }
+                EXPECT_GE(cursor[0], 268.0f);
+            }
+            RecordProperty("native_uk_forge_turn_steps", checked);
             RecordProperty("native_uk_forge_ledge_offset_milliyards", static_cast<int>(offset * 1000));
             RecordProperty("native_uk_forge_ramp_support_starts", 2);
             RecordProperty("native_uk_stair_climb_subdivisions", diagnostic.ClimbSubdivisions);
@@ -5941,16 +5967,24 @@ protected:
         EXPECT_FALSE(pickup->GetTarget());
         drake->GetThreatMgr().AddThreat(_player, 100.0f);
         ASSERT_TRUE(drake->Attack(_player, true));
+        drake->GetThreatMgr().Update(ThreatManager::THREAT_UPDATE_INTERVAL);
+        ASSERT_EQ(drake->GetThreatMgr().GetLastVictim(), _player);
         EXPECT_FALSE(trigger->IsActive());
         handler->GetThreatMgr().AddThreat(rogue, 500.0f);
         ASSERT_TRUE(handler->Attack(rogue, true));
         ASSERT_EQ(handler->GetVictim(), rogue);
+        handler->GetThreatMgr().Update(ThreatManager::THREAT_UPDATE_INTERVAL);
+        ASSERT_EQ(handler->GetThreatMgr().GetLastVictim(), rogue);
         EXPECT_EQ(pickup->GetTarget(), handler);
         EXPECT_EQ(current->Get(), drake);
         drake->AttackStop();
         drake->GetThreatMgr().AddThreat(hunter, 1000.0f);
         ASSERT_TRUE(drake->Attack(hunter, true));
         ASSERT_EQ(drake->GetVictim(), hunter);
+        ASSERT_EQ(drake->GetThreatMgr().GetLastVictim(), _player);
+        EXPECT_EQ(pickup->GetTarget(), handler);
+        drake->GetThreatMgr().Update(ThreatManager::THREAT_UPDATE_INTERVAL);
+        ASSERT_EQ(drake->GetThreatMgr().GetLastVictim(), hunter);
         EXPECT_TRUE(trigger->IsActive());
         EXPECT_EQ(pickup->GetTarget(), drake);
         order->Set({handler->GetGUID()});
@@ -5963,6 +5997,33 @@ protected:
         ASSERT_TRUE(_supportGroup->SetFixtureMemberFlags(rogue->GetGUID(), MEMBER_FLAG_MAINTANK));
         ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
         EXPECT_FALSE(pickup->GetTarget());
+
+        // Return the tank assignment to the warrior. Supply a defensive stance and hit
+        // budget for this deterministic success case, never the taunt aura or transfer.
+        ASSERT_TRUE(_supportGroup->SetFixtureMemberFlags(rogue->GetGUID(), 0));
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        _player->SetShapeshiftForm(FORM_DEFENSIVESTANCE);
+        _player->m_modSpellHitChance = 17.0f;
+        _player->SetFacingToObject(drake);
+        _player->SetSelection(handler->GetGUID());
+        auto& threat = drake->GetThreatMgr();
+        auto original = threat.GetThreat(hunter, true);
+        ASSERT_GT(original, threat.GetThreat(_player, true));
+        ASSERT_EQ(pickup->GetTarget(), drake);
+        ASSERT_TRUE(pickup->isPossible());
+        ASSERT_TRUE(pickup->Execute(Event{}));
+        _player->m_Events.Update(1);
+        NativeSupportSpellTick::Update(*_player, 1);
+        ASSERT_TRUE(drake->HasAura(355, _player->GetGUID()));
+        EXPECT_FALSE(handler->HasAura(355, _player->GetGUID()));
+        EXPECT_EQ(threat.GetCurrentVictim(), _player);
+        EXPECT_GE(threat.GetThreat(_player, true), original);
+        EXPECT_EQ(threat.GetThreat(hunter, true), original);
+        EXPECT_EQ(_player->GetTarget(), handler->GetGUID());
+        EXPECT_EQ(current->Get(), drake);
+        EXPECT_FALSE(pickup->GetTarget());
+        EXPECT_GT(_player->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(355)), 0u);
+        RecordProperty("native_drake_pickup_spell", 355);
     }
 
     void CheckUkDrakeHall(NativeUkPopulation& scene, std::uint8_t difficulty)
@@ -9514,6 +9575,38 @@ protected:
         }
         _player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
         EXPECT_FALSE(action->GetTarget());
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        struct SightScope
+        {
+            float Before = sPlayerbotAIConfig.SightDistance;
+            ~SightScope() { sPlayerbotAIConfig.SightDistance = Before; }
+        } sight;
+        sPlayerbotAIConfig.SightDistance = 60.0f;
+        _player->setPowerType(POWER_RUNIC_POWER);
+        _player->SetMaxPower(POWER_RUNIC_POWER, 1000);
+        ASSERT_FALSE(loose->IsImmunedToSpell(sSpellMgr->GetSpellInfo(56222)));
+        _player->m_modSpellHitChance = 17.0f;
+        _player->SetFacingToObject(loose);
+        _player->SetSelection(boss->GetGUID());
+        auto& threat = loose->GetThreatMgr();
+        auto prior = threat.GetThreat(healer, true);
+        ASSERT_GT(prior, threat.GetThreat(_player, true));
+        ASSERT_EQ(action->GetTarget(), loose);
+        ASSERT_TRUE(action->isPossible());
+        ASSERT_TRUE(action->Execute(Event{}));
+        _player->m_Events.Update(1);
+        NativeSupportSpellTick::Update(*_player, 1);
+        ASSERT_TRUE(loose->HasAura(56222, _player->GetGUID()));
+        EXPECT_FALSE(other->HasAura(56222, _player->GetGUID()));
+        EXPECT_EQ(threat.GetCurrentVictim(), _player);
+        EXPECT_GE(threat.GetThreat(_player, true), prior);
+        EXPECT_EQ(threat.GetThreat(healer, true), prior);
+        EXPECT_EQ(_player->GetTarget(), boss->GetGUID());
+        EXPECT_EQ(current->Get(), boss);
+        EXPECT_FALSE(action->GetTarget());
+        EXPECT_GT(_player->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(56222)), 0u);
+        RecordProperty("native_skeleton_pickup_spell", 56222);
     }
 
     void CheckNativeUkDalronnWave(PlayerbotAI* ai, Creature* dalronn, Creature* skarvald)

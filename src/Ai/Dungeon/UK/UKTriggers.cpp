@@ -313,6 +313,16 @@ uint32 UkSkeletonTauntSpell(Player* bot)
 
 namespace
 {
+// EffectTaunt compares the native threat victim, which can differ from
+// Attack() until the next threat update. Do not spend a cooldown while
+// that selection still belongs to the tank or another party member.
+bool UkPickupVictim(Creature& enemy, Player* victim)
+{
+    return victim && enemy.GetVictim() == victim && enemy.GetThreatMgr().GetLastVictim() == victim &&
+           !enemy.HasAuraType(SPELL_AURA_MOD_TAUNT) && !enemy.IsCrowdControlled() &&
+           !enemy.HasBreakableByDamageCrowdControlAura();
+}
+
 // Current heroic duo only. Retain the original summon owner after the
 // first death. A ghost can summon but never becomes an attack target.
 Unit* SelectDalronnMinion(PlayerbotAI* ai, SpellInfo const* taunt)
@@ -393,9 +403,10 @@ Unit* SelectDalronnMinion(PlayerbotAI* ai, SpellInfo const* taunt)
             auto* add = map->GetCreature(guid);
             if (!wave(add) || !source || source->GetOwner() != add || !add->IsAlive() || !add->IsInWorld() ||
                 add->IsDuringRemoveFromWorld() || !add->IsAIEnabled || !add->AI() || add->IsInEvadeMode() ||
-                add->IsControlledByPlayer() || add->GetCharmerGUID() || add->GetVictim() != victim ||
-                !add->IsEngagedBy(victim) || !add->IsInCombatWith(victim) || !add->InSamePhase(bot) ||
-                !add->isTargetableForAttack() || !bot->IsValidAttackTarget(add) || add->IsCrowdControlled() ||
+                add->IsControlledByPlayer() || add->GetCharmerGUID() ||
+                (taunt ? !UkPickupVictim(*add, victim) : add->GetVictim() != victim) || !add->IsEngagedBy(victim) ||
+                !add->IsInCombatWith(victim) || !add->InSamePhase(bot) || !add->isTargetableForAttack() ||
+                !bot->IsValidAttackTarget(add) || add->IsCrowdControlled() ||
                 add->HasBreakableByDamageCrowdControlAura() ||
                 !bot->IsWithinDistInMap(add, taunt ? taunt->GetMaxRange(false) : 30.0f) ||
                 !bot->IsWithinLOSInMap(add) || (taunt && !PlayerbotPve::AllowPveRunWaitingSpell(*ai, taunt->Id, add)))
@@ -458,7 +469,7 @@ Unit* SelectUkDrakePickup(PlayerbotAI* ai)
         for (auto const& [guid, reference] : sources)
         {
             auto* enemy = bot->GetMap()->GetCreature(guid);
-            if (!enemy || !reference || reference->GetOwner() != enemy || enemy->GetVictim() != victim ||
+            if (!enemy || !reference || reference->GetOwner() != enemy || !UkPickupVictim(*enemy, victim) ||
                 !UkDrakeHall::OriginalSource(enemy->GetEntry(), enemy->GetSpawnId()))
                 continue;
             bool drake = enemy->GetEntry() == 24083;
@@ -466,10 +477,8 @@ Unit* SelectUkDrakePickup(PlayerbotAI* ai)
                 !enemy->IsAIEnabled || !enemy->AI() || enemy->IsDuringRemoveFromWorld() || enemy->IsInEvadeMode() ||
                 enemy->IsEvadingAttacks() || enemy->GetCharmerOrOwnerGUID() || enemy->IsControlledByPlayer() ||
                 enemy->GetTransport() || enemy->GetVehicle() || !enemy->IsEngagedBy(victim) ||
-                !enemy->IsInCombatWith(victim) || !enemy->InSamePhase(bot) || enemy->IsCrowdControlled() ||
-                enemy->HasBreakableByDamageCrowdControlAura() || enemy->HasAuraType(SPELL_AURA_MOD_TAUNT) ||
-                !bot->IsValidAttackTarget(enemy) || !bot->IsWithinDistInMap(enemy, info->GetMaxRange(false)) ||
-                !bot->IsWithinLOSInMap(enemy) ||
+                !enemy->IsInCombatWith(victim) || !enemy->InSamePhase(bot) || !bot->IsValidAttackTarget(enemy) ||
+                !bot->IsWithinDistInMap(enemy, info->GetMaxRange(false)) || !bot->IsWithinLOSInMap(enemy) ||
                 FindNativeThreatTarget(victim, {574, enemy->GetEntry(), "instance_utgarde_keep",
                                                 NativeThreatSourceKind::Spawn, enemy->GetSpawnId()}) != enemy ||
                 static_cast<Unit&>(*enemy).IsImmunedToSpell(info, bot) ||
@@ -535,7 +544,7 @@ Unit* SelectUkSkeletonPickup(PlayerbotAI* ai)
                 add->ToTempSummon()->GetSummonerGUID() != boss->GetGUID() || !add->IsAIEnabled || !add->AI() ||
                 add->GetScriptName() != "npc_vrykul_skeleton" || add->IsDuringRemoveFromWorld() ||
                 add->IsInEvadeMode() || add->IsControlledByPlayer() || add->GetCharmerGUID() ||
-                add->GetVictim() != victim || !add->IsEngagedBy(victim) || !add->IsInCombatWith(victim) ||
+                !UkPickupVictim(*add, victim) || !add->IsEngagedBy(victim) || !add->IsInCombatWith(victim) ||
                 !add->IsAlive() || !add->InSamePhase(bot) || add->HasUnitFlag2(UNIT_FLAG2_FEIGN_DEATH) ||
                 add->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE) || !add->isTargetableForAttack() ||
                 !bot->IsValidAttackTarget(add) || !bot->IsWithinDistInMap(add, info->GetMaxRange(false)) ||

@@ -14,6 +14,7 @@
 #include <string_view>
 
 #include "PveOnyxiaWarderPlan.h"
+#include "PveOnyxiaWarderThreat.h"
 
 namespace PlayerbotPve::OnyxiaWarder
 {
@@ -126,7 +127,14 @@ enum class Hold
     NoHealing,
     Lethal,
     DamageGap,
-    ThreatReview
+    ThreatReview,
+    ScheduleUnknown,
+    Reserved,
+    ThreatUnknown,
+    ThreatConflict,
+    Redirect,
+    Stance,
+    AwaitTankThreat
 };
 
 struct Decision
@@ -137,6 +145,7 @@ struct Decision
     unsigned AtMs = 0;
     std::array<Survival, 2> Tanks{};
     std::uint64_t PrimaryRemaining = 0;
+    Review Safety;
 };
 
 inline Decision Decide(Plan const& plan, unsigned mode)
@@ -231,6 +240,48 @@ inline Decision Decide(Plan const& plan, unsigned mode)
         return stop(Hold::DamageGap, primary.Tank, primary.Warder, WindowMs);
     return stop(Hold::ThreatReview, primary.Tank, primary.Warder);
 }
+// Preserve earlier rejection reasons. Even complete demand evidence cannot
+// replace a real tank hit, a current victim or a scoped dispatch grant.
+inline void ApplyReview(Decision& out, Review const& review)
+{
+    out.Safety = review;
+    if (out.Reason != Hold::ThreatReview)
+        return;
+    if (review.Cooldowns == Schedule::Busy)
+    {
+        out.Actor = review.ReservedActor;
+        out.Reason = Hold::Reserved;
+        return;
+    }
+    if (review.Cooldowns != Schedule::Idle)
+    {
+        out.Reason = Hold::ScheduleUnknown;
+        return;
+    }
+    out.Reason = Hold::ThreatUnknown;
+    switch (review.Situation)
+    {
+        case Threat::Redirect:
+            out.Reason = Hold::Redirect;
+            break;
+        case Threat::Occupied:
+            out.Reason = Hold::ThreatConflict;
+            break;
+        case Threat::Stance:
+            out.Reason = Hold::Stance;
+            break;
+        case Threat::MeasuredDemand:
+            if (review.Targets[0].Tank == out.Actor && review.Targets[0].Enemy == out.Target &&
+                review.Targets[0].RequiredThrowDamage() &&
+                (!review.Targets[1].Tank || review.Targets[1].RequiredThrowDamage()))
+                out.Reason = Hold::AwaitTankThreat;
+            return;
+        default:
+            return;
+    }
+    out.Actor = review.ConflictActor;
+}
+
 }  // namespace PlayerbotPve::OnyxiaWarder
 
 #endif

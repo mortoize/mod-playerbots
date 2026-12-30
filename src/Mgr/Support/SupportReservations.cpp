@@ -8,6 +8,8 @@
 
 #include <iterator>
 
+#include "ThreatRedirectWitness.h"
+
 namespace PlayerbotPve
 {
 void SupportReservations::SetContext(GroupContextKey const& context)
@@ -525,8 +527,8 @@ void SupportReservations::Expire(Milliseconds now)
         else if (!IsTerminal(task.State) && !task.CastIncarnation &&
                  (task.PreparedIncarnation ? now >= task.EffectWindow.End : now >= task.CastWindow.End))
         {
-            // An unstarted offer spent neither the druid's cooldown nor the shared corpse claim.
-            if (task.Family == AbilityFamily::Rebirth && !task.PreparedIncarnation)
+            // Release just this unused offer or opener. A tank swap can require the same caster again.
+            if ((task.Family == AbilityFamily::Rebirth && !task.PreparedIncarnation) || UnspentThreatOpener(task))
                 CancelSource(task, SupportReason::Expired);
 
             task.State = TaskState::Expired;

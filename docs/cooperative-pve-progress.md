@@ -1,10 +1,10 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2026-12-30 21:10 UTC
+Frissítve 2026-12-30 21:31 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1296 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 50 célzott harci teszt, három külön útvonal- és képességpróba és két Onyxia-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1304 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 50 célzott harci teszt, három külön útvonal- és képességpróba és két Onyxia-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -116,6 +116,15 @@ A 3236646 változattal az ellenőrzött ötös hat műhelyharcot élt túl. Nyol
 - Onyxia őreinél a mérés 12 másodpercre számolja a két tank sérüléseit és a gyógyításokat. A sebzés megelőzi az azonos időben érkező gyógyítást, a túlgyógyítás elvész. A fenyegetés és a cooldownok ellenőrzése még hátravan.
 - A Divine Guardian és a Mana Tide az ember által már védett vagy ellátott tagokat külön ellenőrzi. A totem tényleges helyét és az átfedést a bot a varázslás előtt is vizsgálja. A manával nem rendelkező harcos az életerő feltöltése után befejezheti a pihenést a kettős hatású ételnél.
 - A normál és heroic RDF-jelöltek közül a rendszer kereshet másik mágust, ha egy korán befejezett Frostbolt után a következőre már nem jutna mana a tartalékon felül. A csere megtartja a szint-, frakció-, felszerelés- és hozzáférési feltételeket. Önmagában nem igazol teljes harci kapacitást.
+
+## Fenyegetés, tankmentés és a műhely kanyarja
+
+A 15555bd teljes szerverpróbáján mind az öt bot túlélte a nyitóharcot és az első három műhelyharcot. A következő kanyarban 150 másodpercig ugyanott álltak. A 512 megfigyelésből egyikben sem volt aktív mozgási feladat. A szerverpróbát ott leállítottuk, így az új járőrkezelés és a második kovácsmester előtti helyezkedés ellenőrzése nyitott.
+
+- A kanyar rögzített kezdőpontjából az egyyardos útvonal tényleges hossza csak 0,989 yard volt. A köztes lépéshosszak és a navigációs háló sarkai külön próbálhatók a helyi terepen. A három kezdőpontból összesen kilenc szakaszt ellenőriztünk. A lejtés, magasság, ütközés és ellenséges közelség ellenőrzése megmarad. A geometriai próba nem ad mozgási vagy harci engedélyt.
+- A Taunt első próbáján hiába került fel az aura, a tank fenyegetése csak 110 volt a vadász 1000 pontjával szemben. A kiosztás most megvárja az aktuális áldozat és a fenyegetési lista egyezését. A normál és heroic próba a harcos Taunt és a Death Knight Dark Command képességét ténylegesen végrehajtja. A találati bónusz, a harcos állása, az eredeti fenyegetés és a helyezkedés a teszt bemenete.
+- A játékos által átvett bot helyett új MD-felelős választható. Másik emberi tankra átváltva a korábbi, el sem indult Tricks lejárta után ugyanaz a rogue ismét kijelölhető. Kézi rendelést és megkezdett varázslást ezek a szabályok nem szabadítanak fel.
+- Az Onyxia-őrök támadása előtt a modell külön számol az egyes tankok fenyegetési igényével, az aktív átirányításokkal és a foglalt képességekkel. A támadás indításához és a sebzők belépéséhez még szükséges a valódi tanktalálat és a célpont ellenőrzése.
 
 ## Ötfős és raidcsapatok
 

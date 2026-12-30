@@ -85,15 +85,6 @@ struct PveRouteCapture
     std::optional<OnyxiaWarder::Decision> Warder;
 };
 
-struct PveRouteApproachDiagnostic
-{
-    std::string_view Reason = "unknown";
-    std::uint64_t Actor = 0;
-    std::uint64_t Blocker = 0;
-    std::uint16_t Goal = 0;
-    PveGroundPathDiagnostic Ground;
-};
-
 // Full current native pull assessment plus exact tank-only geometry. No movement is dispatched.
 std::optional<PveEntranceMusterObservation> ObservePveOpeningContact(
     Map& map, PveStagedRunFrame const& frame, std::optional<std::array<float, 3>> fixedDestination = std::nullopt);

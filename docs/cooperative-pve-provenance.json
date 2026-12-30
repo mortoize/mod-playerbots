@@ -7614,6 +7614,74 @@
         "tests/PveFormationPlannerTest.cpp"
       ],
       "behavior": "Using the module opening forecast and measured spell costs, search only the currently eligible pool for later casters after an unfunded first completion. Preserve native lock, team and level checks and never promote capacity based on a replacement."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK pickup threat selection agreement",
+      "paths": [
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Combat/ThreatManager.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Dungeon/UK/UKTriggers.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "EffectTaunt checks the current threat victim before matching highest threat. Wait for GetLastVictim and GetVictim agreement and verify 355 after native interval update, including selection, cooldown, aura and retained victim threat."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Onyxia first threat and cooldown review",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Combat/ThreatManager.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "data/sql/base/db_world/spell_threat.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveOnyxiaWarderThreat.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveOnyxiaWarderDecision.h"
+      ],
+      "behavior": "Apply native school, spell, and owner modifiers to 57755 challenge and unsplit assisting threat. Require fresh reservations and stance. Do not equate opening forecasts with a landed tank hit."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Unspent MD and Tricks assignment handoff",
+      "paths": [
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Combat/ThreatManager.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/AutomaticThreatSupport.cpp",
+        "src/Mgr/Support/AutomaticThreatSupport.h",
+        "src/Mgr/Support/SupportReservations.cpp",
+        "src/Mgr/Support/ThreatRedirectWitness.h"
+      ],
+      "behavior": "Only release unused module offers when native session ownership or tank assignment changes. Follow existing GroupRosterRuntime, GroupSupportMgr and SupportEffectObserver evidence, never erase a cast or infer player control from residual AI."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Utgarde forge turn path probing",
+      "paths": [
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp",
+        "src/server/game/Maps/Map.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Compare actual endpoints against the arrival radius at the recorded 255.975 turn, with bounded native path probes and per-yard climb and height checks. Preserve the observed route failure in the test trace."
     }
   ],
   "external_modules_added": [],

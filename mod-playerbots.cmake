@@ -23,6 +23,7 @@ set_property(GLOBAL APPEND PROPERTY ACORE_MODULE_TEST_SOURCES
   "${CMAKE_CURRENT_LIST_DIR}/tests/PveGroundTaskWindowTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/PveActionDelayTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/IccBpcPolicyTest.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/tests/PveOnyxiaWarderThreatTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/TideCoveragePolicyTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/PveOnyxiaWarderDecisionTest.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/tests/PveOnyxiaWarderPlanTest.cpp"

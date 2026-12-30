@@ -2295,6 +2295,16 @@ protected:
                     {
                         trace << ",goal=" << progress->Goal << ",task=" << progress->TaskId
                               << ",authorized=" << progress->TaskAuthorized;
+                        if (progress->Stop && !progress->Forge)
+                        {
+                            auto const& stop = *progress->Stop;
+                            auto const& ground = stop.Ground;
+                            trace << ",stop=" << stop.Reason << ",actor=" << stop.Actor << ",blockedBy=" << stop.Blocker
+                                  << ",ground=" << ground.Reason << ",pathType=" << ground.PathType
+                                  << ",goalX=" << ground.Destination[0] << ",goalY=" << ground.Destination[1]
+                                  << ",endX=" << ground.Point[0] << ",endY=" << ground.Point[1]
+                                  << ",length=" << ground.Length;
+                        }
                         if (progress->Forge)
                         {
                             auto const& forge = *progress->Forge;

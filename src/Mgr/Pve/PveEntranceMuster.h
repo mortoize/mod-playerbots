@@ -70,9 +70,19 @@ struct PveForgeContactEstimate
     std::string_view Step = "observing";
 };
 
+struct PveRouteApproachDiagnostic
+{
+    std::string_view Reason = "unknown";
+    std::uint64_t Actor = 0;
+    std::uint64_t Blocker = 0;
+    std::uint16_t Goal = 0;
+    PveGroundPathDiagnostic Ground;
+};
+
 // Copied owner-map diagnostics only; never refreshes, creates, authorizes or executes a task.
 struct PveRouteProgressDiagnostic
 {
+    std::optional<PveRouteApproachDiagnostic> Stop;
     std::uint16_t Goal = 0;
     bool ResumedClearedOpening = false;
     std::optional<std::array<float, 3>> Destination;

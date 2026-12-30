@@ -48,12 +48,16 @@
 #include "PveUkPrince.h"
 #include "SmartAI.h"
 #include "SmartScript.h"
+#include "SpellAuras.h"
 #include "SpellHistory.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "SupportCapability.h"
 #include "SupportMageDamageDoneStage.h"
 #include "SupportMageDamageTakenStage.h"
+#include "SupportReservations.h"
+#include "SupportSpellModifierEligibility.h"
+#include "ThreatManager.h"
 #include "WaitForAttackStrategy.h"
 #include "WaypointMgr.h"
 #include "World.h"
@@ -2525,6 +2529,193 @@ std::optional<OnyxiaWarder::Plan> PlanWarders(Map& map, PveOnyxiaWarderContact c
     return plan;
 }
 
+// As in ObserveOpeningCooldownSchedule, inspect the existing shared ledger.
+// Do not bind a new ledger, refresh a task, or cancel another support assignment.
+void WarderSchedule(OnyxiaWarder::Review& review, PveStagedRunFrame const& frame, GroupRosterSnapshot const& roster,
+                    std::span<Player* const> party)
+{
+    if (!sPlayerbotAIConfig.GroupSupportEnabled || !roster.Raid || roster.GroupGuid != frame.Group ||
+        roster.RaidDifficulty != frame.Difficulty || roster.Members.size() != party.size() ||
+        party.size() != frame.Members.size() || !frame.IsCurrent(MonotonicNow()))
+        return;
+    std::shared_ptr<SupportReservations> ledger;
+    for (unsigned i = 0; i < party.size(); ++i)
+    {
+        auto* ai = sPlayerbotsMgr.GetLifecycleAI(party[i]);
+        auto const& expected = frame.Members[i].Actor;
+        if (!ai || CapturePveActor(party[i], ai) != expected.Ticket.Actor)
+            return;
+        auto& state = ai->GetSupportState();
+        auto const& current = state.Reservations();
+        if (!current || (ledger && current != ledger) || state.ControlEpoch() != expected.AiControlEpoch ||
+            state.SpatialEpoch() != expected.AiSpatialEpoch ||
+            state.CaptureControlAuthority() != expected.ControlAuthority ||
+            state.CapturePveAuthority() != expected.Authority)
+            return;
+        if (state.Intent() || state.DueIntent())
+        {
+            review.Cooldowns = OnyxiaWarder::Schedule::Busy;
+            review.ReservedActor = expected.Ticket.Actor.Guid;
+            return;
+        }
+        ledger = current;
+    }
+    if (!ledger || ledger->Size() > SupportReservations::MaximumTasks)
+        return;
+    auto const& context = ledger->Context();
+    if (!context.IsValid() || context.GroupGuid != frame.Group || context.MapId != frame.ProfileId ||
+        context.InstanceId != frame.Instance || context.WorldRosterRevision != roster.Revision)
+        return;
+    for (auto const& task : ledger->Snapshot())
+        switch (task.State)
+        {
+            case TaskState::Completed:
+            case TaskState::Cancelled:
+            case TaskState::Expired:
+                break;
+            case TaskState::Proposed:
+            case TaskState::Reserved:
+            case TaskState::Armed:
+            case TaskState::Due:
+            case TaskState::Executing:
+            case TaskState::Observed:
+            case TaskState::Blocked:
+                review.Cooldowns = OnyxiaWarder::Schedule::Busy;
+                review.ReservedActor = task.Token.Actor.Guid;
+                review.ReservedFamily = static_cast<unsigned>(task.Family);
+                return;
+            default:
+                return;
+        }
+    review.Cooldowns = OnyxiaWarder::Schedule::Idle;
+}
+
+// ThreatManager::CalculateModifiedThreat, Player::ApplySpellMod and
+// Spell::HandleThreatSpells. Do not call ApplySpellMod: it can consume charges.
+std::optional<OnyxiaWarder::Coefficients> WarderCoefficients(Player& player, unsigned id, bool heal)
+{
+    auto const* info = sSpellMgr->GetSpellInfo(id);
+    if (!info || info->IsPositive() != heal || !WarderSpellAvailable(player, *info) ||
+        info->HasAttribute(SPELL_ATTR1_NO_THREAT) || info->HasAttribute(SPELL_ATTR3_SUPPRESS_TARGET_PROCS) ||
+        player.GetSpellModOwner() != &player || !info->SchoolMask || (info->SchoolMask & (info->SchoolMask - 1)))
+        return {};
+    OnyxiaWarder::Coefficients coeff;
+    coeff.School = player.GetTotalAuraMultiplierByMiscMask(SPELL_AURA_MOD_THREAT, info->SchoolMask);
+    if (auto const* entry = sSpellMgr->GetSpellThreatEntry(id))
+    {
+        if (entry->apPctMod != 0.0f)
+            return {};
+        coeff.Spell = entry->pctMod;
+        coeff.Initial = static_cast<float>(entry->flatMod);
+    }
+    else if (!info->HasAttribute(SPELL_ATTR0_CU_NO_INITIAL_THREAT))
+        coeff.Initial = static_cast<float>(info->SpellLevel);
+    auto const& modifiers = player.GetSpellModList(SPELLMOD_THREAT);
+    if (modifiers.size() > 256)
+        return {};
+    for (auto const* mod : modifiers)
+    {
+        if (!mod || mod->op != SPELLMOD_THREAT)
+            return {};
+        auto affected = ObserveSupportSpellModifierEligibility(*info, *mod);
+        if (!affected)
+            return {};
+        if (!*affected)
+            continue;
+        if ((mod->ownerAura && mod->ownerAura->IsUsingCharges()) || mod->type != SPELLMOD_PCT)
+            return {};
+        coeff.Modifier += static_cast<float>(mod->value) / 100.0f;
+        if (!std::isfinite(coeff.Modifier) || coeff.Modifier <= 0)
+            return {};
+    }
+    return coeff.Valid() ? std::optional{coeff} : std::nullopt;
+}
+
+void WarderThreat(OnyxiaWarder::Review& review, OnyxiaWarder::Plan const& plan, std::span<Player* const> party,
+                  std::array<Player*, 2> const& tanks, std::span<Creature* const> live)
+{
+    using OnyxiaWarder::Threat;
+    if (plan.UnassignedRisk)
+        return;
+    for (auto* player : party)
+    {
+        auto const& mgr = player->GetThreatMgr();
+        // AutomaticThreatSupport::ThreatOpenerAvailable and SupportEffectObserver::ActiveRedirect
+        // require live caster redirection. Inspect all party members, including the two tanks.
+        if (mgr.HasRedirects() || player->HasAura(57933) || player->HasAura(34477) || player->HasAura(57934))
+        {
+            review.Situation = Threat::Redirect;
+            review.ConflictActor = player->GetGUID().GetRawValue();
+            return;
+        }
+        if (mgr.IsThreateningAnyone(true) || player->HasAuraType(SPELL_AURA_MOD_TOTAL_THREAT))
+        {
+            review.Situation = Threat::Occupied;
+            review.ConflictActor = player->GetGUID().GetRawValue();
+            return;
+        }
+    }
+    for (unsigned t = 0; t < 2; ++t)
+    {
+        auto const& load = plan.Loads[t];
+        if (!load.Tank)
+            continue;
+        auto enemy = std::find_if(live.begin(), live.end(),
+                                  [&](auto* unit) { return unit->GetGUID().GetRawValue() == load.Warder; });
+        if (enemy == live.end() || load.Tank != tanks[t]->GetGUID().GetRawValue())
+            return;
+        auto const& mgr = (*enemy)->GetThreatMgr();
+        if (!mgr.CanHaveThreatList() || !mgr.IsThreatListEmpty(true) || mgr.GetFixateTarget() ||
+            (*enemy)->HasAuraType(SPELL_AURA_MOD_TAUNT) || (*enemy)->GetVictim() || (*enemy)->IsEngaged())
+        {
+            review.Situation = Threat::Occupied;
+            review.ConflictActor = load.Warder;
+            return;
+        }
+        auto& tank = *tanks[t];
+        if (tank.getClass() != CLASS_WARRIOR || tank.GetShapeshiftForm() != FORM_DEFENSIVESTANCE)
+        {
+            review.Situation = Threat::Stance;
+            review.ConflictActor = load.Tank;
+            return;
+        }
+        auto coeff = WarderCoefficients(tank, PveHeroicThrow, false);
+        if (!coeff || coeff->Initial != 0 || !load.ThrowAvailable)
+            return;
+        auto& row = review.Targets[t];
+        row.Tank = load.Tank;
+        row.Enemy = load.Warder;
+        row.ThreatPerThrowDamage = coeff->Modified(1.0f);
+    }
+    auto project = [&](OnyxiaWarder::Cast const& cast, bool heal)
+    {
+        auto found = std::find_if(party.begin(), party.end(),
+                                  [&](auto* actor) { return actor->GetGUID().GetRawValue() == cast.Actor; });
+        if (found == party.end() || !OnyxiaWarder::Timed(cast))
+            return false;
+        auto coeff = WarderCoefficients(**found, cast.Spell, heal);
+        if (!coeff)
+            return false;
+        auto row = OnyxiaWarder::ProjectThreat(cast, *coeff, heal, heal && (*found)->getClass() == CLASS_PALADIN);
+        if (!row)
+            return false;
+        review.Targets[0].Include(*row);
+        if (heal && plan.Loads[1].Tank)
+            review.Targets[1].Include(*row);
+        return true;
+    };
+    for (auto const& row : plan.Healing.Assignments)
+        if (!project(row, true))
+            return;
+    for (auto const& row : plan.PrimaryDamage)
+        if (!project(row, false))
+            return;
+    if (plan.Blocked.empty() && plan.NoStrategy.empty() && plan.Unmeasured.empty() &&
+        plan.Healing.Assignments.size() + plan.PrimaryDamage.size() + 2 == party.size() &&
+        review.Targets[0].RequiredThrowDamage() && (!plan.Loads[1].Tank || review.Targets[1].RequiredThrowDamage()))
+        review.Situation = Threat::MeasuredDemand;
+}
+
 std::optional<PveOnyxiaWarderContact> InspectWarders(Map& map, PveStagedRunFrame const& frame,
                                                      std::span<Player* const> party, std::uint32_t phase,
                                                      PveRouteApproachDiagnostic const& stop,
@@ -2725,7 +2916,13 @@ std::optional<PveOnyxiaWarderContact> InspectWarders(Map& map, PveStagedRunFrame
     {
         out.Opening = PlanWarders(map, out, party, tanks, live);
         if (out.Opening)
+        {
             out.Evaluation = OnyxiaWarder::Decide(*out.Opening, frame.Difficulty);
+            OnyxiaWarder::Review review;
+            WarderSchedule(review, frame, roster, party);
+            WarderThreat(review, *out.Opening, party, tanks, live);
+            OnyxiaWarder::ApplyReview(out.Evaluation, review);
+        }
     }
     out.SampledAt = MonotonicNow();
     if (out.SampledAt < started || out.SampledAt - started > 250 ||
