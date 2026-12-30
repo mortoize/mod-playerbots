@@ -2243,7 +2243,12 @@ protected:
                         PveRouteCapture capture;
                         auto forward = ObservePveRouteApproach(*map, *frame, std::nullopt, &stop, &capture);
                         trace << ",forward=" << bool(forward) << ",stop=" << stop.Reason << ",goal=" << stop.Goal
-                              << ",blocker=" << stop.Blocker;
+                              << ",blocker=" << stop.Blocker << ",actor=" << stop.Actor
+                              << ",ground=" << stop.Ground.Reason << ",pathType=" << stop.Ground.PathType
+                              << ",height=" << stop.Ground.ObservedHeight << ",length=" << stop.Ground.Length
+                              << ",destination=" << stop.Ground.Destination[0] << '/' << stop.Ground.Destination[1]
+                              << '/' << stop.Ground.Destination[2] << ",point=" << stop.Ground.Point[0] << '/'
+                              << stop.Ground.Point[1] << '/' << stop.Ground.Point[2];
                         if (capture.Report)
                             trace << ",cohesion=" << int(capture.Report->Cohesion)
                                   << ",opening=" << int(capture.Report->OpeningPack.State)

@@ -132,6 +132,7 @@ struct RouteProgress
     Milliseconds LastForgeStep = 0;
     std::uint64_t ForgeTarget = 0;
     std::uint64_t HallBlocker = 0;
+    PveLaterForgeWatch LaterForge{};
     PveUkDrakeWatch Drake{};
     std::optional<PveForgeContactEstimate> Forge = std::nullopt;
 };
@@ -293,6 +294,8 @@ std::optional<PveForgeContactEstimate> ObserveForgeContact(Map& map, PveStagedRu
 
 struct MusterBoard
 {
+    PveForgePullWindow Pull;
+    std::optional<PveStagedRunFrame> PullSource;
     std::uint64_t Incarnation = 0;
     std::map<std::uint64_t, std::shared_ptr<MusterTask>> Actors;
     std::map<PveId, RouteProgress> Routes;
@@ -571,6 +574,34 @@ void UpdatePveEntranceMuster(Map& map)
                     observation = std::move(step);
                 }
             }
+            // A failed path toward forge two or three need not require the first NPC in grid traversal
+            // order to be killed. A verified throw at the ordered master can leave the entire group in place.
+            auto alternate =
+                blocked && !progress.ForgeTarget && !observation && capture.Report
+                    ? PveLaterForgeAlternative(*capture.Report, stop.Goal, stop.Reason, stop.Blocker, current)
+                    : 0;
+            bool watching = false;
+            if (alternate)
+            {
+                auto estimate = ObserveForgeContact(map, frame, alternate, capture);
+                auto step = estimate ? ObservePveForgeStep(map, frame, alternate, std::nullopt, *estimate, capture)
+                                     : std::nullopt;
+                if (step && step->RouteGoal == stop.Goal && step->OpeningPull && step->PullSpell == PveHeroicThrow &&
+                    step->Members.size() == 1 && step->Members.front().Path.Length == 0.0f)
+                {
+                    watching = true;
+                    if (progress.LaterForge.Observe(stop.Blocker, alternate, estimate->WorkerHelper,
+                                                    step->OpeningRosterAuthority, current))
+                    {
+                        // Only the task owns this throw. Do not retain it as a walking target on the next tick.
+                        forgeTarget = alternate;
+                        progress.Forge = std::move(estimate);
+                        observation = std::move(step);
+                    }
+                }
+            }
+            if (!watching)
+                progress.LaterForge = {};
             // No movement into the pack. Preserve the obstructed group destination
             // independently of the tank's stationary throw destination.
             auto blocker = capture.Drake ? capture.Drake->Blocker : 0;
@@ -800,6 +831,12 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
         bool cast = ready && frame->IsCurrent(MonotonicNow()) &&
                     IsPveGroundMovementSourceCurrent(ai, task->Movement->Source) &&
                     ai.CastSpell(task->PullSpell, target);
+        if (cast && IsPveForgeGoal(task->RouteGoal))
+            if (auto board = MusterPlans().Find(*player->FindMap()))
+            {
+                board->Pull = {task->Movement->Source.Actor.Guid, task->ForgeTarget, MonotonicNow()};
+                board->PullSource = task->Source;
+            }
         if (!cast)
             LOG_DEBUG("playerbots", "PvE route ranged contact rejected actor={} target={} dispatch={} ready={}",
                       task->Movement->Source.Actor.Guid, task->ForgeTarget, permitted, ready);
@@ -818,6 +855,36 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
 }
 
 }  // namespace
+
+bool HoldPveForgeChase(PlayerbotAI& ai, Unit const* target)
+{
+    auto* player = ai.GetBot();
+    auto* map = player ? player->FindMap() : nullptr;
+    if (!map || map->GetId() != 574 || !player->GetGroup() || !target || !target->IsCreature() ||
+        target->FindMap() != map || !target->IsAlive() || !target->IsInCombat() || !player->InSamePhase(target) ||
+        !sPlayerbotAIConfig.AutonomousPveEnabled || ai.GetMaster())
+        return false;
+    auto board = MusterPlans().Find(*map);
+    if (!board || !board->PullSource || board->Pull.Tank != player->GetGUID().GetRawValue() ||
+        board->Pull.Enemy != target->GetGUID().GetRawValue())
+        return false;
+    auto now = MonotonicNow();
+    auto* victim = target->GetVictim();
+    if (!board->Pull.Waiting(now, player->GetGUID().GetRawValue(), target->GetGUID().GetRawValue(),
+                             victim ? victim->GetGUID().GetRawValue() : 0, player->IsWithinMeleeRange(target)))
+    {
+        board->PullSource.reset();
+        return false;
+    }
+    auto frame = PveRunMapStore::Instance().Read(player->GetGroup()->GetGUID().GetRawValue(), map->GetId(),
+                                                 map->GetInstanceId(), now);
+    if (!frame || !HasSamePveStagedRunSource(*board->PullSource, *frame))
+    {
+        board->PullSource.reset();
+        return false;
+    }
+    return true;
+}
 
 bool IsPveForgeThrowDispatch(PlayerbotAI& ai, Unit const& target)
 {

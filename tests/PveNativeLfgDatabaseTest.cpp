@@ -35,6 +35,7 @@
 #include "PlayerbotMgr.h"
 #include "PlayerbotWorldThreadProcessor.h"
 #include "PveContentCatalog.h"
+#include "PveLfgDemand.h"
 #include "PveLfgProposal.h"
 #include "PveNativeAdmission.h"
 #include "PveNativeBindings.h"
@@ -259,6 +260,7 @@ protected:
         {
             if (_claimed.IsValid())
                 SharedPveActorClaims()->Release(_claimed);
+            ClearPveRandomDemand();
             PveReadinessStore::Instance().Clear();
             PlayerbotWorldThreadProcessor::instance().ClearQueue();
             if (_group)
@@ -634,11 +636,6 @@ TEST_F(PveNativeLfgDatabaseTest, ASingleBotAndAnExplicitHumanInputUseTheActualNa
     ASSERT_NE(_category, 0u);
     sRandomPlayerbotMgr.LfgDungeons[TEAM_ALLIANCE] = {_category};
     ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_DAMAGE));
-    ASSERT_TRUE(LfgJoinAction(_ais.front().get()).Execute(Event()));
-    PlayerbotWorldThreadProcessor::instance().Update(50);
-    EXPECT_EQ(sLFGMgr->GetState(_players.front()->GetGUID()), lfg::LFG_STATE_QUEUED);
-    EXPECT_EQ(sLFGMgr->GetRoles(_players.front()->GetGUID()), lfg::PLAYER_ROLE_DAMAGE);
-    EXPECT_EQ(sLFGMgr->GetSelectedDungeons(_players.front()->GetGUID()), lfg::LfgDungeonSet({_category}));
     ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_HEALER, true));
     EXPECT_FALSE(LfgJoinAction(_ais.back().get()).Execute(Event()));
     WorldPackets::LFG::LFGJoin packet{WorldPacket(CMSG_LFG_JOIN)};
@@ -647,9 +644,42 @@ TEST_F(PveNativeLfgDatabaseTest, ASingleBotAndAnExplicitHumanInputUseTheActualNa
     _players.back()->GetSession()->HandleLfgJoinOpcode(packet);  // Explicit fixture human input.
     EXPECT_EQ(sLFGMgr->GetState(_players.back()->GetGUID()), lfg::LFG_STATE_QUEUED);
     EXPECT_EQ(sLFGMgr->GetRoles(_players.back()->GetGUID()), lfg::PLAYER_ROLE_HEALER);
+    ObservePveRandomDemand(*_players.back(), _category);
+    ASSERT_TRUE(CanFillPveRandomDemand(*_players.front(), _category, lfg::PLAYER_ROLE_DAMAGE));
+    EXPECT_FALSE(CanFillPveRandomDemand(*_players.front(), _category, lfg::PLAYER_ROLE_HEALER));
+    ASSERT_TRUE(LfgJoinAction(_ais.front().get()).Execute(Event()));
+    PlayerbotWorldThreadProcessor::instance().Update(50);
+    EXPECT_EQ(sLFGMgr->GetState(_players.front()->GetGUID()), lfg::LFG_STATE_QUEUED);
+    EXPECT_EQ(sLFGMgr->GetRoles(_players.front()->GetGUID()), lfg::PLAYER_ROLE_DAMAGE);
+    EXPECT_EQ(sLFGMgr->GetSelectedDungeons(_players.front()->GetGUID()), lfg::LfgDungeonSet({_category}));
     EXPECT_FALSE(_players.front()->GetGroup());
     EXPECT_FALSE(_players.back()->GetGroup());
 }
+
+TEST_F(PveNativeLfgDatabaseTest, DepartedHumanDoesNotLeaveAStaleRandomSlotForASoloBot)
+{
+    _category = Category(DUNGEON_DIFFICULTY_NORMAL);
+    ASSERT_NE(_category, 0u);
+    sRandomPlayerbotMgr.LfgDungeons[TEAM_ALLIANCE] = {_category};
+    ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_DAMAGE));
+    ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_HEALER, true));
+    auto* human = _players.back();
+    auto* bot = _players.front();
+    WorldPackets::LFG::LFGJoin packet{WorldPacket(CMSG_LFG_JOIN)};
+    packet.Roles = lfg::PLAYER_ROLE_HEALER;
+    packet.Slots.push_back(_category);
+    human->GetSession()->HandleLfgJoinOpcode(packet);
+    ASSERT_EQ(sLFGMgr->GetState(human->GetGUID()), lfg::LFG_STATE_QUEUED);
+    ObservePveRandomDemand(*human, _category);
+    ASSERT_TRUE(CanFillPveRandomDemand(*bot, _category, lfg::PLAYER_ROLE_DAMAGE));
+    ASSERT_TRUE(LfgJoinAction(_ais.front().get()).Execute(Event()));
+    sLFGMgr->LeaveLfg(human->GetGUID());
+    EXPECT_FALSE(CanFillPveRandomDemand(*bot, _category, lfg::PLAYER_ROLE_DAMAGE));
+    PlayerbotWorldThreadProcessor::instance().Update(50);
+    EXPECT_EQ(sLFGMgr->GetState(bot->GetGUID()), lfg::LFG_STATE_NONE);
+    EXPECT_EQ(sLFGMgr->GetState(human->GetGUID()), lfg::LFG_STATE_NONE);
+}
+
 TEST_F(PveNativeLfgDatabaseTest, NativePassiveTalentLearningRevokesAnAlreadyQueuedAutomaticRole)
 {
     _category = Category(DUNGEON_DIFFICULTY_NORMAL);

@@ -11,6 +11,7 @@
 #include "ICCActions.h"
 #include "ICCEncounterContext.h"
 #include "ICCScripts.h"
+#include "IccLichKingNativePolicy.h"
 #include "IccLichKingPolicy.h"
 #include "IccTankHandoff.h"
 #include "NearestNpcsValue.h"
@@ -668,39 +669,8 @@ bool IccSindragosaFrostBombTrigger::IsActive()
 
 bool IccLichKingShadowTrapTrigger::IsActive()
 {
-    Unit* vdw = bot->FindNearestCreature(NPC_VALITHRIA_DREAMWALKER, 100.0f);
-    if (vdw)
-        return false;
-
     Unit* boss = AI_VALUE2(Unit*, "find target", "the lich king");
-    if (!boss)
-        return false;
-
-    bool hasPlague = botAI->HasAura("Necrotic Plague", bot);
-    if (hasPlague)
-        return false;
-
-    if (!PlayerbotAI::IsMainTank(bot))
-        return false;
-
-    if (boss->HealthBelowPct(65))
-        return false;
-
-    // search for all nearby traps
-    GuidVector npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-    std::vector<Unit*> nearbyTraps;
-
-    for (auto& npc : npcs)
-    {
-        Unit* unit = botAI->GetUnit(npc);
-        if (!unit || !unit->IsAlive())
-            continue;
-
-        if (unit->GetEntry() == NPC_SHADOW_TRAP && bot->GetExactDist2d(unit) < 11.0f)  // shadow trap
-            return true;
-    }
-
-    return false;
+    return !botAI->HasAura("Necrotic Plague", bot) && IccLichKingNativePolicy::TrapDanger(*bot, boss);
 }
 
 bool IccLichKingNecroticPlagueTrigger::IsActive()
@@ -734,7 +704,7 @@ bool IccLichKingAddsTrigger::IsActive()
     if (vdw)
         return false;
 
-    if (bot->HasAura(SPELL_HARVEST_SOUL_VALKYR))
+    if (bot->GetVehicle() || bot->IsFalling())
         return false;
 
     if (botAI->HasAura("Necrotic Plague", bot))

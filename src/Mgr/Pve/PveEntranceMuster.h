@@ -104,6 +104,7 @@ bool HasPveOpeningContactTask(PlayerbotAI& ai);
 bool IsPveOpeningContactMoving(PlayerbotAI& ai);
 bool ExecutePveOpeningContact(PlayerbotAI& ai);
 // Only while the typed pull executor is synchronously checking or casting on this target.
+bool HoldPveForgeChase(PlayerbotAI& ai, Unit const* target);
 bool IsPveForgeThrowDispatch(PlayerbotAI& ai, Unit const& target);
 }  // namespace PlayerbotPve
 

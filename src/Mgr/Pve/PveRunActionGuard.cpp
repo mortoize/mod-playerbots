@@ -35,6 +35,7 @@
 #include "PveRunMapStore.h"
 #include "PveWaterPreparation.h"
 #include "PveWaterTrade.h"
+#include "ReachTargetActions.h"
 #include "ReleaseSpiritAction.h"
 #include "ReviveFromCorpseAction.h"
 #include "SpellInfo.h"
@@ -240,6 +241,12 @@ bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
     auto const* info = sSpellMgr->GetSpellInfo(spell);
     if (player->IsAlive() && player->IsInCombat())
     {
+        if (info && player->getClass() == CLASS_WARRIOR)
+        {
+            auto root = sSpellMgr->GetFirstSpellInChain(spell);
+            if ((root == 100 || root == 20252) && HoldPveForgeChase(ai, target))
+                return false;
+        }
         if (player->FindMap() && player->GetInstanceId() && info && IsDirectHostileNpcSpell(*player, *info, target))
             return CanContinueInstanceNpcCombat(ai, target);
         return true;  // Area/chain, self/support, player/pet/corpse and outdoor policies remain separate.
@@ -291,6 +298,8 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
     {
         if (player->FindMap() && player->GetInstanceId())
         {
+            if (dynamic_cast<ReachMeleeAction*>(&action) && HoldPveForgeChase(ai, action.GetTarget()))
+                return false;
             if (dynamic_cast<AttackAction*>(&action))
                 return CanContinueInstanceNpcCombat(ai, action.GetTarget());
             auto spell = action.GetSupportSpellId();

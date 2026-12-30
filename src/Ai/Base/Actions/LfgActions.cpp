@@ -34,6 +34,89 @@
 
 using namespace lfg;
 
+namespace PlayerbotPve
+{
+namespace
+{
+struct HumanQueueSource
+{
+    ObjectGuid GroupGuid;
+    std::uint64_t Session;
+};
+std::map<std::uint32_t, std::map<ObjectGuid, HumanQueueSource>> RandomQueueSources;
+static_assert(PLAYER_ROLE_LEADER == 1 && PLAYER_ROLE_TANK == 2 && PLAYER_ROLE_HEALER == 4 && PLAYER_ROLE_DAMAGE == 8);
+
+bool CurrentHumanRequest(Player& member, std::uint32_t category)
+{
+    auto* session = member.GetSession();
+    auto* group = member.GetGroup();
+    auto guid = member.GetGUID();
+    return session && session->GetSessionOrigin() == SessionOrigin::HumanClient && !session->IsLoggingOut() &&
+           member.IsInWorld() && !member.IsDuringRemoveFromWorld() && !member.IsBeingTeleported() &&
+           sLFGMgr->GetState(guid) == LFG_STATE_QUEUED &&
+           (!group || sLFGMgr->GetState(group->GetGUID()) == LFG_STATE_QUEUED) &&
+           sLFGMgr->GetSelectedDungeons(guid).contains(category);
+}
+}  // namespace
+
+void ClearPveRandomDemand() { RandomQueueSources.clear(); }
+
+void ObservePveRandomDemand(Player& member, std::uint32_t category)
+{
+    if (!CurrentHumanRequest(member, category))
+        return;
+    auto* group = member.GetGroup();
+    auto guid = member.GetGUID();
+    RandomQueueSources[category][guid] = {group ? group->GetGUID() : ObjectGuid::Empty,
+                                          member.GetSession()->GetSessionEpoch()};
+}
+
+bool CanFillPveRandomDemand(Player& bot, std::uint32_t category, std::uint8_t role)
+{
+    auto it = RandomQueueSources.find(category);
+    if (it == RandomQueueSources.end() || bot.GetGroup() || !bot.GetSession() ||
+        bot.GetSession()->GetSessionOrigin() != SessionOrigin::Headless)
+        return false;
+    std::array<std::uint8_t, 4> roles{};
+    for (auto const& [guid, source] : it->second)
+    {
+        auto* member = ObjectAccessor::FindConnectedPlayer(guid);
+        if (!member || member == &bot || !member->GetSession() ||
+            member->GetSession()->GetSessionEpoch() != source.Session || member->GetTeamId() != bot.GetTeamId() ||
+            !CurrentHumanRequest(*member, category))
+            continue;
+        auto* group = member->GetGroup();
+        if ((group ? group->GetGUID() : ObjectGuid::Empty) != source.GroupGuid)
+            continue;
+        if (!group)
+        {
+            roles[0] = sLFGMgr->GetRoles(guid);
+            if (PveLfgRoleFits(std::span{roles}.first(1), role))
+                return true;
+            continue;
+        }
+        auto const& members = group->GetMemberSlots();
+        if (members.empty() || members.size() > roles.size() || !group->IsMember(guid))
+            continue;
+        std::size_t n = 0;
+        for (auto const& slot : members)
+        {
+            auto* participant = ObjectAccessor::FindConnectedPlayer(slot.guid);
+            if (!participant || participant->GetGroup() != group || !participant->IsInWorld() ||
+                !participant->GetSession() || participant->GetSession()->IsLoggingOut() ||
+                participant->IsDuringRemoveFromWorld() || participant->IsBeingTeleported() ||
+                sLFGMgr->GetState(slot.guid) != LFG_STATE_QUEUED ||
+                !sLFGMgr->GetSelectedDungeons(slot.guid).contains(category))
+                break;
+            roles[n++] = sLFGMgr->GetRoles(slot.guid);
+        }
+        if (n == members.size() && PveLfgRoleFits(std::span{roles}.first(n), role))
+            return true;
+    }
+    return false;
+}
+}  // namespace PlayerbotPve
+
 namespace
 {
     constexpr uint8 CLASSIC_MAX_LEVEL = 60;
@@ -226,6 +309,9 @@ namespace
                 if ((dungeon->MinLevel && (level < dungeon->MinLevel || level > dungeon->MaxLevel)) ||
                     (level > dungeon->MinLevel + 10 && dungeon->TypeID == LFG_TYPE_DUNGEON) ||
                     (!sPlayerbotAIConfig.RandomBotJoinLfgOutleveledExpansion && IsExpansionOutleveled(dungeon, level)))
+                    continue;
+                if (!actor->GetGroup() && dungeon->TypeID == LFG_TYPE_RANDOM &&
+                    !PlayerbotPve::CanFillPveRandomDemand(*actor, id, _roles))
                     continue;
                 auto kind = dungeon->TypeID == LFG_TYPE_RANDOM ? PlayerbotPve::PveLfgDemandKind::Random
                             : dungeon->TypeID == LFG_TYPE_RAID ? PlayerbotPve::PveLfgDemandKind::Raid

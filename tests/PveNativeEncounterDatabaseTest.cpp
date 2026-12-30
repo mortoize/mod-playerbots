@@ -51,6 +51,7 @@
 #include "LFGMgr.h"
 #include "MageTriggers.h"
 #include "MapGrid.h"
+#include "MapMgr.h"
 #include "MotionMaster.h"
 #include "MoveSpline.h"
 #include "MovementGenerator.h"
@@ -106,6 +107,7 @@
 #include "PveRunRuntime.h"
 #include "PveUkDrakeDamage.h"
 #include "PveUkForgeAssistance.h"
+#include "PveUkForgeBudget.h"
 #include "PveUkMetalworkerPotential.h"
 #include "PveUkMetalworkerWindow.h"
 #include "PveUkPrince.h"
@@ -125,6 +127,7 @@
 #include "ScriptMgr.h"
 #include "SmartAI.h"
 #include "SmartScript.h"
+#include "SocialMgr.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
@@ -153,6 +156,7 @@
 #include "Util.h"
 #include "WarlockTriggers.h"
 #include "WaypointMovementGenerator.h"
+#include "WorldPacket.h"
 #include "WorldSession.h"
 
 // The core fixture imports testing::Action and testing::Optional. Keep it after the module declarations.
@@ -762,6 +766,8 @@ public:
         if (std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
             ASSERT_TRUE(WorldDatabase.PrepareStatements());
         std::vector<std::uint32_t> ids(InfestVariants.begin(), InfestVariants.end());
+        if (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_TRIAL"))
+            ids.insert(ids.end(), {836, 2479});  // Original LOGIN_EFFECT and Honorless Target on map attach.
         ids.insert(ids.end(), PungentVariants.begin(), PungentVariants.end());
         ids.insert(ids.end(), {48612, 48613, 43651, 48583, 48193, 43649, 43650, 52611, 52612});
         ids.insert(ids.end(), {42672, 42714, 48400, 42669, 59706, 42723, 59709, 5143,  7268,  116,   11366, 42708,
@@ -1477,6 +1483,31 @@ protected:
         ON_CALL(*GetWorldMock(), GetDataPath()).WillByDefault(::testing::ReturnRefOfCopy(std::string(assets) + "/"));
         for (auto option : {CONFIG_ENABLE_MMAPS, CONFIG_VMAP_ENABLE_LOS, CONFIG_VMAP_ENABLE_HEIGHT})
             ON_CALL(*GetWorldMock(), getBoolConfig(option)).WillByDefault(::testing::Return(true));
+        // Same isolated native map/session fixture pattern as PveNativeLfgDatabaseTest.
+        // The real MapMgr allocates the instance, its save and each temporary player bind.
+        bool borrowedMap = false;
+        sMapMgr->DoForAllMaps([&](Map*) { borrowedMap = true; });
+        ASSERT_FALSE(borrowedMap);
+        ASSERT_FALSE(sMapMgr->FindBaseMap(249));
+        ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_MAX_INSTANCES_PER_HOUR)).WillByDefault(Return(5));
+        ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_EXPANSION)).WillByDefault(Return(2));
+        auto nativeMode = static_cast<Difficulty>(difficulty);
+        ASSERT_GT(mode->resetTime, 0u);
+        auto previousReset = sInstanceSaveMgr->GetResetTimeFor(249, nativeMode);
+        auto previousExtended = sInstanceSaveMgr->GetExtendedResetTimeFor(249, nativeMode);
+        // Calendar input only. Same initialization as LoadResetTimes for an empty fixture
+        // with a one-times reset rate and midnight reset hour. No synthetic instance or binding.
+        auto today = GameTime::GetGameTime().count() / DAY * DAY;
+        auto reset = today + mode->resetTime;
+        sInstanceSaveMgr->SetResetTimeFor(249, nativeMode, reset);
+        sInstanceSaveMgr->SetExtendedResetTimeFor(249, nativeMode, reset + mode->resetTime);
+        static bool idsInitialized = false;
+        if (!idsInitialized)
+        {
+            sMapMgr->InitInstanceIds();
+            idsInitialized = true;
+        }
+        std::vector<TestPlayer*> supplied;
         auto exterior = std::make_unique<NativeSupportWorldMap>(1, 0, REGULAR_DIFFICULTY, nullptr);
         Group* group = nullptr;
         struct Cleanup
@@ -1491,16 +1522,34 @@ protected:
                       GroupRosterStore::Instance().Clear();
                       PveReadinessStore::Instance().Clear();
                       _supportAis.clear();
-                      for (auto* player : _supportPlayers)
+                      for (auto* player : supplied)
                       {
-                          if (player->IsInGrid())
-                              player->RemoveFromGrid();
-                          player->RemoveFromWorld();
-                          player->GetMapRef().unlink();
-                          player->ResetMap();
-                          player->SetMap(GetTestMap());
+                          auto* current = player->FindMap();
+                          if (current && player->IsInWorld() && player->IsInGrid())
+                              current->RemovePlayerFromMap(player, false);
+                          else if (player->IsInWorld())
+                              player->RemoveFromWorld();
+                          if (current && current != GetTestMap())
+                          {
+                              player->ResetMap();
+                              player->SetMap(GetTestMap());
+                          }
+                          player->SetSocialForTest(nullptr);
+                          sSocialMgr->RemovePlayerSocial(player->GetGUID());
                       }
                       _supportPlayers.clear();
+                      // The two native tests run in a private process with no borrowed active maps.
+                      // Release map refs before unbinding only the disposable fixture characters.
+                      sMapMgr->UnloadAll();
+                      for (auto* player : supplied)
+                      {
+                          auto guid = player->GetGUID();
+                          if (sInstanceSaveMgr->PlayerGetBoundInstance(guid, 249, nativeMode))
+                              sInstanceSaveMgr->PlayerUnbindInstance(guid, 249, nativeMode, true);
+                          EXPECT_TRUE(NativeSupportBindingStorage::EraseEmpty(guid));
+                      }
+                      sInstanceSaveMgr->SetResetTimeFor(249, nativeMode, previousReset);
+                      sInstanceSaveMgr->SetExtendedResetTimeFor(249, nativeMode, previousExtended);
                   }};
         PveAuthoritySource runAuthority, policy;
         auto run = runAuthority.Capture();
@@ -1525,6 +1574,17 @@ protected:
         {
             auto* player =
                 CreateTestPlayer(974000 + difficulty * 100 + role.Slot, "OnyTrial" + std::to_string(role.Slot));
+            ASSERT_FALSE(NativeSupportBindingStorage::Contains(player->GetGUID()));
+            sInstanceSaveMgr->PlayerCreateBoundInstancesMaps(player->GetGUID());
+            supplied.push_back(player);
+            player->SetSocialForTest(sSocialMgr->LoadFromDB(nullptr, player->GetGUID()));
+            ASSERT_TRUE(player->GetSocial());
+            player->SetRaceForTest(RACE_HUMAN);
+            player->SetByteValue(UNIT_FIELD_BYTES_0, 0, RACE_HUMAN);
+            player->SetFactionForRace(RACE_HUMAN);
+            player->SetObjectScale(1.0f);
+            player->SetSpecsCount(1);
+            player->SetActiveSpec(0);
             player->RemoveFromWorld();
             player->ResetMap();
             player->SetMap(exterior.get());
@@ -1859,17 +1919,191 @@ protected:
         EXPECT_FALSE(bridge.ValidateFormationOwner(proposal, raw, run, MonotonicNow()));
         EXPECT_EQ(CheckPveNativeAdmission(*baseline, raw).State, Readiness::Unknown);
         last->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+
+        // A local operation ID is not a committed intent. This profile is still declared.
+        // Never relax the real controller gate to exercise the underlying session protocol.
+        auto pending = transit;
+        PveId operation;
+        operation.Bytes.back() = 120;
+        ASSERT_TRUE(pending.Arm(operation, MonotonicNow()));
+        ASSERT_FALSE(IsPveProfileReady(249, 1, true, difficulty));
+        ASSERT_FALSE(bridge.ValidateRaidTransit(proposal, pending, run, MonotonicNow()));
+        ASSERT_EQ(bridge.DispatchRaidPortal(proposal, pending, run, pending.Deadline), false);
+        ASSERT_FALSE(pending.Dispatched);
+        ASSERT_EQ(pending.Confirmed, 0u);
+
+        // Independent core protocol fixture. No autonomous intent or arrival is asserted.
+        // Paired MiscHandler.cpp checks range, scripts and PlayerCannotEnter. Player.cpp
+        // checks admission a second time before removing a far traveller from the old map.
+        auto* leader = _supportPlayers.front();
+        ASSERT_EQ(transit.Next(), proposal.LeaderGuid);
+        ASSERT_EQ(leader->GetGUID().GetRawValue(), proposal.LeaderGuid);
+        ASSERT_EQ(group->GetLeaderGUID(), leader->GetGUID());
+        auto* session = leader->GetSession();
+        ASSERT_TRUE(session && session->GetPlayer() == leader);
+        ASSERT_EQ(session->GetSessionOrigin(), SessionOrigin::Headless);
+        ASSERT_TRUE(session->GetRBACData());
+        auto dispatchFixturePacket = [&]()
+        {
+            auto permit = bridge.ValidateFormationOwner(proposal, raw, run, MonotonicNow());
+            ASSERT_TRUE(permit && permit->IsValid());
+            ASSERT_TRUE(MatchesPveNativeBindings(*baseline));
+            for (auto* player : _supportPlayers)
+            {
+                ASSERT_EQ(player->GetGroup(), group);
+                ASSERT_TRUE(player->IsInGrid());
+                ASSERT_EQ(ObservePveRaidPortalAtActor(*player, 2848, 249, difficulty), entrance);
+            }
+            WorldPacket packet(CMSG_AREATRIGGER, sizeof(std::uint32_t));
+            packet << entrance->Trigger;
+            ASSERT_TRUE(permit->IsValid());
+            session->HandleAreaTriggerOpcode(packet);
+        };
+        // A rejection by the native map hook must leave every member physically outside.
+        auto beforeDenied = NativeAdmissionHook::Calls;
+        NativeAdmissionHook::Allowed = false;
+        ASSERT_NO_FATAL_FAILURE(dispatchFixturePacket());
+        NativeAdmissionHook::Allowed = true;
+        ASSERT_EQ(NativeAdmissionHook::Calls, beforeDenied + 1);
+        ASSERT_TRUE(leader->IsInWorld() && leader->IsInGrid());
+        ASSERT_FALSE(leader->IsBeingTeleported());
+        ASSERT_TRUE(MatchesPveNativeBindings(*baseline));
+
+        auto rechecked = CheckPveNativeAdmission(*baseline, raw);
+        ASSERT_EQ(rechecked.State, Readiness::Ready);
+        ASSERT_EQ(rechecked.Members.size(), count);
+        auto beforeAllowed = NativeAdmissionHook::Calls;
+        ASSERT_NO_FATAL_FAILURE(dispatchFixturePacket());
+        ASSERT_EQ(NativeAdmissionHook::Calls, beforeAllowed + 2);
+        ASSERT_TRUE(leader->IsBeingTeleportedFar());
+        EXPECT_FALSE(leader->IsInWorld());
+        EXPECT_FALSE(leader->IsInGrid());
+        auto const& target = leader->GetTeleportDest();
+        EXPECT_EQ(target.GetMapId(), entrance->Destination);
+        EXPECT_FLOAT_EQ(target.GetPositionX(), exit->target_X);
+        EXPECT_FLOAT_EQ(target.GetPositionY(), exit->target_Y);
+        EXPECT_FLOAT_EQ(target.GetPositionZ(), exit->target_Z);
+        EXPECT_FLOAT_EQ(target.GetOrientation(), exit->target_Orientation);
+        EXPECT_EQ(ObjectAccessor::FindConnectedPlayer(leader->GetGUID()), leader);
+        EXPECT_EQ(leader->GetGroup(), group);
+        EXPECT_EQ(group->GetMemberSlots().size(), count);
+        EXPECT_EQ(group->GetRaidDifficulty(), difficulty);
+        EXPECT_EQ(session->GetSessionEpoch(), proposal.Actors.front().Ticket.Actor.SessionEpoch);
+        EXPECT_FALSE(ObservePveRaidPortalAtActor(*leader, 2848, 249, difficulty));
+        EXPECT_FALSE(bridge.ObserveRaidArrival(proposal, pending, run, MonotonicNow()));
+        EXPECT_FALSE(pending.Dispatched);
+        EXPECT_EQ(pending.Confirmed, 0u);
+        EXPECT_EQ(pending.Next(), proposal.LeaderGuid);
+        EXPECT_EQ(pending.Instance, 0u);
+        RecordProperty("onyxia_native_leader_transfer_pending", 1);
+        RecordProperty("onyxia_autonomous_dispatch_proven", 0);
+
+        // Independent, synchronous protocol trial only. UpdateSessions uses the real bot AI
+        // worldport acknowledgement. No direct ACK handler, movement command or manual map placement.
+        struct TrialHolder final : PlayerbotHolder
+        {
+            void OnBotLoginInternal(Player* const) override {}
+        };
+        auto observed = transit;
+        auto binding = *baseline;
+        auto observedProposal = proposal;
+        std::uint32_t instance = 0;
+        for (std::size_t i = 0; i < _supportPlayers.size(); ++i)
+        {
+            SCOPED_TRACE(i);
+            auto* entrant = _supportPlayers[i];
+            auto* ai = _supportAis[i].get();
+            auto const& source = proposal.Actors[i];
+            ASSERT_EQ(observed.Next(), entrant->GetGUID().GetRawValue());
+            ASSERT_EQ(sPlayerbotsMgr.GetPlayerbotAI(entrant), ai);
+            ASSERT_EQ(CapturePveActor(entrant, ai), source.Ticket.Actor);
+            ASSERT_TRUE(source.ControlAuthority && source.ControlAuthority->load());
+            ASSERT_TRUE(observed.Accepts(*baseline, binding));
+            auto live = bridge.ValidateFormationOwner(observedProposal, raw, run, MonotonicNow());
+            ASSERT_TRUE(live && live->IsValid());
+            if (i)
+            {
+                ASSERT_EQ(ObservePveRaidPortalAtActor(*entrant, 2848, 249, difficulty), entrance);
+                ASSERT_EQ(sInstanceSaveMgr->PlayerGetDestinationInstanceId(entrant, 249, nativeMode), instance);
+                ASSERT_TRUE(MatchesPveNativeBindings(binding));
+                WorldPacket packet(CMSG_AREATRIGGER, sizeof(std::uint32_t));
+                packet << entrance->Trigger;
+                ASSERT_TRUE(live->IsValid());
+                entrant->GetSession()->HandleAreaTriggerOpcode(packet);
+            }
+            ASSERT_TRUE(entrant->IsBeingTeleportedFar());
+            auto const& destination = entrant->GetTeleportDest();
+            ASSERT_EQ(destination.GetMapId(), 249u);
+            ASSERT_FLOAT_EQ(destination.GetPositionX(), exit->target_X);
+            ASSERT_FLOAT_EQ(destination.GetPositionY(), exit->target_Y);
+            ASSERT_FLOAT_EQ(destination.GetPositionZ(), exit->target_Z);
+            ASSERT_TRUE(live->IsValid());
+            TrialHolder holder;
+            holder.AdoptPlayerBot(entrant);
+            holder.UpdateSessions();
+            ASSERT_TRUE(entrant->IsInWorld() && entrant->IsInGrid());
+            ASSERT_FALSE(entrant->IsBeingTeleported());
+            ASSERT_EQ(entrant->GetMapId(), 249u);
+            ASSERT_NE(entrant->GetInstanceId(), 0u);
+            if (!i)
+                instance = entrant->GetInstanceId();
+            ASSERT_EQ(entrant->GetInstanceId(), instance);
+            ASSERT_EQ(entrant->FindMap(), sMapMgr->FindMap(249, instance));
+            ASSERT_EQ(entrant->GetMap()->GetDifficulty(), difficulty);
+            ASSERT_EQ(entrant->GetMap()->GetPlayers().getSize(), i + 1);
+            ASSERT_TRUE(entrant->GetMap()->ToInstanceMap()->GetInstanceScript());
+            ASSERT_EQ(entrant->GetGroup(), group);
+            ASSERT_EQ(entrant->GetGroup()->GetLeaderGUID(), leader->GetGUID());
+            ASSERT_EQ(CapturePveActor(entrant, ai), source.Ticket.Actor);
+            ASSERT_EQ(ai->GetSupportState().ControlEpoch(), source.AiControlEpoch);
+            ASSERT_TRUE(source.ControlAuthority->load());
+            EXPECT_FLOAT_EQ(entrant->GetPositionX(), exit->target_X);
+            EXPECT_FLOAT_EQ(entrant->GetPositionY(), exit->target_Y);
+            EXPECT_FLOAT_EQ(entrant->GetPositionZ(), exit->target_Z + entrant->GetHoverHeight());
+            auto* bind = sInstanceSaveMgr->PlayerGetBoundInstance(entrant->GetGUID(), 249, nativeMode);
+            ASSERT_TRUE(bind && bind->save && !bind->perm && !bind->extended);
+            ASSERT_EQ(bind->save->GetInstanceId(), instance);
+            ASSERT_EQ(bind->save->GetResetTime(), reset);
+
+            // Only observations from the attached native actor may advance this local comparison.
+            // No fabricated controller operation, dispatch state or committed ACK.
+            observed.Instance = instance;
+            observed.Confirmed = i + 1;
+            auto current = CapturePveNativeBindings(249, difficulty, proposal.LeaderGuid, members);
+            ASSERT_TRUE(current && observed.Accepts(*baseline, *current));
+            binding = *current;
+            observedProposal.FormationBindings = {binding};
+            auto key = PveNativeBindingFingerprint(observedProposal.FormationBindings);
+            ASSERT_TRUE(key);
+            observedProposal.Reservation.Event.Detail = *key;
+            for (std::size_t j = 0; j < _supportPlayers.size(); ++j)
+            {
+                auto* member = _supportPlayers[j];
+                ASSERT_EQ(member->GetGroup(), group);
+                ASSERT_TRUE(member->IsInWorld() && !member->IsBeingTeleported());
+                ASSERT_EQ(member->GetMapId(), j <= i ? 249u : 1u);
+                ASSERT_EQ(member->GetInstanceId(), j <= i ? instance : 0u);
+            }
+        }
+        ASSERT_FALSE(observed.Next());
+        ASSERT_TRUE(MatchesPveNativeBindings(binding));
+        ASSERT_FALSE(MatchesPveNativeBindings(*baseline));
+        auto arrivedOwner = bridge.ValidateFormationOwner(observedProposal, raw, run, MonotonicNow());
+        ASSERT_TRUE(arrivedOwner && arrivedOwner->IsValid());
+        ASSERT_FALSE(bridge.ObserveRaidArrival(proposal, pending, run, MonotonicNow()));
+        EXPECT_FALSE(pending.Dispatched);
+        EXPECT_EQ(pending.Confirmed, 0u);
+        RecordProperty("onyxia_native_session_arrivals", static_cast<int>(observed.Confirmed));
+        RecordProperty("onyxia_native_session_instance", static_cast<int>(instance));
+        RecordProperty("onyxia_durable_arrival_proven", 0);
+        auto afterTransfers = NativeAdmissionHook::Calls;
         runAuthority.Revoke();
         EXPECT_FALSE(finalOwner->IsValid());
-        EXPECT_FALSE(bridge.ValidateFormationOwner(proposal, raw, run, MonotonicNow()));
-        EXPECT_EQ(bridge.DispatchRaidPortal(proposal, transit, run, transit.Deadline), false);
-        EXPECT_TRUE(MatchesPveNativeBindings(*baseline));
-        for (auto* player : _supportPlayers)
-        {
-            EXPECT_EQ(player->GetMapId(), 1u);
-            EXPECT_FALSE(player->IsBeingTeleported());
-            EXPECT_EQ(player->GetInstanceId(), 0u);
-        }
+        EXPECT_FALSE(arrivedOwner->IsValid());
+        EXPECT_FALSE(bridge.ValidateFormationOwner(observedProposal, raw, run, MonotonicNow()));
+        EXPECT_EQ(bridge.DispatchRaidPortal(proposal, pending, run, pending.Deadline), false);
+        EXPECT_EQ(NativeAdmissionHook::Calls, afterTransfers);
+        EXPECT_TRUE(MatchesPveNativeBindings(binding));
     }
 
     void CheckNativeRaidRunMapRoster(std::size_t count, std::uint8_t difficulty, bool defense = false,
@@ -2587,6 +2821,32 @@ protected:
             _player->AddUnitState(UNIT_STATE_IGNORE_PATHFINDING);
             EXPECT_FALSE(ObservePveGroundPath(*_player, destination));
             _player->ClearUnitState(UNIT_STATE_IGNORE_PATHFINDING);
+            // Both pairs of supporters recorded in the native forge trial after the last Weaponsmith.
+            // Test actual UK navmesh, terrain and LOS without issuing any movement or combat command.
+            std::array const rally{315.469f, -40.1032f, 23.068f};
+            std::array const master{349.556f, -39.3328f, 24.7641f};
+            auto distance = [](auto const& a, auto const& b)
+            { return std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); };
+            for (auto const& support :
+                 {std::array{309.769f, -46.2918f, 24.6769f}, std::array{309.452f, -46.536f, 24.6765f}})
+            {
+                _player->Relocate(support[0], support[1], support[2], 0.0f);
+                auto gap = distance(support, rally);
+                ASSERT_TRUE(PveForgeTrailingSupport(gap, distance(rally, master), distance(support, master),
+                                                    support[2] - rally[2]));
+                PveGroundPathDiagnostic climb;
+                auto step = ObservePveLivingRouteStep(*_player, rally, &climb);
+                ASSERT_TRUE(step) << climb.Reason << " from " << support[0] << " height=" << climb.ObservedHeight
+                                  << " point=" << climb.Point[0] << ',' << climb.Point[1] << ',' << climb.Point[2];
+                EXPECT_GT(step->Length, 1.0f);
+                EXPECT_LE(step->Length, 6.0f);
+                EXPECT_LT(distance(step->Destination, rally) + 0.25f, gap);
+                EXPECT_EQ(step->Start, support);
+                EXPECT_TRUE(ObservePveGroundPath(*_player, step->Destination));
+                EXPECT_TRUE(_player->IsStopped());
+                EXPECT_EQ(_player->GetPositionX(), support[0]);
+            }
+            RecordProperty("native_uk_forge_ramp_support_starts", 2);
             RecordProperty("native_uk_stair_climb_subdivisions", diagnostic.ClimbSubdivisions);
             RecordProperty("native_uk_stair_supplied_positions", 1);
             RecordProperty("native_uk_stair_observer_movement_or_pull_grants", 0);

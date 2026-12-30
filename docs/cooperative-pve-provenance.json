@@ -7144,6 +7144,38 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Recognize the original server-corrected wild summon via its summoner and timed despawn. Probe the actual cave floor within the original trigger and reject disconnected or incomplete routes."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Shadow Trap and native Val kyr passenger checks",
+      "paths": [
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_the_lich_king.cpp",
+        "src/server/game/Spells/SpellInfoCorrections.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Raid/ICC/Action/ICCActions_LK.cpp",
+        "src/Ai/Raid/ICC/IccLichKingNativePolicy.h"
+      ],
+      "behavior": "Use the vehicle link in addition to the aura. Respect heroic passenger release. Evaluate trap clearance from native mechanics and add a movement margin."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Queued human RDF role compatibility and Onyxia transfer request",
+      "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/DungeonFinding/LFGQueue.cpp",
+        "src/server/game/Handlers/MiscHandler.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Base/Actions/LfgActions.cpp",
+        "src/Mgr/Pve/PveLfgDemand.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Revalidate actual queued state and fit role masks within native party limits. Exercise the original area trigger handler in the isolated raid fixture."
     }
   ],
   "external_modules_added": [],

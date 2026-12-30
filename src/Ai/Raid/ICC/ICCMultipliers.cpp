@@ -23,6 +23,7 @@
 #include "ICCShared.h"
 #include "ICCTriggers.h"
 #include "IccLichKingMechanics.h"
+#include "IccLichKingNativePolicy.h"
 #include "IccLichKingPolicy.h"
 #include "IccReaperWindow.h"
 #include "IccTankHandoff.h"
@@ -874,6 +875,22 @@ float IccLichKingAddsMultiplier::GetValue(Action* action)
     Unit* boss = AI_VALUE2(Unit*, "find target", "the lich king");
     if (!boss)
         return 1.0f;
+
+    if (bot->GetVehicle() || bot->IsFalling())
+        return 0.0f;
+
+    if ((dynamic_cast<TankAssistAction*>(action) || dynamic_cast<DpsAssistAction*>(action) ||
+         dynamic_cast<AttackRtiTargetAction*>(action)) &&
+        IccLichKingNativePolicy::LiveCarrier(*bot, bot->GetVictim()))
+        return 0.0f;
+
+    if (dynamic_cast<IccLichKingShadowTrapAction*>(action))
+        return 1.0f;
+
+    if ((dynamic_cast<IccLichKingAddsAction*>(action) || dynamic_cast<CombatFormationMoveAction*>(action) ||
+         dynamic_cast<FollowAction*>(action)) &&
+        !botAI->HasAura("Necrotic Plague", bot) && IccLichKingNativePolicy::TrapDanger(*bot, boss))
+        return 0.0f;
 
     // Never automatically pull the boss back off a tank who just accepted the swap.
     if (encounter.Group && encounter.Group->Boss == boss->GetGUID() && bot->GetVictim() == boss && boss->GetVictim() &&

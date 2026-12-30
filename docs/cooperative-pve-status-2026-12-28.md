@@ -1,12 +1,12 @@
-# Playerbots fejlesztési állapot — 2026-12-30 19:12 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 19:31 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1186 motorteszt, 98 elkülönített MySQL-teszt, 44 célzott harci teszt és két Onyxia-próba sikerült. A kilenc Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1196 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 44 célzott harci teszt és két Onyxia-próba sikerült. A kilenc Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
-- Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a belső lejtő első lépését. A teljes raid tényleges bejutása még hátravan.
+- Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a belső lejtő első lépését. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
-- A bejárat utáni öt külön harc ellenére az első Forge Master célja az előző World-próbában nem teljesült. A normál és heroic automatikus sorba állítás, a teljes dungeon- és raidútvonalak, a vegyes csapatok, a helyreállítás és a tartós terhelés végső elfogadása nyitott.
+- A bejárat utáni három harc és öt legyőzött ellenfél ellenére az első Forge Master célja az előző World-próbában nem teljesült. A normál és heroic automatikus sorba állítás, a teljes dungeon- és raidútvonalak, a vegyes csapatok, a helyreállítás és a tartós terhelés végső elfogadása nyitott.
 
 A további szakaszok az egymást követő korábbi próbák eredményeit is megőrzik.
 
@@ -54,6 +54,16 @@ Az új kód a saját botok elsődleges segítőinél ismét ellenőrzi a harci j
 Az ICC-módosítások érintik a Soul Reaper célpontját tankcsere után, a Blood Queen harapását, Valithria portáljait, Sindragosa fedezékeit, Festergut spóráit, Saurfang tankváltását és a hercegek bombáit. A közös taunt útvonal valódi képességet kér. A játékosok részvétele nem igényel addont. A döntési tesztek mellett a tényleges találat, gyógyulás, átadás és mozgás harci igazolása még szükséges.
 
 Az Onyxia 10/25 kiválasztása a közös bejáratot, a mentést, a gyógyítást és a levegőben elérhető célpont elleni képességeket vizsgálja. A megközelítés legfeljebb hatyardos lépésekre oszlik. A belső útvonal a csapattagok aktuális jogosultságához és az eredeti őrökhöz kötött. A hiányos kapacitásmérés és a csak leírt tartalomprofil továbbra sem indíthat éles csapatot. Teljes önálló végigjátszásból 0/16 dungeon és 0/9 raid igazolt.
+
+## Önálló sorfigyelés, portálátlépés és a kovácsműhely lejtője
+
+A bot a szerepválasztást közvetlenül a sorba lépés előtt ismét ellenőrzi. Az emberi jelentkező munkamenetének, csoportjának és kategóriájának egyeznie kell. A választható szerepek összes megengedett kiosztását figyelembe veszi. Az időközben távozó játékos helyett a bot nem indít új jelentkezést.
+
+Onyxia bejáratánál a teszt biztosította a kezdőpozíciót és az éjféli reset időpontját. A szerver elutasítását követően az engedélyezett portálkéréseket a teszt küldte be, a botok munkamenete hajtotta végre az átlépést. A próba minden belépőnél ellenőrizte a közös példányt és a mentést. Az önálló indítás és az adatbázisból folytatható érkezés igazolása még hátravan.
+
+A Lich King elleni döntéseknél a tényleges utast szállító Val'kyr és a játékosok által már támadott célpont számít. A csapdaelkerülés egyenes szakaszokat vizsgál. A teljes bejárt út és az éles harc eredménye még nincs igazolva.
+
+Az előző World-futásban öt ellenfél halt meg három harcban. A tank Heroic Throw-val kezdett, majd előremozdult. A négy követő a lejtőn 8,6–9 yardra maradt le. Mind az öt karakter életben volt az időkorlát végén. Az első Forge Master életben maradt. Az új változat legfeljebb öt másodpercig visszatartja a tank rohamát a felé tartó célpontnál, és rövidebb lejtős felzárkózást enged ellenőrzött talajon. A két mért helyről a térképes próba sikerült.
 
 ## Ötfős és raidcsapatok
 

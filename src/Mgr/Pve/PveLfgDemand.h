@@ -7,14 +7,46 @@
 #ifndef PLAYERBOTS_PVE_LFG_DEMAND_H
 #define PLAYERBOTS_PVE_LFG_DEMAND_H
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
 #include <map>
+#include <span>
 #include <vector>
+
+class Player;
 
 namespace PlayerbotPve
 {
+// World-thread only. Store identity, never a Player pointer between updates.
+void ClearPveRandomDemand();
+void ObservePveRandomDemand(Player& member, std::uint32_t category);
+bool CanFillPveRandomDemand(Player& bot, std::uint32_t category, std::uint8_t role);
+
+// Native role bits from DungeonFinding/LFG.h. Test every legal interpretation
+// of flexible roles without changing the selections made by real players.
+inline bool PveLfgRoleFits(std::span<std::uint8_t const> existing, std::uint8_t candidate)
+{
+    constexpr std::uint8_t tank = 2, healer = 4, damage = 8;
+    if (existing.empty() || existing.size() >= 5 || (candidate != tank && candidate != healer && candidate != damage))
+        return false;
+    auto fits = [&](auto&& self, std::size_t next, unsigned tanks, unsigned healers, unsigned dps) -> bool
+    {
+        if (tanks > 1 || healers > 1 || dps > 3)
+            return false;
+        if (next == existing.size())
+            return true;
+        auto role = existing[next];
+        if (role > 15)
+            return false;
+        return ((role & tank) && self(self, next + 1, tanks + 1, healers, dps)) ||
+               ((role & healer) && self(self, next + 1, tanks, healers + 1, dps)) ||
+               ((role & damage) && self(self, next + 1, tanks, healers, dps + 1));
+    };
+    return fits(fits, 0, candidate == tank, candidate == healer, candidate == damage);
+}
+
 enum class PveLfgDemandKind : std::uint8_t
 {
     Unknown,

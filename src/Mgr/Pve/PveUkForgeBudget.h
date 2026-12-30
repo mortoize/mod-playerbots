@@ -18,13 +18,30 @@ namespace PlayerbotPve
 {
 inline bool IsPveForgeGoal(std::uint16_t goal) { return goal >= 4 && goal <= 6; }
 
+struct PveForgePullWindow
+{
+    std::uint64_t Tank = 0;
+    std::uint64_t Enemy = 0;
+    Milliseconds Started = 0;
+
+    bool Waiting(Milliseconds now, std::uint64_t actor, std::uint64_t target, std::uint64_t victim, bool melee) const
+    {
+        return Tank && Enemy && Started && now >= Started && now - Started < 5000 && actor == Tank && target == Enemy &&
+               victim == Tank && !melee;
+    }
+};
+
 // Noncombat regroup has no boss, contact, spell or pull semantics. It must
 // never become a shared destination for the other four actors.
 inline constexpr std::uint16_t PveForgeRegroupGoal = 8;
-inline bool PveForgeTrailingSupport(float separation, float tankToGoal, float memberToGoal)
+inline bool PveForgeTrailingSupport(float separation, float tankToGoal, float memberToGoal, float elevation = 0)
 {
-    return std::isfinite(separation) && separation > 10 && separation <= 35 && std::isfinite(tankToGoal) &&
-           std::isfinite(memberToGoal) && tankToGoal > 0 && memberToGoal > tankToGoal;
+    // At the first forge ramp, a six-yard advance by the tank can put the shared destination
+    // across a grade change from a lagging caster. Let one supporter close the gap first,
+    // with an independent complete native path to a step toward the stationary tank.
+    bool const slope = std::isfinite(elevation) && elevation > 1.0f && elevation <= 3.0f;
+    return std::isfinite(separation) && separation > (slope ? 4.0f : 10.0f) && separation <= 35 &&
+           std::isfinite(tankToGoal) && std::isfinite(memberToGoal) && tankToGoal > 0 && memberToGoal > tankToGoal;
 }
 
 // A blocked step restores observation only. The exact map, run and actor authority,
@@ -38,6 +55,71 @@ inline bool CanResumePveForgeWatch(PveRunMapReadiness const& report, std::uint16
            !report.OrderedPacks.InProgress && report.Encounter.State == PveObjectiveState::Pending &&
            report.Encounter.Goal == 1 && !report.Encounter.InProgress;
 }
+
+// The route obstruction may be a neighbour of the objective. Resolve the next master from
+// the paired creature.sql homes and DATA_FORGE_* order in PveOrderedPackGoals.cpp. Never infer
+// a kill from distance or use this as permission to approach the alternate target on foot.
+inline std::uint64_t PveLaterForgeAlternative(PveRunMapReadiness const& report, std::uint16_t goal,
+                                              std::string_view reason, std::uint64_t blocker, Milliseconds now)
+{
+    if ((goal != 5 && goal != 6) || !CanResumePveForgeWatch(report, goal, reason, blocker) ||
+        report.OpeningActorControl != Readiness::Ready || !report.SampledAt || report.SampledAt > now ||
+        now - report.SampledAt > PveOrderedPackSnapshot::MaximumAge)
+        return 0;
+    auto goals = FindPveOrderedPackGoals(574, 1);
+    auto const& anchors = report.OrderedPackAnchors;
+    auto const& respawns = report.OrderedPackRespawns;
+    if (anchors.size() + respawns.size() != goals.size())
+        return 0;
+    for (auto const& expected : goals)
+    {
+        auto matches = [&](auto const& value)
+        { return value.Source.Spawn == expected.Anchor.Spawn && value.Source.Entry == expected.Anchor.Entry; };
+        auto observed = std::find_if(anchors.begin(), anchors.end(), matches);
+        auto absent = std::find_if(respawns.begin(), respawns.end(), matches);
+        if (absent != respawns.end())
+        {
+            if (expected.Id >= goal || observed != anchors.end() || !IsPveNativeRespawnPending(*absent, now))
+                return 0;
+            continue;
+        }
+        if (observed == anchors.end() || !observed->Guid || !observed->SampledAt || observed->SampledAt > now ||
+            now - observed->SampledAt > PveOrderedPackSnapshot::MaximumAge)
+            return 0;
+        if (expected.Id == goal)
+            return observed->Alive && observed->Targetable && observed->Guid != blocker ? observed->Guid : 0;
+        if (observed->Alive)
+            return 0;
+    }
+    return 0;
+}
+
+// A different obstruction, linked worker, roster or target cannot inherit a previous quiet period.
+struct PveLaterForgeWatch
+{
+    std::uint64_t Blocker = 0;
+    std::uint64_t Target = 0;
+    std::uint64_t Worker = 0;
+    PveAuthorityWitness Authority;
+    Milliseconds Since = 0;
+    Milliseconds Last = 0;
+
+    bool Observe(std::uint64_t blocker, std::uint64_t target, std::uint64_t worker,
+                 PveAuthorityWitness const& authority, Milliseconds now)
+    {
+        if (!now || !blocker || !target || target == blocker || !authority ||
+            !authority->load(std::memory_order_acquire))
+        {
+            *this = {};
+            return false;
+        }
+        if (!Last || now < Last || now - Last > 1500 || Blocker != blocker || Target != target || Worker != worker ||
+            Authority != authority)
+            *this = {blocker, target, worker, authority, now, now};
+        Last = now;
+        return now - Since >= 6000;
+    }
+};
 
 // Clear the front patrol before committing to a stationary source behind it. The
 // native ordered goal and spawn identity are revalidated independently on the map.

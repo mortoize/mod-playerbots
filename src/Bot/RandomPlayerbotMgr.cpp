@@ -49,6 +49,7 @@
 #include "PlayerbotsDatabase.h"
 #include "Position.h"
 #include "PveActorClaims.h"
+#include "PveLfgDemand.h"
 #include "PvePartyPreservation.h"
 #include "RaceMgr.h"
 #include "Random.h"
@@ -81,14 +82,6 @@ void CheckBgQueueThread() { sRandomPlayerbotMgr.CheckBgQueue(); }
 void activateCheckBgQueueThread()
 {
     boost::thread t(CheckBgQueueThread);
-    t.detach();
-}
-
-void CheckLfgQueueThread() { sRandomPlayerbotMgr.CheckLfgQueue(); }
-
-void activateCheckLfgQueueThread()
-{
-    boost::thread t(CheckLfgQueueThread);
     t.detach();
 }
 
@@ -1504,14 +1497,16 @@ void RandomPlayerbotMgr::CheckLfgQueue()
 
     LOG_DEBUG("playerbots", "Checking LFG Queue...");
 
-    // Clear LFG list
+    PlayerbotPve::ClearPveRandomDemand();
     LfgDungeons[TEAM_ALLIANCE].clear();
     LfgDungeons[TEAM_HORDE].clear();
 
     for (std::vector<Player*>::iterator i = players.begin(); i != players.end(); ++i)
     {
         Player* player = *i;
-        if (!player || !player->IsInWorld())
+        if (!player || !player->IsInWorld() || !player->GetSession() ||
+            player->GetSession()->GetSessionOrigin() != SessionOrigin::HumanClient ||
+            player->GetSession()->IsLoggingOut())
             continue;
 
         Group* group = player->GetGroup();
@@ -1527,6 +1522,12 @@ void RandomPlayerbotMgr::CheckLfgQueue()
                 if (!dungeon)
                     continue;
 
+                if (dungeon->type == lfg::LFG_TYPE_RANDOM)
+                {
+                    if (gState != lfg::LFG_STATE_QUEUED)
+                        continue;
+                    PlayerbotPve::ObservePveRandomDemand(*player, dungeon->id);
+                }
                 LfgDungeons[player->GetTeamId()].push_back(dungeon->id);
             }
         }

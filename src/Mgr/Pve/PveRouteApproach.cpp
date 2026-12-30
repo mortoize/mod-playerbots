@@ -2255,7 +2255,9 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
                 m.Actor.Paused || m.Actor.Ghost || !m.Actor.Alive || m.Actor.InCombat)
                 return fail("regroup-party");
             float gap = p->GetExactDist(tank);
-            if (m.Role != Role::Tank && gap > farthest && PveForgeTrailingSupport(gap, distance(*tank), distance(*p)))
+            if (m.Role != Role::Tank && gap > farthest &&
+                PveForgeTrailingSupport(gap, distance(*tank), distance(*p),
+                                        routeGoal == 4 ? p->GetPositionZ() - rally[2] : 0.0f))
             {
                 farthest = gap;
                 trailing = i;

@@ -699,9 +699,9 @@ TEST_F(PveNativeRunBridgeTest, AQueuedRoleResponseCannotUseAnotherRosterRevision
     EXPECT_EQ(after.totalOperationsSkipped, before.totalOperationsSkipped + 1);
 }
 
-TEST_F(PveNativeRunBridgeTest, ACurrentJoinRequestReachesTheNativeHandlerAndRetainsItsDisabledOptionsGate)
+TEST_F(PveNativeRunBridgeTest, ACurrentGroupJoinRequestReachesTheNativeHandlerAndRetainsItsDisabledOptionsGate)
 {
-    PrepareJoin();
+    PrepareJoin(true);
     auto& processor = PlayerbotWorldThreadProcessor::instance();
     auto before = processor.GetStatistics();
     ASSERT_TRUE(LfgJoinAction(_ais.front().get()).Execute(Event()));
@@ -1445,4 +1445,28 @@ TEST_F(PveNativeRunBridgeTest, ANewRunCannotTakeOverAnActorsAlreadyActiveMovemen
     player->ClearUnitState(UNIT_STATE_ROAMING_MOVE);
     player->RemoveUnitMovementFlag(MOVEMENTFLAG_FORWARD);
     EXPECT_TRUE(_bridge.Validate(_proposal, 0, _run.Capture(), _now));
+}
+
+TEST(PveLfgDemandTest, FlexibleHumanRolesAreNotDoubleCountedOrOverwritten)
+{
+    using namespace PlayerbotPve;
+    std::array<std::uint8_t, 4> roles{7, 8, 8, 8};
+    EXPECT_TRUE(PveLfgRoleFits(roles, 2));
+    EXPECT_TRUE(PveLfgRoleFits(roles, 4));
+    EXPECT_FALSE(PveLfgRoleFits(roles, 8));
+    roles[0] = 5;
+    EXPECT_TRUE(PveLfgRoleFits(roles, 2));
+    EXPECT_FALSE(PveLfgRoleFits(roles, 4));
+    EXPECT_FALSE(PveLfgRoleFits(roles, 6));
+}
+
+TEST(PveLfgDemandTest, FullMalformedOrUnselectedGroupsCannotRequestAnExtraBot)
+{
+    using namespace PlayerbotPve;
+    EXPECT_FALSE(PveLfgRoleFits({}, 8));
+    EXPECT_FALSE(PveLfgRoleFits(std::array<std::uint8_t, 5>{2, 4, 8, 8, 8}, 8));
+    EXPECT_FALSE(PveLfgRoleFits(std::array<std::uint8_t, 2>{2, 2}, 4));
+    EXPECT_FALSE(PveLfgRoleFits(std::array<std::uint8_t, 1>{1}, 2));
+    EXPECT_FALSE(PveLfgRoleFits(std::array<std::uint8_t, 1>{24}, 2));
+    EXPECT_TRUE(PveLfgRoleFits(std::array<std::uint8_t, 2>{2, 4}, 8));
 }

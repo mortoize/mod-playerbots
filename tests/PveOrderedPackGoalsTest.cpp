@@ -56,6 +56,17 @@ TEST(PveOrderedPackGoalsTest, RangedTankNeedsOneWholeSecondOfClearPatrolIncludin
     EXPECT_FALSE(PveForgePatrolMissesStationary(path, {0, 0, 0}, 15));
 }
 
+TEST(PveOrderedPackGoalsTest, FirstForgeSlopeRegroupRequiresDownhillGapAndForwardProgress)
+{
+    EXPECT_TRUE(PveForgeTrailingSupport(8.57f, 34.14f, 40.41f, 1.609f));
+    EXPECT_TRUE(PveForgeTrailingSupport(8.96f, 34.14f, 40.75f, 1.6085f));
+    EXPECT_FALSE(PveForgeTrailingSupport(8.96f, 34.14f, 40.75f, -1.6085f));
+    EXPECT_FALSE(PveForgeTrailingSupport(8.96f, 34.14f, 40.75f, 3.5f));
+    EXPECT_FALSE(PveForgeTrailingSupport(8.96f, 40.75f, 34.14f, 1.6085f));
+    EXPECT_FALSE(PveForgeTrailingSupport(4.0f, 34.14f, 38.14f, 1.6085f));
+    EXPECT_FALSE(PveForgeTrailingSupport(8.96f, 34.14f, 40.75f, std::numeric_limits<float>::quiet_NaN()));
+}
+
 TEST(PveOrderedPackGoalsTest, ForgeRegroupOnlyMovesLaggingMembersAndCannotAuthorizePulls)
 {
     EXPECT_TRUE(PveForgeTrailingSupport(22.91f, 109, 132));
@@ -66,6 +77,64 @@ TEST(PveOrderedPackGoalsTest, ForgeRegroupOnlyMovesLaggingMembersAndCannotAuthor
     EXPECT_FALSE(PveForgeTrailingSupport(22, 109, 109));
     EXPECT_FALSE(IsPveForgeGoal(PveForgeRegroupGoal));
     EXPECT_FALSE(IsPveForgePullTarget(PveForgeRegroupGoal, 24078, 125900, false));
+}
+
+TEST(PveOrderedPackGoalsTest, LaterForgeAlternativeRequiresOrderedDeathsAndAnotherObstruction)
+{
+    PveRunMapReadiness report;
+    report.SampledAt = 1000;
+    report.Cohesion = report.OpeningActorControl = Readiness::Ready;
+    report.Encounter = {PveObjectiveState::Pending, 1, false};
+    report.OpeningPack.State = PveObjectiveState::Satisfied;
+    report.OrderedPacks = {PveObjectiveState::Pending, 5, false};
+    for (auto const& goal : FindPveOrderedPackGoals(574, 1))
+        report.OrderedPackAnchors.push_back({goal.Anchor, goal.Anchor.Spawn, 1, {1, 2, 3}, 1000, true, true});
+    auto choose = [&](std::uint64_t blocker = 125901)
+    { return PveLaterForgeAlternative(report, report.OrderedPacks.Goal, "native-aggro-clearance", blocker, 1000); };
+    EXPECT_EQ(choose(), 0u);
+    report.OrderedPackAnchors[0].Alive = false;
+    EXPECT_EQ(choose(), 125905u);
+    EXPECT_EQ(choose(125905), 0u);
+    EXPECT_EQ(PveLaterForgeAlternative(report, 5, "tank-los", 125901, 1000), 0u);
+    EXPECT_EQ(PveLaterForgeAlternative(report, 5, "native-aggro-clearance", 125901, 2501), 0u);
+    report.OrderedPacks.Goal = 4;
+    EXPECT_EQ(choose(), 0u);
+    report.OrderedPacks.Goal = 6;
+    EXPECT_EQ(choose(), 0u);
+    report.OrderedPackAnchors[1].Alive = false;
+    EXPECT_EQ(choose(), 125903u);
+    report.OrderedPacks.InProgress = true;
+    EXPECT_EQ(choose(), 0u);
+    report.OrderedPacks.InProgress = false;
+    report.OrderedPackAnchors[2].Targetable = false;
+    EXPECT_EQ(choose(), 0u);
+    report.OrderedPackAnchors[2].Targetable = true;
+    report.OrderedPackAnchors.erase(report.OrderedPackAnchors.begin());
+    EXPECT_EQ(choose(), 0u);
+    report.OrderedPackRespawns.push_back({{24079, 125904}, 1, 1000, 100, 160});
+    EXPECT_EQ(choose(), 125903u);
+    report.OrderedPackRespawns.front().RespawnAtSeconds = 101;
+    EXPECT_EQ(choose(), 0u);
+}
+
+TEST(PveOrderedPackGoalsTest, LaterForgeThrowWaitCannotTransferBetweenActorsOrHelpers)
+{
+    PveAuthoritySource roster;
+    auto authority = roster.Capture();
+    PveLaterForgeWatch watch;
+    for (Milliseconds now = 1000; now < 7000; now += 1000)
+        EXPECT_FALSE(watch.Observe(11, 12, 0, authority, now));
+    EXPECT_TRUE(watch.Observe(11, 12, 0, authority, 7000));
+    EXPECT_FALSE(watch.Observe(11, 12, 13, authority, 7100));
+    EXPECT_FALSE(watch.Observe(11, 14, 13, authority, 8100));
+    EXPECT_EQ(watch.Since, 8100u);
+    EXPECT_FALSE(watch.Observe(15, 14, 13, authority, 9100));
+    EXPECT_EQ(watch.Since, 9100u);
+    EXPECT_FALSE(watch.Observe(15, 14, 13, authority, 10601));
+    EXPECT_EQ(watch.Since, 10601u);
+    roster.Revoke();
+    EXPECT_FALSE(watch.Observe(15, 14, 13, authority, 10700));
+    EXPECT_EQ(watch.Target, 0u);
 }
 
 TEST(PveOrderedPackGoalsTest, ForgeRejectsUnmeasuredAssistChainsAndWrongHelpers)
@@ -420,4 +489,17 @@ TEST(PveOrderedPackGoalsTest, APartyAtTheNextBlockerMayRebuildObservationAfterCo
     report.OpeningPack.State = PveObjectiveState::Satisfied;
     report.Cohesion = Readiness::Unknown;
     EXPECT_FALSE(CanResumePveForgeWatch(report, 4, reason, 120));
+}
+
+TEST(PveOrderedPackGoalsTest, RangedTankOnlyWaitsForItsOwnApproachingEnemy)
+{
+    PveForgePullWindow pull{7, 42, 100};
+    EXPECT_TRUE(pull.Waiting(5099, 7, 42, 7, false));
+    EXPECT_FALSE(pull.Waiting(5100, 7, 42, 7, false));
+    EXPECT_FALSE(pull.Waiting(99, 7, 42, 7, false));
+    EXPECT_FALSE(pull.Waiting(101, 8, 42, 7, false));
+    EXPECT_FALSE(pull.Waiting(101, 7, 43, 7, false));
+    EXPECT_FALSE(pull.Waiting(101, 7, 42, 8, false));
+    EXPECT_FALSE(pull.Waiting(101, 7, 42, 7, true));
+    EXPECT_FALSE(PveForgePullWindow{}.Waiting(1, 0, 0, 0, false));
 }
