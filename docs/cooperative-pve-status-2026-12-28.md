@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 09:39 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 09:50 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,12 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Friss javítás: segítséghívás és betöltött objektumrácsok
+
+A segítséghívási felmérés már nem tekinti ismert eredménynek a be nem töltött objektumrácsok kihagyását. A legfeljebb 100 méteres keresés legfeljebb négy rácsának natív betöltöttségét olvasással ellenőrzi; a terepadat önmagában nem elég. Nem tölt be rácsot, és nem módosít NPC-t vagy konfigurációt. A kikapcsolt sugár továbbra is ismert üres eredményt ad. Normal/heroic módban két korábban elbukó rácskontroll, a négy meglévő segítséghívási kontroll, valamint 1014 alapteszt és hat célzott natív sanitizeres eset sikeres, azonos 1892 forrással.
+
+Ez a felmérés továbbra sincs a futásvezérlőbe kötve. Ehhez a változáshoz nem futott új World-próba; az előző, 16,734 másodperces saját őrpárharc és rendezett megállás bizonyítéka az előző ellenőrzőpont forrásához tartozik. A teljes időbeli ellenfélcsoport és a következő saját műhelyharc még hátravan.
 
 ## Friss közös AI-javítás: koordinátás varázslás várakozás közben
 

@@ -6472,6 +6472,23 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Reuse AllowPveRunWaitingSpell before the location reservation fast path; preserve scope and resource authorization. Original spell metadata comes from the pinned paired core Spell.dbc. No external module is introduced."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Use native object-grid completeness before interpreting an assistance scan",
+      "paths": [
+        "src/server/game/Maps/Map.h",
+        "src/server/game/Grids/MapGridManager.cpp",
+        "src/server/game/Grids/Cells/CellImpl.h"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkForgeAssistance.cpp",
+        "src/Mgr/Pve/PveUkForgeAssistance.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Map::Visit skips unloaded object grids; Map::IsGridLoaded distinguishes terrain creation from loaded object data. Reuse that read-only native check. Original core source and existing module muster-clearance pattern informed the guard; no external module or core edit is introduced."
     }
   ],
   "external_modules_added": [],

@@ -206,6 +206,12 @@ class NativeSupportInstanceMap : public InstanceMap
 public:
     using InstanceMap::InstanceMap;
 
+    void SupplyEmptyFixtureObjectGrid(GridCoord const& coord)
+    {
+        EnsureGridCreated(coord);
+        _mapGridManager.GetGrid(coord.x_coord, coord.y_coord)->SetObjectDataLoaded();
+    }
+
     template <class T>
     void InsertFixtureObject(T& object)
     {
@@ -4141,6 +4147,112 @@ protected:
         caster->AttackStop();
         caster->GetCombatManager().EndAllCombat();
         _player->GetCombatManager().EndAllCombat();
+    }
+
+    void CheckUkNativeForgeAssistanceUnloadedGrid(std::uint8_t difficulty)
+    {
+        if (!std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
+            GTEST_SKIP() << "Requires the original private native forge fixture";
+        auto* assets = std::getenv("PLAYERBOTS_NATIVE_ENCOUNTER_TEST_DATA");
+        ASSERT_TRUE(assets);
+        struct Directory
+        {
+            std::filesystem::path Previous = std::filesystem::current_path();
+            ~Directory() { std::filesystem::current_path(Previous); }
+        } directory;
+        std::filesystem::current_path(assets);
+        ON_CALL(*GetWorldMock(), GetDataPath()).WillByDefault(::testing::ReturnRefOfCopy(std::string(assets) + "/"));
+        for (auto option : {CONFIG_ENABLE_MMAPS, CONFIG_VMAP_ENABLE_LOS, CONFIG_VMAP_ENABLE_HEIGHT})
+            ON_CALL(*GetWorldMock(), getBoolConfig(option)).WillByDefault(::testing::Return(true));
+        ON_CALL(*GetWorldMock(), getFloatConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_RADIUS))
+            .WillByDefault(::testing::Return(100.0f));
+        ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_DELAY))
+            .WillByDefault(::testing::Return(2000u));
+        ON_CALL(*GetWorldMock(), getIntConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_PERIOD))
+            .WillByDefault(::testing::Return(3000u));
+        EnableSupport();
+        if (!sCreatureAIRegistry->HasItem("SmartAI"))
+            std::make_unique<CreatureAIFactory<SmartAI>>("SmartAI").release()->RegisterSelf();
+        if (!sMovementGeneratorRegistry->HasItem(IDLE_MOTION_TYPE))
+            std::make_unique<IdleMovementFactory>().release()->RegisterSelf();
+        NativeUkPopulation scene;
+        ASSERT_NO_FATAL_FAILURE(scene.LoadData());
+        sSmartScriptMgr->LoadSmartAIFromDB();
+        _base = std::make_unique<Map>(574, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(574, 989574 + difficulty, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        auto actor = std::make_unique<Creature>();
+        ASSERT_TRUE(actor->LoadCreatureFromDB(125894, _map.get(), false, true));
+        _map->InsertFixtureObject<Creature>(*actor);
+        actor->AddToWorld();
+        auto* caller = actor.get();
+        scene.Creatures.push_back(std::move(actor));
+        ASSERT_TRUE(dynamic_cast<SmartAI*>(caller->AI()));
+        _player = CreateTestPlayer(989690 + difficulty);
+        _player->RemoveFromWorld();
+        _player->ResetMap();
+        _player->SetMap(_map.get());
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        _player->SetRaceForTest(RACE_HUMAN);
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+        _player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        _player->SetLevel(80);
+        _player->SetMaxHealth(1000);
+        _player->SetHealth(1000);
+        _player->Relocate(caller->GetPositionX() + 1.0f, caller->GetPositionY(), caller->GetPositionZ());
+        _map->InsertFixtureObject<Player>(*_player);
+        _player->AddToWorld();
+        _player->GetMapRef().link(_map.get(), _player);
+        ObjectAccessor::AddObject<Player>(_player);
+        std::set<std::pair<std::uint32_t, std::uint32_t>> missing;
+        for (float dx : {-100.0f, 100.0f})
+            for (float dy : {-100.0f, 100.0f})
+            {
+                auto coord = Acore::ComputeGridCoord(caller->GetPositionX() + dx, caller->GetPositionY() + dy);
+                if (!_map->IsGridLoaded(coord))
+                    missing.emplace(coord.x_coord, coord.y_coord);
+            }
+        ASSERT_FALSE(missing.empty());
+        auto health = caller->GetHealth();
+        auto timer = caller->getAttackTimer(BASE_ATTACK);
+        auto mana = _player->GetPower(POWER_MANA);
+        bool rejectedMissing = !PlayerbotPve::ObservePveUkForgeInitialAssistance(*caller, *_player, 1);
+        EXPECT_TRUE(rejectedMissing);
+        for (auto const& [x, y] : missing)
+        {
+            EXPECT_FALSE(_map->IsGridLoaded(GridCoord(x, y)));  // Observation cannot load object data.
+            _map->EnsureGridCreated(GridCoord(x, y));
+            ASSERT_TRUE(_map->IsGridCreated(GridCoord(x, y)));
+            EXPECT_FALSE(_map->IsGridLoaded(GridCoord(x, y)));  // Terrain creation is still incomplete.
+        }
+        bool rejectedTerrain = !PlayerbotPve::ObservePveUkForgeInitialAssistance(*caller, *_player, 1);
+        EXPECT_TRUE(rejectedTerrain);
+        ON_CALL(*GetWorldMock(), getFloatConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_RADIUS))
+            .WillByDefault(::testing::Return(0.0f));
+        auto disabled = PlayerbotPve::ObservePveUkForgeInitialAssistance(*caller, *_player, 1);
+        ASSERT_TRUE(disabled);
+        EXPECT_TRUE(disabled->CurrentEligible.empty());
+        ON_CALL(*GetWorldMock(), getFloatConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_RADIUS))
+            .WillByDefault(::testing::Return(100.0f));
+        for (auto const& [x, y] : missing)
+            _map->SupplyEmptyFixtureObjectGrid(GridCoord(x, y));  // Explicit empty private-fixture object grids.
+        auto observed = PlayerbotPve::ObservePveUkForgeInitialAssistance(*caller, *_player, 1);
+        ASSERT_TRUE(observed);
+        EXPECT_TRUE(observed->CurrentEligible.empty());
+        EXPECT_EQ(caller->GetHealth(), health);
+        EXPECT_EQ(caller->getAttackTimer(BASE_ATTACK), timer);
+        EXPECT_EQ(_player->GetHealth(), 1000u);
+        EXPECT_EQ(_player->GetPower(POWER_MANA), mana);
+        EXPECT_FALSE(caller->IsInCombat());
+        EXPECT_FALSE(_player->IsInCombat());
+        RecordProperty("native_forge_assistance_missing_object_grids", missing.size());
+        RecordProperty("native_forge_assistance_missing_grid_rejected", rejectedMissing ? 1 : 0);
+        RecordProperty("native_forge_assistance_terrain_only_grid_rejected", rejectedTerrain ? 1 : 0);
+        RecordProperty("native_forge_assistance_disabled_empty_without_grid_load", 1);
+        RecordProperty("native_forge_assistance_explicit_empty_fixture_grid_control", 1);
+        RecordProperty("native_forge_assistance_grid_probe_supplied_attacks_or_casts", 0);
     }
 
     void CheckUkNativeForgeAssistanceScene(NativeUkPopulation& scene, std::uint8_t difficulty, bool disabled)
@@ -12700,6 +12812,16 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalWeaponsmithDurationModifier
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicWeaponsmithDurationModifiersReduceActualStunAndDisarm)
 {
     CheckUkNativeWeaponsmithCombat(DUNGEON_DIFFICULTY_HEROIC, false, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalForgeAssistanceRejectsUnloadedObjectGrids)
+{
+    CheckUkNativeForgeAssistanceUnloadedGrid(DUNGEON_DIFFICULTY_NORMAL);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicForgeAssistanceRejectsUnloadedObjectGrids)
+{
+    CheckUkNativeForgeAssistanceUnloadedGrid(DUNGEON_DIFFICULTY_HEROIC);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalDisabledAssistanceDoesNotRecruitOriginalPatrols)

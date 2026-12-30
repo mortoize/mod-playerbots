@@ -161,6 +161,15 @@ std::optional<PveUkForgeAssistanceInput> ObservePveUkForgeInitialAssistance(Crea
     result.CallerExtraFlags = caller.GetCreatureTemplate()->flags_extra;
     if (radius == 0.0f)
         return result;
+    // At most four native object grids intersect this <=100m search square. Terrain creation
+    // alone does not establish object-data completeness; never turn skipped grids into absence.
+    for (float dx : {-radius, radius})
+        for (float dy : {-radius, radius})
+        {
+            float x = caller.GetPositionX() + dx, y = caller.GetPositionY() + dy;
+            if (!Acore::IsValidMapCoord(x, y, caller.GetPositionZ()) || !caller.GetMap()->IsGridLoaded(x, y))
+                return std::nullopt;
+        }
     AssistanceVisitor visitor{caller, Acore::AnyAssistCreatureInRangeCheck(&caller, &recipient, radius)};
     Cell::VisitObjects(&caller, visitor, radius);
     if (visitor.Unknown)

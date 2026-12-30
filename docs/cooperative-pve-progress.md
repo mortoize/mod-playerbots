@@ -1,6 +1,6 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve: 2026-12-30 09:39 UTC
+Frissítve: 2026-12-30 09:50 UTC
 
 **A teljes vállalt fejlesztés nincs kész.** Az önálló dungeonfutás első tényleges harca és az azt követő rendezett mozgás már működött ellenőrzött környezetben. Teljes önálló normal/heroic dungeon- vagy raid-clear még nincs igazolva. A munka folytatódik, egyetlen összetartozó fejlesztésként a Playerbots modulban.
 
@@ -24,7 +24,11 @@ A közös AI már nem engedélyez új, még harcon kívüli NPC elleni melee-/k�
 
 A koordinátás varázslás közös ellenőrzése is megkapta a futás várakozási szabályát. Korábban mind a hat 5/10/25 fős normal/heroic kontroll engedélyezte a Blizzard, a Rain of Fire és a Hurricane koordinátás útját, miközben az egységre célzó ellenőrzés már tiltotta őket. A javítás után mindhárom engedély elutasított; a foglalás nélküli és már harcoló állapot, a támogató előkészület és az érvényes kézi felhatalmazás kontrolljai sikeresek. A hat új natív kontrollban nem castoltunk: ezek az engedélyezési kódutat igazolják.
 
-Azonos 1892 forrással 1014 alapteszt, 29 natív, 29 célzott natív sanitizeres, 134 célzott közös AI-/modell-sanitizeres eset és egy friss World-próba sikeres. A 29 natív eset a meglévő 23 területi/csatornázási regressziót is tartalmazza. A World saját UK-őrpárharca 16.734 másodperc; öt túlélő és rendezett megállás a műhely előtt, új forge-kihúzás nélkül. A harc közbeni teljes AoE-/láncolási lefedés és a teljes dungeon-/raidfejlesztés továbbra is hátravan.
+A koordinátás varázslás előző ellenőrzőpontján, azonos 1892 forrással 1014 alapteszt, 29 natív, 29 célzott natív sanitizeres, 134 célzott közös AI-/modell-sanitizeres eset és egy friss World-próba sikeres. A 29 natív eset a meglévő 23 területi/csatornázási regressziót is tartalmazza. A World saját UK-őrpárharca 16.734 másodperc; öt túlélő és rendezett megállás a műhely előtt, új forge-kihúzás nélkül. A harc közbeni teljes AoE-/láncolási lefedés és a teljes dungeon-/raidfejlesztés továbbra is hátravan.
+
+A segítséghívási felmérés már nem tekinti ismert eredménynek a be nem töltött objektumrácsok kihagyását. A legfeljebb 100 méteres keresés legfeljebb négy rácsának natív betöltöttségét olvasással ellenőrzi; a terepadat önmagában nem elég. Nem tölt be rácsot, és nem módosít NPC-t vagy konfigurációt. A kikapcsolt sugár továbbra is ismert üres eredményt ad. Normal/heroic módban két korábban elbukó rácskontroll, a négy meglévő segítséghívási kontroll, valamint 1014 alapteszt és hat célzott natív sanitizeres eset sikeres, azonos 1892 forrással.
+
+Ez a felmérés továbbra sincs a futásvezérlőbe kötve. Ehhez a változáshoz nem futott új World-próba; az előző, 16,734 másodperces saját őrpárharc és rendezett megállás bizonyítéka az előző ellenőrzőpont forrásához tartozik. A teljes időbeli ellenfélcsoport és a következő saját műhelyharc még hátravan.
 
 ## Következő feladatok
 

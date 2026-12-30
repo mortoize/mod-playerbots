@@ -53,6 +53,7 @@ struct PveUkForgeAssistanceInput
 };
 
 // Instance-owner-thread observation before an initial pull, with quiet caller/recipient.
+// Positive-radius searches require loaded native object grids; terrain alone is insufficient.
 // Native current eligibility/center-distance/LOS only. Private already-called/pending-event state,
 // future patrol/chase/direct aggro and complete encounter/capacity/pull permission are not inferred.
 std::optional<PveUkForgeAssistanceInput> ObservePveUkForgeInitialAssistance(Creature& caller, Player& recipient,

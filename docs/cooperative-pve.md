@@ -3,6 +3,18 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Assistance observations require loaded object grids
+
+The positive-radius forge assistance observer now checks native object-grid completeness
+before scanning. At most four checks cover the existing <=100m search square. Native terrain
+creation alone is insufficient; missing object data returns Unknown without forcing a load.
+Configured radius zero remains a known empty result. Two original normal/heroic caller controls
+reproduced the omission and now pass, together with the four existing assistance controls.
+All 1,014 foundation, six native and six targeted native sanitizer cases match 1,892 sources.
+The preceding World proof remains bound to its preceding manifest. This unconsumed observer
+change does not grant a pull or establish a timed future cohort or complete map population.
+See native_uk_forge_assistance_loaded_object_grid_guard in validation JSON.
+
 ## Coordinate casts use the owned-run waiting policy
 
 AllowLocationSpell now consults AllowPveRunWaitingSpell before the reservation fast path.
