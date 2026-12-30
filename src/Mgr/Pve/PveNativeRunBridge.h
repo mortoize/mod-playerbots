@@ -13,6 +13,8 @@ class Player;
 
 namespace PlayerbotPve
 {
+// World owner, pre-entry only. Never starts an item cast or mutates a save.
+bool HasPveRaidHearthstone(Player* player, PveActorIdentity const& actor);
 class PveNativeCleanupPersistence;
 struct PveRecoveryNativeProof;
 

@@ -9,6 +9,7 @@
 
 #include "AiObjectContext.h"
 #include "AutomaticManaSupport.h"
+#include "AutomaticRebirth.h"
 #include "AutomaticThreatSupport.h"
 #include "DBCStores.h"
 #include "Event.h"
@@ -744,6 +745,122 @@ TEST_F(AutomaticTricksSupportNativeTest, HumanRecipientBuffSuppressesOnlyTricksB
     EXPECT_TRUE(tank->HasAura(57933, human->GetGUID()));
     EXPECT_FALSE(_ais[1]->GetSupportState().DueIntent());
     EXPECT_EQ(ai.GetSupportState().Reservations()->Find(tasks.front().Token)->CastIncarnation, 0u);
+}
+
+class AutomaticRebirthNativeTest : public AutomaticThreatSupportNativeTest
+{
+protected:
+    void SetUp() override
+    {
+        AutomaticThreatSupportNativeTest::SetUp();
+        ASSERT_FALSE(sSpellMgr->GetSpellInfo(20484));
+        _rebirth = SpellInfoBuilder()
+                       .WithId(20484)
+                       .WithEffect(0, SPELL_EFFECT_RESURRECT_NEW)
+                       .WithEffectImplicitTargets(0, TARGET_UNIT_TARGET_ALLY)
+                       .Build();
+        _rebirth->RecoveryTime = 600000;
+        _rebirth->RangeEntry = &_range;
+        _timing.CastTime = 2000;
+        _rebirth->CastTimeEntry = &_timing;
+        sSpellMgr->SetSpellInfoForTest(20484, _rebirth);
+        for (auto const& ai : _ais)
+            ASSERT_TRUE(ai->GetBot()->addSpell(20484, SPEC_MASK_ALL, true));
+
+        _players.back()->Unit::setDeathState(DeathState::Corpse);
+        ASSERT_TRUE(IsRebirthCorpse(*_players.back()));
+    }
+
+    void TearDown() override
+    {
+        AutomaticThreatSupportNativeTest::TearDown();
+        if (_rebirth)
+            sSpellMgr->SetSpellInfoForTest(20484, nullptr);
+    }
+
+    SpellCastTimesEntry _timing{};
+    SpellInfo* _rebirth = nullptr;
+};
+
+TEST_F(AutomaticRebirthNativeTest, OneHumanCorpseIsReservedAcrossBothDruidsAndReleaseVetoesThePreparedCast)
+{
+    auto* target = _players.back();
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    auto const& task = tasks.front();
+    ASSERT_EQ(task.Family, AbilityFamily::Rebirth);
+    ASSERT_EQ(task.TargetGuid, target->GetGUID().GetRawValue());
+    ASSERT_EQ(task.Token.Actor.Guid, _players.front()->GetGUID().GetRawValue());
+    auto& ai = *_ais.front();
+    auto ledger = ai.GetSupportState().Reservations();
+    ASSERT_TRUE(ledger);
+    EXPECT_TRUE(ledger->HasResource({0, ResourceKind::TargetAura, 48477, task.TargetGuid}));
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*_ais.back(), 20484, target));
+    SupportRequest duplicate;
+    duplicate.Family = task.Family;
+    duplicate.TargetGuid = task.TargetGuid;
+    duplicate.CastWindow = task.CastWindow;
+    duplicate.EffectWindow = task.EffectWindow;
+    EXPECT_FALSE(GroupSupportMgr::Instance().Schedule(*_ais.back(), duplicate).Decision.Allowed);
+    auto due = ai.GetSupportState().DueIntent();
+    ASSERT_TRUE(due);
+    SupportExecutionScope scope(ai.GetSupportState(), due);
+    ASSERT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 20484, target));
+    ASSERT_TRUE(ledger->RecordPreparation(task.Token, 123, MonotonicNow()));
+    auto roster = GroupRosterStore::Instance().Snapshot(task.Token.Context.GroupGuid, MonotonicNow());
+    ASSERT_TRUE(roster);
+    auto const* prepared = ledger->Find(task.Token);
+    ASSERT_TRUE(prepared);
+    ASSERT_TRUE(IsCurrentRebirth(ai, *prepared, *roster));
+    target->SetPlayerFlag(PLAYER_FLAGS_GHOST);
+    EXPECT_FALSE(IsCurrentRebirth(ai, *prepared, *roster));
+    target->RemovePlayerFlag(PLAYER_FLAGS_GHOST);
+    target->setResurrectRequestData(_players[1]->GetGUID(), target->GetMapId(), 0, 0, 0, 100, 25);
+    EXPECT_FALSE(IsCurrentRebirth(ai, *prepared, *roster));
+    EXPECT_TRUE(target->isResurrectRequestedBy(_players[1]->GetGUID()));
+    EXPECT_EQ(ledger->Find(task.Token)->CastIncarnation, 0u);
+    EXPECT_FALSE(target->IsAlive());
+    target->clearResurrectRequestData();
+}
+
+TEST_F(AutomaticRebirthNativeTest, MissingSeedAndCooldownUseTheRealInventoryAndAnotherEligibleCaster)
+{
+    _rebirth->Reagent[0] = 17034;
+    _rebirth->ReagentCount[0] = 1;
+    ASSERT_TRUE(UpdateAndTasks().empty());
+    _rebirth->ReagentCount[0] = 0;
+    _players.front()->GetSpellHistory()->AddCooldown(20484, 0, std::chrono::seconds(60));
+    std::this_thread::sleep_for(std::chrono::milliseconds(260));
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    EXPECT_EQ(tasks.front().Token.Actor.Guid, _players[1]->GetGUID().GetRawValue());
+    _rebirth->ReagentCount[0] = 1;
+    auto& ai = *_ais.back();
+    auto due = ai.GetSupportState().DueIntent();
+    ASSERT_TRUE(due);
+    SupportExecutionScope scope(ai.GetSupportState(), due);
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 20484, _players.back()));
+}
+
+TEST_F(AutomaticRebirthNativeTest, ADeclinedHumanOfferDoesNotTriggerAnotherAutomaticOfferForTheSameDeath)
+{
+    auto* target = _players.back();
+    _players.front()->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    target->setResurrectRequestData(_players.front()->GetGUID(), target->GetMapId(), 0, 0, 0, 100, 25);
+    EXPECT_TRUE(UpdateAndTasks().empty());
+    EXPECT_TRUE(target->isResurrectRequestedBy(_players.front()->GetGUID()));
+    target->clearResurrectRequestData();
+    std::this_thread::sleep_for(std::chrono::milliseconds(260));
+    EXPECT_TRUE(UpdateAndTasks().empty());
+    EXPECT_FALSE(target->IsAlive());
+}
+
+TEST_F(AutomaticRebirthNativeTest, WhenOnlyOneCasterRemainsTheTankPrecedesADamageDealer)
+{
+    _players[1]->Unit::setDeathState(DeathState::Corpse);
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    EXPECT_EQ(tasks.front().TargetGuid, _players.back()->GetGUID().GetRawValue());
 }
 
 class AutomaticManaSupportNativeTest : public AutomaticThreatSupportNativeTest

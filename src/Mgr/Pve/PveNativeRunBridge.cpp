@@ -390,6 +390,9 @@ std::optional<bool> PveNativeRunBridge::CanTravel(PveRunProposal const& proposal
             return false;
         auto current = PveReadinessStore::Instance().Read(captured->Ticket.Actor, captured->Ticket.Generation, now);
         if (!current || !ownedGroup || current->GroupGuid != ownedGroup ||
+            (proposal.Raid && (!HasPveRaidReturnItem(*current) ||
+                               !HasPveRaidHearthstone(ObjectAccessor::FindConnectedPlayer(ObjectGuid(member.Guid)),
+                                                      current->Ticket.Actor))) ||
             SelectPveCombatRole(current->AiRoleMask & STRATEGY_TYPE_TANK, current->AiRoleMask & STRATEGY_TYPE_HEAL,
                                 current->AiRoleMask & STRATEGY_TYPE_DPS) != AssignedCombatRole(member.Role))
             return false;
@@ -641,7 +644,9 @@ std::optional<bool> PveNativeRunBridge::DispatchRaidPortal(PveRunProposal const&
         auto current = store.Read(actor, generation, now);
         if (!current)
             return std::nullopt;
-        if (current->ControlAuthority != before.ControlAuthority || current->AiControlEpoch != before.AiControlEpoch ||
+        if (!HasPveRaidReturnItem(*current) ||
+            !HasPveRaidHearthstone(ObjectAccessor::FindConnectedPlayer(ObjectGuid(actor.Guid)), actor) ||
+            current->ControlAuthority != before.ControlAuthority || current->AiControlEpoch != before.AiControlEpoch ||
             current->GroupGuid != transit.Group || current->ControllerGuid || !current->Alive || current->Ghost ||
             current->InCombat || current->OnTaxi || current->Paused || current->NativeBlocked || current->VehicleGuid ||
             current->CharmerGuid || current->ActiveSpec != before.ActiveSpec ||
@@ -779,7 +784,7 @@ namespace
 // Paired core: MiscHandler.cpp only invokes TeleportToEntryPoint for LFG groups. Normal raid entry
 // does not set a return point. Use a real Hearthstone, following SpellHandler.cpp::HandleUseItemOpcode
 // and GenericSpellActions.cpp's native item packet. Never use a cached BG/LFG entry point.
-constexpr std::uint32_t HearthItem = 6948;
+constexpr std::uint32_t HearthItem = PveRaidHearthstone;
 constexpr std::uint32_t HearthSpell = 8690;
 
 Player* RaidExitPlayer(PveRaidStage const& stage, PveActorIdentity const& actor)
@@ -800,6 +805,8 @@ Player* RaidExitPlayer(PveRaidStage const& stage, PveActorIdentity const& actor)
     return player;
 }
 
+std::optional<PveRaidHearth> InspectRaidHearthstone(Player* player, PveActorIdentity const& actor, bool casting);
+
 std::optional<PveRaidHearth> HearthAtSource(PveRaidStage const& stage, PveActorIdentity const& actor)
 {
     auto* player = RaidExitPlayer(stage, actor);
@@ -808,6 +815,11 @@ std::optional<PveRaidHearth> HearthAtSource(PveRaidStage const& stage, PveActorI
         player->IsFlying() || player->IsMounted() || player->IsNonMeleeSpellCast(false) ||
         !player->SpellQueue.empty() || !CanPreservePveSavesOnFormation(actor.Guid))
         return std::nullopt;
+    return InspectRaidHearthstone(player, actor, true);
+}
+
+std::optional<PveRaidHearth> InspectRaidHearthstone(Player* player, PveActorIdentity const& actor, bool casting)
+{
     auto* home = sMapStore.LookupEntry(player->m_homebindMapId);
     auto* item = player->GetItemByEntry(HearthItem);
     auto const* spell = sSpellMgr->GetSpellInfo(HearthSpell);
@@ -818,8 +830,8 @@ std::optional<PveRaidHearth> HearthAtSource(PveRaidStage const& stage, PveActorI
         !player->HasItemCount(HearthItem, 1, false) ||
         player->GetUseableItemByPos(item->GetBagSlot(), item->GetSlot()) != item ||
         player->CanUseItem(item) != EQUIP_ERR_OK || !spell ||
-        player->GetSpellHistory()->GetRemainingCooldown(spell, HearthItem) ||
-        !player->CanExecutePendingSpellCastRequest(spell, HearthItem))
+        (casting && (player->GetSpellHistory()->GetRemainingCooldown(spell, HearthItem) ||
+                     !player->CanExecutePendingSpellCastRequest(spell, HearthItem))))
         return std::nullopt;
     bool usable = false;
     for (auto const& effect : item->GetTemplate()->Spells)
@@ -936,6 +948,18 @@ bool PveNativeRunBridge::CleanupRaid(PveRaidStage const& stage, PveRaidReturn co
     group->Disband();
     Persistence().Dispatched(stage.Owner, stage.Group, operation);
     return true;
+}
+
+bool HasPveRaidHearthstone(Player* player, PveActorIdentity const& actor)
+{
+    auto* session = player ? player->GetSession() : nullptr;
+    auto* ai = player ? sPlayerbotsMgr.GetLifecycleAI(player) : nullptr;
+    // The stone need not be off cooldown before entry. PlanRaidReturn separately proves castability.
+    return session && ai && actor.IsValid() && !actor.Human && session->GetSessionOrigin() == SessionOrigin::Headless &&
+           player->GetGUID().GetRawValue() == actor.Guid && session->GetSessionEpoch() == actor.SessionEpoch &&
+           ai->GetInstanceEpoch() == actor.AiEpoch && !session->IsLoggingOut() && player->IsInWorld() &&
+           !player->IsBeingTeleported() && !player->IsDuringRemoveFromWorld() &&
+           InspectRaidHearthstone(player, actor, false).has_value();
 }
 
 PveNativeRunBridge::~PveNativeRunBridge() = default;

@@ -9,6 +9,7 @@
 #include "Action.h"
 #include "AutomaticDefensiveSupport.h"
 #include "AutomaticManaSupport.h"
+#include "AutomaticRebirth.h"
 #include "AutomaticTankExternal.h"
 #include "AutomaticThreatSupport.h"
 #include "BotActivityRuntime.h"
@@ -315,6 +316,13 @@ SupportDecision SupportExecutionPolicy::CheckNativeContext(PlayerbotAI& ai, Exec
             IsAutomaticTankExternal(*task) && !RecheckTankExternal(ai, *task, *reservations))
             return SupportDecision::Reject(SupportReason::NativeUnavailable);
 
+        if (intent.Origin == ExecutionOrigin::AssignedTask && task->Family == AbilityFamily::Rebirth &&
+            !task->CastIncarnation)
+        {
+            auto roster = GroupRosterStore::Instance().Snapshot(context.GroupGuid, MonotonicNow());
+            if (!roster || roster->Revision != context.WorldRosterRevision || !IsCurrentRebirth(ai, *task, *roster))
+                return SupportDecision::Reject(SupportReason::NativeUnavailable);
+        }
         if (intent.Origin == ExecutionOrigin::AssignedTask && task->Family == AbilityFamily::ManaTide)
         {
             auto roster = GroupRosterStore::Instance().Snapshot(context.GroupGuid, MonotonicNow());
@@ -532,6 +540,14 @@ bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Un
 {
     if (!CheckScope(ai).Allowed || !AllowBrandedSpell(ai, spell))
         return false;
+    if (SupportResourceForSpell(spell) == 48477 && UsesAutomaticRebirth(ai))
+    {
+        auto const& intent = ai.GetSupportState().Intent();
+        // Keep class prerequisites, but only the assigned druid or an authorized command may spend the cooldown.
+        if (!intent || intent->Origin == ExecutionOrigin::Automatic || !target || !target->IsPlayer() ||
+            !IsRebirthCorpse(*target->ToPlayer()))
+            return false;
+    }
     if (target && target->IsPlayer() && OverlapsTankExternal(ai, spell, *target->ToPlayer()))
         return false;
 

@@ -225,7 +225,10 @@ void DiscoverCandidates(Milliseconds now)
                 }
                 State->DiscoveryQuery = PveReadinessQuery{profile.Id, profile.Version, {}, {}};
                 if (profile.Raid)
+                {
                     State->DiscoveryQuery->Spells = RaidRequiredSpells(State->DiscoveryRequest->Roles);
+                    State->DiscoveryQuery->Items = {PveRaidHearthstone};
+                }
             }
             else
             {
@@ -311,16 +314,20 @@ void DiscoverCandidates(Milliseconds now)
                 player->IsDuringRemoveFromWorld() || player->IsGameMaster() ||
                 player->GetLevel() != candidate.Actor.Level)
                 continue;
+            auto entrance = PveRaidApproachStore::Instance().ReadSolo(candidate.Actor, request.Difficulty, now);
+            if (!entrance || !HasPveRaidHearthstone(player, actor) ||
+                EvaluatePveRandomPrerequisites(candidate.Actor) != Readiness::Ready)
+                continue;
             // Keep the requested mode even on shared-ID raids. The native capture normalizes bind
             // difficulty and rejects missing, expired or inconsistent save data.
             std::array member{actor.Guid};
             auto bind = CapturePveNativeBindings(request.Map, request.Difficulty, actor.Guid, member);
             if (!bind || bind->Members.front().SessionEpoch != actor.SessionEpoch)
                 continue;
-            applicants.push_back({actor, static_cast<std::uint8_t>(player->GetTeamId()),
-                                  player->GetSession()->Expansion(),
-                                  static_cast<std::uint8_t>(player->GetRaidDifficulty()), bind->DestinationInstance,
-                                  window.MinimumItemLevel ? player->GetAverageItemLevelForDF() : 0.0f});
+            applicants.push_back(
+                {actor, static_cast<std::uint8_t>(player->GetTeamId()), player->GetSession()->Expansion(),
+                 static_cast<std::uint8_t>(player->GetRaidDifficulty()), bind->DestinationInstance,
+                 window.MinimumItemLevel ? player->GetAverageItemLevelForDF() : 0.0f, entrance->Trigger});
         }
         decision = PlanPveRaidEntry(request, State->Discovery.Candidates, window, applicants, now,
                                     sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GROUP));
@@ -478,6 +485,24 @@ std::optional<PveId> ProposeAutonomousPveRun(PveRunProposal proposal)
     auto now = MonotonicNow();
     if (!Ensure(now))
         return std::nullopt;
+    if (proposal.Raid)
+    {
+        std::optional<PveRaidEntrance> common;
+        std::uint32_t phases = ~0u;
+        for (auto const& actor : proposal.Actors)
+        {
+            auto entrance = PveRaidApproachStore::Instance().ReadSolo(actor, proposal.Reservation.Run.Difficulty, now);
+            phases &= actor.PhaseMask;
+            auto* player = sRandomPlayerbotMgr.GetPlayerBot(ObjectGuid(actor.Ticket.Actor.Guid));
+            if (!entrance || !phases || (common && *common != *entrance) ||
+                entrance->Destination != proposal.Reservation.Run.Map ||
+                actor.Ticket.Query.ProfileVersion != proposal.Reservation.Run.ProfileVersion ||
+                !HasPveRaidHearthstone(player, actor.Ticket.Actor) ||
+                EvaluatePveRandomPrerequisites(actor) != Readiness::Ready)
+                return std::nullopt;
+            common = *entrance;
+        }
+    }
     std::vector<std::uint64_t> members;
     for (auto const& member : proposal.Reservation.Participants)
     {

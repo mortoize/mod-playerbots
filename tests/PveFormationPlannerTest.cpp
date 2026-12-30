@@ -919,6 +919,11 @@ std::vector<PveFormationCandidate> LevelCandidates(PveFormationRequest const& re
     for (auto& candidate : candidates)
     {
         candidate.Actor.Level = 80;
+        if (request.Raid)
+        {
+            candidate.Actor.MapId = 571;
+            candidate.Actor.PhaseMask = 1;
+        }
         candidate.Actor.FormationAvailability = Readiness::Ready;
         candidate.Applicant =
             PveRandomApplicant{candidate.Actor.Ticket.Actor, 200.0f, TEAM_ALLIANCE, request.Difficulty, 2};
@@ -1158,10 +1163,41 @@ std::vector<PveRaidApplicant> RaidApplicants(std::span<PveFormationCandidate con
 {
     std::vector<PveRaidApplicant> result;
     for (auto const& candidate : candidates)
-        result.push_back({candidate.Actor.Ticket.Actor, TEAM_ALLIANCE, 2, difficulty, 0, 200.0f});
+        result.push_back({candidate.Actor.Ticket.Actor, TEAM_ALLIANCE, 2, difficulty, 0, 200.0f, 56});
     return result;
 }
 }  // namespace
+
+TEST(PveFormationPlannerTest, RaidEntryReplacesSplitPortalAndPhaseWithoutAssumingCapacity)
+{
+    auto request = Request(10);
+    auto candidates = LevelCandidates(request);
+    auto applicants = RaidApplicants(candidates, 0);
+    PveRaidEntryWindow window{631, 0, 10, 2};
+    auto plan = [&]() { return PlanPveRaidEntry(request, candidates, window, applicants, 1000, false); };
+    ASSERT_TRUE(plan().Proposal);
+    applicants.back().EntranceTrigger = 0;
+    EXPECT_FALSE(plan().Proposal);
+    applicants.back().EntranceTrigger = 55;
+    EXPECT_FALSE(plan().Proposal);
+    auto replacement = candidates.back();
+    replacement.Actor.Ticket.Actor.Guid = 101;
+    replacement.Actor.PhaseMask = 2;
+    candidates.push_back(replacement);
+    applicants.push_back({replacement.Actor.Ticket.Actor, TEAM_ALLIANCE, 2, 0, 0, 200.0f, 56});
+    EXPECT_FALSE(plan().Proposal);
+    for (std::size_t i = 0; i < 9; ++i)
+        candidates[i].Actor.PhaseMask = 3;
+    auto matched = plan();
+    ASSERT_TRUE(matched.Proposal);
+    for (auto const& member : matched.Proposal->Reservation.Participants)
+        EXPECT_NE(member.Guid, 10u);
+    candidates.back().Actor.MapId = 0;
+    EXPECT_FALSE(plan().Proposal);
+    candidates.back().Actor.MapId = 571;
+    candidates.back().Capacity = Readiness::Unknown;
+    EXPECT_FALSE(plan().Proposal);
+}
 
 TEST(PveFormationPlannerTest, RaidEntryUsesExactNativeModeSizeExpansionAndPortalBounds)
 {
@@ -1207,7 +1243,7 @@ TEST(PveFormationPlannerTest, RaidEntryRequiresOneSaveAndItsOwnTankLeader)
     auto extraTank = candidates[0];
     extraTank.Actor.Ticket.Actor.Guid = 11;
     candidates.push_back(extraTank);
-    applicants.push_back({extraTank.Actor.Ticket.Actor, TEAM_ALLIANCE, 2, 0, 0, 200.0f});
+    applicants.push_back({extraTank.Actor.Ticket.Actor, TEAM_ALLIANCE, 2, 0, 0, 200.0f, 56});
     auto saved = plan();
     ASSERT_TRUE(saved.Proposal);
     EXPECT_EQ(saved.Proposal->LeaderGuid, applicants[1].Actor.Guid);
@@ -1216,7 +1252,7 @@ TEST(PveFormationPlannerTest, RaidEntryRequiresOneSaveAndItsOwnTankLeader)
     auto alternate = candidates[8];
     alternate.Actor.Ticket.Actor.Guid = 19;
     candidates.push_back(alternate);
-    applicants.push_back({alternate.Actor.Ticket.Actor, TEAM_ALLIANCE, 2, 0, 22, 200.0f});
+    applicants.push_back({alternate.Actor.Ticket.Actor, TEAM_ALLIANCE, 2, 0, 22, 200.0f, 56});
     auto replaced = plan();
     ASSERT_TRUE(replaced.Proposal);
     for (auto const& member : replaced.Proposal->Reservation.Participants)

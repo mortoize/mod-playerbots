@@ -37,11 +37,30 @@ PveOpeningApproachObservation ObservePveUkOpeningApproachGeometry(
     Map& map, PveStagedRunFrame const& frame, PveRunMapReadiness const& report, std::span<Player* const> players,
     std::optional<std::array<float, 3>> fixedDestination = std::nullopt);
 
+// An observed, already rejected noncombat step. Ready describes only a clear current
+// tank corridor to the intended Keleseth and safe stationary group positions. No pull,
+// movement, cooldown, capacity, full-route or encounter-completion authority.
+struct PveUkDrakeContact
+{
+    Milliseconds SampledAt = 0;
+    PveActorIdentity Tank;
+    std::uint64_t Actor = 0;
+    std::uint64_t Blocker = 0;
+    std::uint64_t Prince = 0;
+    PveNativeSpawnAnchor Source;
+    PveAuthorityWitness RosterAuthority;
+    std::vector<std::uint64_t> Blockers;
+    std::optional<PveGroundPathObservation> TankPath;
+    Readiness PrinceClearance = Readiness::Unknown;
+    std::string_view Reason = "source";
+};
+
 // Synchronous only. Reuse the exact current readiness capture that rejected this route step.
 struct PveRouteCapture
 {
     std::optional<PveRunMapReadiness> Report;
     std::vector<PveReadinessSnapshot> Members;
+    std::optional<PveUkDrakeContact> Drake;
 };
 
 struct PveRouteApproachDiagnostic

@@ -2098,6 +2098,8 @@ protected:
         unsigned survivors = 0;
         bool firstWeaponsmith = false;
         bool const series = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_SERIES") != nullptr;
+        bool const master = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_MASTER") != nullptr;
+        bool masterDead = false;
         std::size_t packs = 0, lastClearCount = 0;
         auto record = [&](std::string_view event, Unit& unit, ObjectGuid link = {})
         {
@@ -2209,6 +2211,7 @@ protected:
                     if (!npc->IsAlive() && dead.insert(guid).second)
                     {
                         record("death", *npc);
+                        masterDead |= spawn == 125904;
                         trace << '\n';
                     }
                     else if (sample && npc->IsAlive())
@@ -2273,9 +2276,22 @@ protected:
                 lastClearCount = dead.size();
                 record("pack-cleared", *tank);
                 trace << ++packs << std::endl;
+                if (master)
+                {
+                    if (!masterDead)
+                        return false;
+                    auto* script = tank->GetInstanceScript();
+                    // UK DATA_FORGE_1 goes active on engagement too. Require the exact original death above.
+                    if (!script || script->GetData(100) != 1)
+                        return fail("forge-mask");
+                    RecordProperty("native_owned_forge_master_spawn", 125904);
+                    return true;
+                }
                 return !series || packs == 2;
             },
-            std::chrono::seconds(series ? 480 : 240));
+            std::chrono::seconds(master   ? 600
+                                 : series ? 480
+                                          : 240));
         _combatCapture->End();
         trace.flush();
         RecordProperty("native_owned_forge_combat_status", !failure.empty()    ? std::string(failure)

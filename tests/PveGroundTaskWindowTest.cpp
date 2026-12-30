@@ -105,6 +105,45 @@ std::vector<PveReadinessSnapshot> RaidTravelSamples(PveRaidApproachStore& store,
 }
 }  // namespace
 
+TEST(PveGroundTaskWindowTest, SoloRaidSurveyRequiresCarriedStoneAndExactCurrentTicket)
+{
+    PveRaidApproachStore store;
+    auto cohort = RaidTravelSamples(store, 0);
+    auto actor = cohort.front();
+    actor.GroupGuid = 0;
+    actor.FormationAvailability = Readiness::Ready;
+    actor.Ticket.Query.Items = {PveRaidHearthstone};
+    actor.Items = {{PveRaidHearthstone, 1}};
+    PveRaidApproach survey;
+    survey.Ticket = actor.Ticket;
+    survey.Entrance.Trigger = 56;
+    survey.Entrance.Map = actor.MapId;
+    survey.Entrance.Destination = 631;
+    survey.Phase = actor.PhaseMask;
+    survey.Authority = actor.Authority;
+    survey.Control = actor.ControlAuthority;
+    survey.AtTrigger = true;
+    store.Publish(survey, 1001);
+    ASSERT_TRUE(store.ReadSolo(actor, 0, 1002));
+    EXPECT_FALSE(store.ReadSolo(actor, 1, 1002));
+    EXPECT_FALSE(store.ReadSolo(actor, 0, 1001 + PveReadinessStore::MaximumAge));
+    EXPECT_TRUE(store.Read(cohort, 99, 631, 1, 0, 1002));
+    EXPECT_FALSE(store.Read(cohort, 0, 631, 1, 0, 1002));
+    actor.Items.front().second = 0;
+    EXPECT_FALSE(store.ReadSolo(actor, 0, 1002));
+    actor.Items = {{123, 1}};
+    EXPECT_FALSE(store.ReadSolo(actor, 0, 1002));
+    actor.Items = {{PveRaidHearthstone, 1}};
+    actor.GroupGuid = 99;
+    EXPECT_FALSE(store.ReadSolo(actor, 0, 1002));
+    actor.GroupGuid = 0;
+    actor.PhaseMask = 2;
+    EXPECT_FALSE(store.ReadSolo(actor, 0, 1002));
+    actor.PhaseMask = 1;
+    ++actor.Ticket.Sequence;
+    EXPECT_FALSE(store.ReadSolo(actor, 0, 1002));
+}
+
 TEST(PveGroundTaskWindowTest, RaidApproachNeedsFreshExactTenOrTwentyFivePlayerCohort)
 {
     for (std::uint8_t mode = 0; mode < 4; ++mode)

@@ -44,6 +44,8 @@ struct PveUkHallProgress
 };
 
 std::span<PveUkHallSource const> PveUkHallSources();
+bool WithinPveUkHall(std::array<float, 3> const& point);
+bool CanStagePveUkHall(PveUkHallProgress const& progress, std::uint64_t tank, std::uint32_t instance, Milliseconds now);
 std::optional<PveUkHallProgress> AssessPveUkHallProgress(PveContentObservation const& content, std::uint8_t difficulty,
                                                          PveGroundPathObservation const& step,
                                                          std::span<PveUkHallActor const> actors, Milliseconds now);

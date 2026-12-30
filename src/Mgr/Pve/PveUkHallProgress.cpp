@@ -137,6 +137,23 @@ std::optional<float> FirstContact(PveGroundPathObservation const& step, PveUkHal
 }
 }  // namespace
 
+// Broad floor bounds from the paired hall sources. Keep the actual native
+// ground corridor, phase and hostile checks even for points inside these bounds.
+bool WithinPveUkHall(std::array<float, 3> const& p)
+{
+    return Valid(p) && p[0] >= 0 && p[0] <= 250 && p[1] >= -65 && p[1] <= 310 && p[2] >= 35 && p[2] <= 125;
+}
+
+bool CanStagePveUkHall(PveUkHallProgress const& progress, std::uint64_t tank, std::uint32_t instance, Milliseconds now)
+{
+    auto const& step = progress.Step;
+    return tank && step.Actor == tank && instance && step.Instance == instance && step.Map == 574 && step.Phase &&
+           step.SampledAt && now >= step.SampledAt && now - step.SampledAt <= 250 && step.Length > 0 &&
+           step.Length <= MaximumStep && step.Points.size() >= 2 && WithinPveUkHall(step.Start) &&
+           WithinPveUkHall(step.Destination) && std::all_of(step.Points.begin(), step.Points.end(), WithinPveUkHall) &&
+           progress.Blockers.empty() && progress.Linked.empty();
+}
+
 std::span<PveUkHallSource const> PveUkHallSources() { return Hall; }
 
 std::optional<PveUkHallProgress> AssessPveUkHallProgress(PveContentObservation const& content, std::uint8_t difficulty,

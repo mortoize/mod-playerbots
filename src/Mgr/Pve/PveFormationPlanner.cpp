@@ -11,6 +11,7 @@
 #include <cmath>
 #include <map>
 #include <set>
+#include <tuple>
 
 #include "LFG.h"
 #include "PveCombatStrategyConstraints.h"
@@ -95,10 +96,14 @@ PveFormationDecision PlanPveRaidEntry(PveFormationRequest const& request,
         PveFormationCandidate const* Candidate;
         std::uint32_t Instance;
         std::uint8_t Team;
+        std::uint32_t Trigger;
     };
     std::vector<Eligible> eligible;
     std::set<std::uint64_t> seen;
-    std::set<std::pair<std::uint32_t, std::uint8_t>> destinations;
+    // Map, trigger and one common phase bit are part of the destination. Fold redundant phase
+    // bits before materializing snapshots, so 0xffffffff does not cause 32 identical roster searches.
+    using Destination = std::tuple<std::uint32_t, std::uint8_t, std::uint32_t, std::uint32_t>;
+    std::map<Destination, std::uint32_t> destinations;
     for (auto const& candidate : candidates)
     {
         auto const& actor = candidate.Actor;
@@ -111,16 +116,17 @@ PveFormationDecision PlanPveRaidEntry(PveFormationRequest const& request,
             actor.FormationAvailability != Readiness::Ready || Observation(actor, request, now) != Readiness::Ready)
             continue;
         auto const& applicant = *found->second;
-        if (applicant.Actor != identity || applicant.Difficulty != request.Difficulty ||
+        if (!applicant.EntranceTrigger || !actor.PhaseMask || actor.InstanceId || actor.MapId == request.Map ||
+            applicant.Actor != identity || applicant.Difficulty != request.Difficulty ||
             (applicant.Team != TEAM_ALLIANCE && applicant.Team != TEAM_HORDE) ||
             applicant.Expansion < window.Expansion || !actor.Level || actor.Level < window.MinimumLevel ||
             (window.MaximumLevel && actor.Level > window.MaximumLevel) || !std::isfinite(applicant.AverageItemLevel) ||
             applicant.AverageItemLevel < window.MinimumItemLevel)
             continue;
         std::uint8_t team = allowCrossFaction ? 0 : applicant.Team;
-        eligible.push_back({&candidate, applicant.Instance, team});
+        eligible.push_back({&candidate, applicant.Instance, team, applicant.EntranceTrigger});
         if (actor.CandidateRole == Role::Tank)
-            destinations.emplace(applicant.Instance, team);
+            destinations[{applicant.Instance, team, actor.MapId, applicant.EntranceTrigger}] |= actor.PhaseMask;
     }
 
     std::sort(eligible.begin(), eligible.end(), [](auto const& left, auto const& right)
@@ -131,38 +137,55 @@ PveFormationDecision PlanPveRaidEntry(PveFormationRequest const& request,
                                         { return role.AssignedRole == Role::Tank && !role.Required.empty(); });
     // Prefer a fresh run. InstanceSaveMgr::PlayerGetDestinationInstanceId uses the leader's
     // bind for unbound members. Never combine two different saves or adopt an unowned destination.
-    for (auto const& [instance, team] : destinations)
+    for (auto const& [destination, phases] : destinations)
     {
-        std::vector<PveFormationCandidate> pool;
-        auto freeTanks = tanks;
-        for (auto const& member : eligible)
+        auto [instance, team, exterior, trigger] = destination;
+        std::set<std::vector<std::size_t>> tried;
+        for (auto remaining = phases; remaining; remaining &= remaining - 1)
         {
-            if (member.Team != team || (member.Instance && member.Instance != instance))
-                continue;
-            // Reserve one interchangeable tank slot for the save owner, even if unbound tanks have
-            // lower GUIDs. Never discard a capability-bearing tank option for a specialized fight.
-            if (instance && interchangeable && !member.Instance && member.Candidate->Actor.CandidateRole == Role::Tank)
+            auto phase = remaining & (0u - remaining);
+            std::vector<std::size_t> matching;
+            for (std::size_t i = 0; i < eligible.size(); ++i)
             {
-                if (freeTanks <= 1)
-                    continue;
-                --freeTanks;
+                auto const& member = eligible[i];
+                auto const& actor = member.Candidate->Actor;
+                if (member.Team == team && (!member.Instance || member.Instance == instance) &&
+                    member.Trigger == trigger && actor.MapId == exterior && (actor.PhaseMask & phase))
+                    matching.push_back(i);
             }
-            pool.push_back(*member.Candidate);
+            if (matching.size() < request.Roles.size() || !tried.insert(matching).second)
+                continue;
+            std::vector<PveFormationCandidate> pool;
+            auto freeTanks = tanks;
+            for (auto index : matching)
+            {
+                auto const& member = eligible[index];
+                // Reserve one interchangeable tank slot for the save owner, even if unbound tanks have
+                // lower GUIDs. Never discard a capability-bearing tank option for a specialized fight.
+                if (instance && interchangeable && !member.Instance &&
+                    member.Candidate->Actor.CandidateRole == Role::Tank)
+                {
+                    if (freeTanks <= 1)
+                        continue;
+                    --freeTanks;
+                }
+                pool.push_back(*member.Candidate);
+            }
+            if (pool.size() < request.Roles.size())
+                continue;
+            auto plan = PlanPveFormation(request, pool, now);
+            if (!plan.Proposal)
+                continue;
+            std::uint64_t leader = 0;
+            for (auto const& member : plan.Proposal->Reservation.Participants)
+                if (member.Role == PveMemberRole::Tank && observed.at(member.Guid)->Instance == instance &&
+                    (!leader || member.Guid < leader))
+                    leader = member.Guid;
+            if (!leader)
+                continue;
+            plan.Proposal->LeaderGuid = leader;
+            return plan;
         }
-        if (pool.size() < request.Roles.size())
-            continue;
-        auto plan = PlanPveFormation(request, pool, now);
-        if (!plan.Proposal)
-            continue;
-        std::uint64_t leader = 0;
-        for (auto const& member : plan.Proposal->Reservation.Participants)
-            if (member.Role == PveMemberRole::Tank && observed.at(member.Guid)->Instance == instance &&
-                (!leader || member.Guid < leader))
-                leader = member.Guid;
-        if (!leader)
-            continue;
-        plan.Proposal->LeaderGuid = leader;
-        return plan;
     }
     return {};
 }

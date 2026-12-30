@@ -6850,6 +6850,57 @@
         "src/Ai/Base/Trigger/GenericTriggers.cpp"
       ],
       "behavior": "Follow the active cast and interrupt flags of the paired core, allow one primary and one replacement, preserve manual and specific raid actions."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Rebirth corpse and offer arbitration",
+      "paths": [
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/AutomaticRebirth.cpp",
+        "src/Mgr/Support/SupportReservations.cpp",
+        "tests/AutomaticThreatSupportTest.cpp"
+      ],
+      "behavior": "Original arbitration based on native death, pending resurrection, target session and cast/item requirements. Respect human offers and decisions."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK drake hall and paired boss approach",
+      "paths": [
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/instance_utgarde_keep.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.h",
+        "src/server/game/Entities/Creature/Creature.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkFirstFloor.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveUkHallProgress.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Match UK forge active flags to original spawn deaths, verify native assistance on the drake corridor and reobserve live ground steps after Keleseth."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Raid portal cohort and return prerequisites",
+      "paths": [
+        "src/server/game/Handlers/MiscHandler.cpp",
+        "src/server/game/Entities/Player/Player.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveNativeRunBridge.cpp",
+        "src/Mgr/Pve/PveFormationPlanner.cpp"
+      ],
+      "behavior": "Common native phase and trigger for the actual cohort, live approach and usable return item checked before committing to travel."
     }
   ],
   "external_modules_added": [],

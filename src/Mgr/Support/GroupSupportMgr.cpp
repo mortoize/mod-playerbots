@@ -12,6 +12,7 @@
 #include "AutomaticDefensiveSupport.h"
 #include "AutomaticInnervateSupport.h"
 #include "AutomaticManaSupport.h"
+#include "AutomaticRebirth.h"
 #include "AutomaticTankExternal.h"
 #include "AutomaticThreatSupport.h"
 #include "Creature.h"
@@ -56,6 +57,7 @@ struct GroupState
     AutomaticThreatSupportPlanner ThreatOpeners;
     AutomaticDefensiveSupportPlanner Defensives;
     AutomaticManaSupportPlanner ManaSupport;
+    AutomaticRebirthPlanner Rebirth;
     AutomaticInnervateSupportPlanner InnervateSupport;
     std::shared_ptr<SupportReservations> Reservations = std::make_shared<SupportReservations>();
 };
@@ -283,6 +285,7 @@ void GroupSupportMgr::UpdateMap(Map* map)
         current.ThreatOpeners.Update(players, *roster, *current.Reservations, now);
         current.Defensives.Update(players, *roster, *current.Reservations, enemyCasts, now);
         current.Externals.Update(players, *roster, *current.Reservations, now);
+        current.Rebirth.Update(players, *roster, *current.Reservations, now);
         current.ManaSupport.Update(players, *roster, *current.Reservations, now);
         current.InnervateSupport.Update(players, *roster, *current.Reservations, now);
     }
@@ -447,8 +450,7 @@ SupportAssignment GroupSupportMgr::Schedule(PlayerbotAI& ai, SupportRequest cons
     };
     if ((!enemy && !isMember(target)) ||
         (definition->Mode == AbilityMode::Resurrection &&
-         (!target->IsPlayer() || target->IsAlive() || target->ToPlayer()->isResurrectRequested() ||
-          target->ToPlayer()->HasPreventResurectionAura())) ||
+         (!target->IsPlayer() || !IsRebirthCorpse(*target->ToPlayer()))) ||
         (definition->Mode != AbilityMode::Resurrection && !target->IsAlive()))
         return reject(SupportReason::WrongTarget);
     for (auto guid : request.Recipients)
@@ -491,7 +493,8 @@ SupportAssignment GroupSupportMgr::Schedule(PlayerbotAI& ai, SupportRequest cons
     if (budget->GlobalCooldown)
         task.Claims.push_back({{task.Token.Actor.Guid, ResourceKind::Channel, 2, 0},
                                {task.CastWindow.Begin, task.CastWindow.End + budget->GlobalCooldown}});
-    if (definition->Mana && definition->Mode == AbilityMode::FriendlyAura)
+    if ((definition->Mana && definition->Mode == AbilityMode::FriendlyAura) ||
+        definition->Mode == AbilityMode::Resurrection)
         task.Claims.push_back(
             {{0, ResourceKind::TargetAura, definition->CanonicalSpell, task.TargetGuid}, task.EffectWindow});
     // Replacing a totem is instantaneous, but a requested pulse/coverage task

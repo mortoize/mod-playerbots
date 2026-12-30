@@ -61,7 +61,7 @@ std::optional<PveGroundPathObservation> ObserveGroundPath(Player& player, std::a
     else if (raidApproach)
     {
         if (!map->IsWorldMap() || map->GetInstanceId() || !player.IsAlive() || player.IsInCombat() ||
-            player.HasPlayerFlag(PLAYER_FLAGS_GHOST) || !player.GetGroup() || !player.GetGroup()->isRaidGroup())
+            player.HasPlayerFlag(PLAYER_FLAGS_GHOST) || (player.GetGroup() && !player.GetGroup()->isRaidGroup()))
             return fail("ground-raid-approach-domain");
     }
     else if (!map->GetInstanceId() || !player.IsAlive())
@@ -329,6 +329,9 @@ std::optional<PveGroundPathObservation> ObservePveLivingRouteStep(Player& player
 std::optional<PveGroundPathObservation> ObservePveRaidGroundPath(Player& player,
                                                                  std::array<float, 3> const& destination)
 {
+    // A solo survey can plan a step, but the live movement recheck requires a formed raid.
+    if (!player.GetGroup() || !player.GetGroup()->isRaidGroup())
+        return std::nullopt;
     auto path = ObserveGroundPath(player, destination, false, nullptr, true);
     if (!path || path->Length < 1.0f || path->Length > 6.0f)
         return std::nullopt;
@@ -341,10 +344,16 @@ std::optional<PveRaidApproach> ObservePveRaidApproach(Player& player, PveReadine
     auto* group = player.GetGroup();
     auto* map = player.FindMap();
     auto* session = player.GetSession();
-    if (!snapshot.GroupGuid || !snapshot.Authority || !snapshot.ControlAuthority || ticket.Actor.Human || !map ||
-        !map->IsWorldMap() || map->GetInstanceId() || !group || !group->isRaidGroup() ||
-        group->GetGUID().GetRawValue() != snapshot.GroupGuid || group->isLFGGroup() || group->isBGGroup() ||
-        group->isBFGroup() || !session || session->GetSessionOrigin() != SessionOrigin::Headless ||
+    if (!snapshot.GroupGuid)
+    {
+        if (group || snapshot.FormationAvailability != Readiness::Ready || !HasPveRaidReturnItem(snapshot))
+            return std::nullopt;
+    }
+    else if (!group || !group->isRaidGroup() || group->GetGUID().GetRawValue() != snapshot.GroupGuid ||
+             group->isLFGGroup() || group->isBGGroup() || group->isBFGroup())
+        return std::nullopt;
+    if (!snapshot.Authority || !snapshot.ControlAuthority || ticket.Actor.Human || !map || !map->IsWorldMap() ||
+        map->GetInstanceId() || !session || session->GetSessionOrigin() != SessionOrigin::Headless ||
         session->GetSessionEpoch() != ticket.Actor.SessionEpoch ||
         ticket.Actor.Guid != player.GetGUID().GetRawValue() || !player.IsAlive() || !player.IsInWorld() ||
         player.IsBeingTeleported() || player.IsDuringRemoveFromWorld() || player.IsInCombat() ||
@@ -352,7 +361,7 @@ std::optional<PveRaidApproach> ObservePveRaidApproach(Player& player, PveReadine
         player.IsFlying() || player.isSwimming() || player.IsGameMaster() || !player.IsStopped() ||
         player.HasPlayerFlag(PLAYER_FLAGS_GHOST) || !snapshot.PhaseMask)
         return std::nullopt;
-    auto difficulty = static_cast<std::uint8_t>(group->GetRaidDifficulty());
+    auto difficulty = static_cast<std::uint8_t>(group ? group->GetRaidDifficulty() : player.GetRaidDifficulty());
     auto target = ticket.Query.ProfileId;
     if (difficulty != player.GetRaidDifficulty() ||
         !IsPveProfileReady(target, ticket.Query.ProfileVersion, true, difficulty))
@@ -432,8 +441,8 @@ void PveRaidApproachStore::Publish(PveRaidApproach observation, Milliseconds now
     auto const& ticket = observation.Ticket;
     if (!ticket.Actor.IsValid() || ticket.Actor.Human || !ticket.Query.IsValid() || !ticket.Sequence ||
         !ticket.Generation || !ticket.SampledAt || now < ticket.SampledAt ||
-        now - ticket.SampledAt > PveReadinessStore::MaximumAge || !observation.Group || !observation.Phase ||
-        !observation.Entrance.Trigger || observation.Entrance.Destination != ticket.Query.ProfileId ||
+        now - ticket.SampledAt > PveReadinessStore::MaximumAge || !observation.Phase || !observation.Entrance.Trigger ||
+        observation.Entrance.Destination != ticket.Query.ProfileId ||
         observation.Entrance.Map == observation.Entrance.Destination || !observation.Authority ||
         !observation.Control || observation.AtTrigger == observation.Step.has_value())
         return;
@@ -447,18 +456,43 @@ void PveRaidApproachStore::Publish(PveRaidApproach observation, Milliseconds now
             return;
     }
     std::lock_guard lock(_mutex);
-    std::erase_if(_observations,
+    auto& cache = observation.Group ? _observations : _solo;
+    std::erase_if(cache,
                   [&](auto const& pair)
                   {
                       auto sampled = pair.second.Ticket.SampledAt;
                       return now >= sampled && now - sampled > PveReadinessStore::MaximumAge;
                   });
-    auto found = _observations.find(ticket.Actor.Guid);
-    if (found != _observations.end() && found->second.Ticket.SampledAt >= ticket.SampledAt)
+    auto found = cache.find(ticket.Actor.Guid);
+    if (found != cache.end() && found->second.Ticket.SampledAt >= ticket.SampledAt)
         return;
-    if (found == _observations.end() && _observations.size() >= 128)
+    if (found == cache.end() && cache.size() >= 128)
         return;
-    _observations.insert_or_assign(ticket.Actor.Guid, std::move(observation));
+    cache.insert_or_assign(ticket.Actor.Guid, std::move(observation));
+}
+
+std::optional<PveRaidEntrance> PveRaidApproachStore::ReadSolo(PveReadinessSnapshot const& actor, std::uint8_t mode,
+                                                              Milliseconds now) const
+{
+    auto const& ticket = actor.Ticket;
+    if (actor.GroupGuid || actor.InstanceId || !actor.PhaseMask || actor.FormationAvailability != Readiness::Ready ||
+        !HasPveRaidReturnItem(actor) || mode > 3 || !ticket.SampledAt || now < ticket.SampledAt ||
+        now - ticket.SampledAt > PveReadinessStore::MaximumAge || !actor.Authority || !actor.Authority->load() ||
+        !actor.ControlAuthority || !actor.ControlAuthority->load())
+        return std::nullopt;
+    std::lock_guard lock(_mutex);
+    auto found = _solo.find(ticket.Actor.Guid);
+    if (found == _solo.end())
+        return std::nullopt;
+    auto const& report = found->second;
+    auto const& source = report.Ticket;
+    if (report.Group || source.Actor != ticket.Actor || source.Query != ticket.Query ||
+        source.Generation != ticket.Generation || source.Sequence != ticket.Sequence ||
+        source.SampledAt != ticket.SampledAt || actor.PhaseMask != report.Phase ||
+        actor.Authority != report.Authority || actor.ControlAuthority != report.Control ||
+        actor.MapId != report.Entrance.Map || report.Entrance.Difficulty != mode)
+        return std::nullopt;
+    return report.Entrance;
 }
 
 std::optional<std::vector<PveRaidApproach>> PveRaidApproachStore::Read(std::span<PveReadinessSnapshot const> actors,

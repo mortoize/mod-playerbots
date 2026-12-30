@@ -429,8 +429,9 @@ void UpdatePveEntranceMuster(Map& map)
                     PveRouteApproachDiagnostic stop;
                     PveRouteCapture capture;
                     auto forward = ObservePveRouteApproach(map, frame, std::nullopt, &stop, &capture);
-                    bool clear = forward && !forward->OpeningPull &&
-                                 (forward->RouteGoal == 1 || IsPveForgeGoal(forward->RouteGoal));
+                    bool clear =
+                        forward && !forward->OpeningPull &&
+                        (forward->RouteGoal == 1 || forward->RouteGoal == 2 || IsPveForgeGoal(forward->RouteGoal));
                     bool watch = !forward && frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL && capture.Report &&
                                  CanResumePveForgeWatch(*capture.Report, stop.Goal, stop.Reason, stop.Blocker);
                     // Never restore a target, pending destination, task, timer or permission

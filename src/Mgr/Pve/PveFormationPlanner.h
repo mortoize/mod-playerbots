@@ -59,6 +59,7 @@ struct PveRaidApplicant
     std::uint8_t Difficulty = 0;
     std::uint32_t Instance = 0;
     float AverageItemLevel = 0.0f;
+    std::uint32_t EntranceTrigger = 0;
 };
 
 struct PveRaidEntryWindow

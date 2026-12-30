@@ -43,6 +43,8 @@ parser.add_argument('--controller-rdf-party-defense-episode', action='store_true
 parser.add_argument('--controller-rdf-party-defense-native-gear', action='store_true', help='Explicit comparison input: equip the five level68 actors using the original PlayerbotFactory before the owned defense scene; log native item identities, no in-combat grants')
 parser.add_argument('--controller-rdf-route-approach', action='store_true', help='Actual current level68 RDF controller and ordinary AI must move all5 beyond the original UK entry on native safe noncombat steps; no supplied movement or post-arrival placement')
 parser.add_argument('--controller-rdf-owned-opening', action='store_true', help='Actual level80 warrior/priest/three Frost mage controller cohort must own its native contact movement and defeat the exact original UK guard pair; no supplied engagement, damage/heal or in-combat resource changes')
+parser.add_argument('--controller-rdf-owned-forge-master', action='store_true',
+                    help='Observe original UK first Forge Master death, active forge mask and party survival')
 parser.add_argument('--controller-rdf-owned-forge-series', action='store_true',
                     help='Observe two successive autonomous fights separated by a quiet party and a new engagement')
 parser.add_argument('--controller-rdf-owned-forge-combat', action='store_true',
@@ -92,6 +94,10 @@ if args.controller_rdf_party_defense_native_gear:
     args.controller_rdf_party_defense = True
 if args.controller_rdf_party_defense:
     args.controller_rdf_route_approach = True
+if args.controller_rdf_owned_forge_master:
+    args.controller_rdf_owned_forge_combat = True
+    if args.controller_rdf_owned_forge_series:
+        parser.error('Choose the two-fight or the first Forge Master objective')
 if args.controller_rdf_owned_forge_series:
     args.controller_rdf_owned_forge_combat = True
 if args.controller_rdf_owned_forge_combat:
@@ -374,6 +380,8 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_FRONTIER=1']
         if args.controller_rdf_owned_forge_combat:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_COMBAT=1']
+        if args.controller_rdf_owned_forge_master:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_MASTER=1']
         if args.controller_rdf_owned_forge_series:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_FORGE_SERIES=1']
         if args.controller_rdf_homebind_return:
@@ -714,6 +722,18 @@ with cache_lock(), (BOOTSTRAP / 'integration-fixture.lock').open('a') as lock:
                     hits = [event for event in packets if event['target'] in smiths and event['source'] in actors and
                             event['kind'] in {'melee_damage', 'spell_damage', 'periodic_damage'} and event['amount'] > 0]
                     assert hits, 'No party damage observed on a first-contact original Weaponsmith'
+                    if args.controller_rdf_owned_forge_master:
+                        assert case.get('native_owned_forge_master_spawn') == '125904'
+                        master, = (guid for guid, spawn in deaths.items() if spawn == 125904)
+                        assert any(int(row['guid']) == master and int(row['entry']) == 24079 for row in contacts)
+                        boundary = max(int(row['ms']) for row in rows if row['event'] == 'pack-cleared')
+                        assert all(int(row['ms']) + 1000 <= boundary for row in rows if row['event'] == 'death')
+                        damage = [event for event in packets if event['target'] == master and event['source'] in actors
+                                  and event['amount'] > 0 and event['kind'] in
+                                  {'melee_damage', 'spell_damage', 'periodic_damage'}]
+                        assert damage
+                        report['native_owned_forge_master'] = dict(spawn=125904, quiet_ms=boundary,
+                                                                  damage_events=len(damage))
                     if args.controller_rdf_owned_forge_series:
                         boundaries = [int(row['ms']) for row in rows if row['event'] == 'pack-cleared']
                         assert len(boundaries) == 2 and first_ms < boundaries[0] < boundaries[1]

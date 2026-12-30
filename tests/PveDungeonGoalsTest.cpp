@@ -105,6 +105,58 @@ TEST(PveDungeonGoalsTest, ForgeBitFlagsAreNotInterpretedAsEncounterDoneOrMandato
     // Optional forge/trash/event/movement adapters are separate work; masks alone cannot prove kills.
 }
 
+TEST(PveDungeonGoalsTest, DrakeContactsIgnoreIdleOptionalPacksAndExcludeUpperVehicleAndFutureSummons)
+{
+    std::vector<PveUkDrakePresence> actors;
+    for (auto const& row : PveUkDrakeSources)
+    {
+        EXPECT_NE(row.Source.Spawn, 1971380u);
+        EXPECT_NE(row.Source.Entry, 23970u);
+        EXPECT_NE(row.Source.Entry, 23965u);
+        actors.push_back({row.Source, row.Source.Spawn, false, false, std::nullopt});
+    }
+    ASSERT_EQ(actors.size(), 17u);
+    auto clear = SelectPveUkDrakeBlockers(actors, 1, 2000);
+    ASSERT_TRUE(clear);
+    EXPECT_TRUE(clear->empty());
+    actors[3].Direct = true;
+    actors[5].Helper = true;
+    auto blocked = SelectPveUkDrakeBlockers(actors, 1, 2000);
+    ASSERT_TRUE(blocked);
+    EXPECT_EQ(*blocked, (std::vector<std::uint64_t>{125951, 1971381}));
+    actors[3].Direct = false;
+    actors[5].Helper = false;
+    actors.back().Helper = true;
+    auto linked = SelectPveUkDrakeBlockers(actors, 1, 2000);
+    ASSERT_TRUE(linked);
+    EXPECT_EQ(*linked, (std::vector<std::uint64_t>{126032, 126041, 126042, 126046}));
+    actors.back().Direct = true;
+    EXPECT_EQ(SelectPveUkDrakeBlockers(actors, 1, 2000), linked);
+}
+
+TEST(PveDungeonGoalsTest, DrakeContactsRejectMissingDuplicateOrResurrectingRoomGuards)
+{
+    std::vector<PveUkDrakePresence> actors;
+    for (auto const& row : PveUkDrakeSources)
+        actors.push_back({row.Source, row.Source.Spawn, false, false, std::nullopt});
+    actors[13].Direct = true;
+    auto& last = actors.back();
+    last.Guid = actors.front().Guid;
+    EXPECT_FALSE(SelectPveUkDrakeBlockers(actors, 1, 2000));
+    last.Guid = 0;
+    EXPECT_FALSE(SelectPveUkDrakeBlockers(actors, 1, 2000));
+    last.Respawn = PveNativeRespawnObservation{last.Source, 1, 2000, 100, 103};
+    auto linked = SelectPveUkDrakeBlockers(actors, 1, 2000);
+    ASSERT_TRUE(linked);
+    EXPECT_EQ(*linked, (std::vector<std::uint64_t>{126032, 126041, 126042}));
+    EXPECT_FALSE(SelectPveUkDrakeBlockers(actors, 2, 2000));
+    EXPECT_FALSE(SelectPveUkDrakeBlockers(actors, 1, 3000));
+    last.Respawn->Source.Entry = 24083;
+    EXPECT_FALSE(SelectPveUkDrakeBlockers(actors, 1, 2000));
+    actors.pop_back();
+    EXPECT_FALSE(SelectPveUkDrakeBlockers(actors, 1, 2000));
+}
+
 TEST(PveDungeonGoalsTest, PrinceApproachRequiresCurrentPatrolAndCompletedForgeRoute)
 {
     PveRunMapReadiness report;
@@ -165,6 +217,26 @@ struct HallSample
     }
 };
 }  // namespace
+
+TEST(PveDungeonGoalsTest, HallStagingRequiresClearCurrentTankStepInsideBothFloors)
+{
+    HallSample sample;
+    auto hall = sample.Assess();
+    ASSERT_TRUE(hall);
+    EXPECT_TRUE(CanStagePveUkHall(*hall, 1, 22, 1250));
+    EXPECT_FALSE(CanStagePveUkHall(*hall, 1, 22, 1251));
+    EXPECT_FALSE(CanStagePveUkHall(*hall, 2, 22, 1000));
+    EXPECT_FALSE(CanStagePveUkHall(*hall, 1, 21, 1000));
+    for (auto const& row : PveUkHallSources())
+        EXPECT_TRUE(WithinPveUkHall(row.Home)) << row.Source.Spawn;
+    hall->Step.Points.insert(hall->Step.Points.begin() + 1, {196, 197, 24});
+    EXPECT_FALSE(CanStagePveUkHall(*hall, 1, 22, 1000));
+    sample.Actor(126032).Position = {196, 197, 41};
+    hall = sample.Assess();
+    ASSERT_TRUE(hall);
+    ASSERT_FALSE(hall->Blockers.empty());
+    EXPECT_FALSE(CanStagePveUkHall(*hall, 1, 22, 1000));
+}
 
 TEST(PveDungeonGoalsTest, HallRequiresKelesethDoneIdlePairAndNoLaterEncounter)
 {

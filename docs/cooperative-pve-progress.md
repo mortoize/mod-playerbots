@@ -1,6 +1,6 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2026-12-30 17:51 UTC
+Frissítve 2026-12-30 18:00 UTC
 
 **A teljes vállalt fejlesztés nincs kész.** Az önálló dungeonfutás első tényleges harca és az azt követő rendezett mozgás már működött ellenőrzött környezetben. Teljes önálló normal/heroic dungeon- vagy raid-clear még nincs igazolva. A munka folytatódik, egyetlen összetartozó fejlesztésként a Playerbots modulban.
 
@@ -36,6 +36,12 @@ Az első két egymást követő harcot vizsgáló műhelypróbán a 125906-os fe
 ## Két külön műhelyharc az Utgarde Keepben
 
 A teljes szerverpróba 305,306 másodperc alatt sikerült. A 68-as normál RDF-belépés után előkészített 80-as csapat az őrök után a 125906-os fegyverkovácsot, majd külön harcban a 125900-as fémmunkást is legyőzte. Az első harc lezárásától a következő kontaktusig 59,939 másodperc telt el. Mind az öt karakter túlélte a harcokat, a megfigyelő nulla játékparancsot adott. Az első kovácsmester, a teljes dungeon és a 80-as automatikus RDF még ellenőrizendő.
+
+## Harci feltámasztás, raidbelépés és a Keleseth utáni út
+
+Az azonos forrású fordításon 1114 motorteszt, 35 natív szerverteszt és 98 adatbázisteszt ment át. A négy új Rebirth-eset lefedi a két druida közös célfoglalását, a lélek elengedését, a reagens és a cooldown ellenőrzését, az ember által elutasított ajánlatot és a tank elsőbbségét. Az elfogadás a játékos döntése marad.
+
+A raid szervezése előtt a közös fázis, a bejárat, a megközelítés első szakasza és a visszaút feltételei is számítanak. A normál Utgarde Keepben az AI ellenőrzi a kohómesterek halálát és a sárkánycsarnok elérhető ellenfeleit. Keleseth után a páros főnökig rövid, csapatonként újraellenőrzött lépéseket tervez. A tényleges bejárás, a sárkánycsarnok önálló harcai és a teljes raid még nincsenek igazolva.
 
 ## Ötfős és raidcsapatok
 

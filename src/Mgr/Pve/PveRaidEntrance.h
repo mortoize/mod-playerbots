@@ -28,6 +28,25 @@ struct PveRaidEntrance
     bool operator==(PveRaidEntrance const&) const = default;
 };
 
+inline constexpr std::uint32_t PveRaidHearthstone = 6948;
+
+// Only a native non-bank count on this exact query; the world bridge checks the actual item and homebind.
+inline bool HasPveRaidReturnItem(PveReadinessSnapshot const& actor)
+{
+    auto const& query = actor.Ticket.Query;
+    if (!query.IsValid() || actor.Items.size() != query.Items.size())
+        return false;
+    bool found = false;
+    for (std::size_t i = 0; i < actor.Items.size(); ++i)
+    {
+        if (actor.Items[i].first != query.Items[i])
+            return false;
+        if (query.Items[i] == PveRaidHearthstone)
+            found = actor.Items[i].second > 0;
+    }
+    return found;
+}
+
 struct PveRaidApproach
 {
     PveRaidEntrance Entrance;
@@ -46,6 +65,9 @@ class PveRaidApproachStore
 public:
     static PveRaidApproachStore& Instance();
     void Publish(PveRaidApproach observation, Milliseconds now);
+    // Solo evidence has its own bounded cache and is never exposed to movement consumers.
+    std::optional<PveRaidEntrance> ReadSolo(PveReadinessSnapshot const& actor, std::uint8_t mode,
+                                            Milliseconds now) const;
     std::optional<std::vector<PveRaidApproach>> Read(std::span<PveReadinessSnapshot const> actors, std::uint64_t group,
                                                      std::uint32_t map, std::uint32_t version, std::uint8_t difficulty,
                                                      Milliseconds now) const;
@@ -53,6 +75,7 @@ public:
 private:
     mutable std::mutex _mutex;
     std::map<std::uint64_t, PveRaidApproach> _observations;
+    std::map<std::uint64_t, PveRaidApproach> _solo;
 };
 
 // Owner-map only. The core retains area-trigger dispatch and all associated script/admission checks.
