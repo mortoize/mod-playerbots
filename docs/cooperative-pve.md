@@ -3,6 +3,22 @@
 This feature is under development on `feature/playerbots-cooperative-pve` as one delivery.
 The current source is not an autonomous-clear release. No external module or client addon is required.
 
+## Main Guardian follow uses native control instead of returning early
+
+Common PlayerbotAI.PetFollow now reads Unit.GetGuardianPet, covering the real main water elemental
+which Player.GetPet does not return. Existing stop/MoveFollow/charm cleanup is retained, and actual
+Pet queued-cast cleanup remains conditional on ToPet. An original70907->510control supplies queued
+stay/attack/forced-spell inputs; allnine native command/FOLLOW-generator assertions fail before the
+fix and pass after it. Defensive stance and exact authority/epoch remain. This is a main-guardian
+command proof, not actual arrival, secondary summons or fullpetstats/capacity.
+
+1,011foundation,49native,130selected model/AI sanitizer,49selected native sanitizer and the World
+own-opening/frontier case pass on exactly the same1,882C++/header/SQLsources. Runtime sanitizer now
+also instruments touched PlayerbotAI. The original safe-stance case remains through a shared setup
+helper. Earlier unexpected frontier pet combat remains unresolved; no newforgepull/fullclear,
+cleanup/corpse/performance or whole-feature acceptance is added.
+See native_main_guardian_follow_command in cooperative-pve-validation.json.
+
 ## Existing safe pet stance remains executable during an owned wait
 
 The owned alive/out-of-combat hold now admits the actual existing SetPetStanceAction only for

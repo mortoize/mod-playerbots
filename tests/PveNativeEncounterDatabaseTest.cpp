@@ -6601,6 +6601,136 @@ protected:
         }
     }
 
+    void CheckNativeOwnedGuardianControl(bool follow)
+    {
+        if (!std::getenv("PLAYERBOTS_NATIVE_GUARDIAN_PREPARATION_TEST"))
+            GTEST_SKIP() << "Requires original water elemental template and spells in the private fixture";
+        ASSERT_NO_FATAL_FAILURE(CreateEncounter());
+        EnableSupport();
+        _source->AttackStop();
+        _source->GetCombatManager().EndAllCombat();
+        _player->GetCombatManager().EndAllCombat();
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+        _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        _player->setPowerType(POWER_MANA);
+        _player->SetMaxPower(POWER_MANA, 20000);
+        _player->SetPower(POWER_MANA, 20000);
+        _supportPlayers.push_back(_player);
+        _supportAis.push_back(std::make_unique<PlayerbotAI>(_player));
+        auto& ai = *_supportAis.front();
+        SupportExecutionPolicy::Refresh(ai);
+        auto authority = ai.GetSupportState().CaptureControlAuthority();
+        auto epoch = ai.GetSupportState().ControlEpoch();
+        PveControlFence owner;
+        owner.Realm = 42;
+        owner.Run.Bytes.back() = 131;
+        owner.Boot.Bytes.back() = 99;
+        owner.ParticipantRevision = owner.AuthorityEpoch = 1;
+        struct Restore
+        {
+            PveControlFence Owner;
+            int32 Stance;
+            ~Restore()
+            {
+                SharedPveActorClaims()->Release(Owner);
+                sPlayerbotAIConfig.DefaultPetStance = Stance;
+            }
+        } restore{owner, sPlayerbotAIConfig.DefaultPetStance};
+        PveClaimedControl control{_player->GetGUID().GetRawValue(), _player->GetSession()->GetSessionEpoch(),
+                                  ai.GetInstanceEpoch(), epoch, authority};
+        ASSERT_TRUE(SharedPveActorClaims()->Acquire(owner, {control.Guid}, std::vector<PveClaimedControl>{control}));
+        ASSERT_TRUE(IsPveRunWaiting(ai));
+        sObjectMgr->LoadCreatureModelInfo();
+        sObjectMgr->LoadCreatureClassLevelStats();
+        sObjectMgr->LoadCreatureTemplates();
+        ASSERT_TRUE(sObjectMgr->GetCreatureTemplate(510));
+        // Match ScriptMgr::Initialize for this newly exercised native guardian hook domain.
+        ScriptRegistry<PetScript>::InitEnabledHooksIfNeeded(PETHOOK_END);
+        if (!sCreatureAIRegistry->HasItem("PetAI"))
+            std::make_unique<CreatureAIFactory<PetAI>>("PetAI").release()->RegisterSelf();
+        auto const* original = sSpellStore.LookupEntry(70907);
+        ASSERT_TRUE(original);
+        ASSERT_EQ(original->Effect[0], SPELL_EFFECT_SUMMON);
+        ASSERT_EQ(original->EffectMiscValue[0], 510);
+        auto const* properties = sSummonPropertiesStore.LookupEntry(original->EffectMiscValueB[0]);
+        ASSERT_TRUE(properties);
+        ASSERT_EQ(properties->Category, SUMMON_CATEGORY_PET);
+        // Explicit isolated native summon input, not a bot cast, cooldown or lifetime proof.
+        auto* summon = _map->SummonCreature(510, _player->GetPosition(), properties, 30000, _player, 70907);
+        ASSERT_TRUE(summon);
+        _ownedSummons.push_back(summon->GetGUID());
+        auto* guardian = _player->GetGuardianPet();
+        ASSERT_TRUE(guardian);
+        ASSERT_EQ(guardian, summon);
+        ASSERT_FALSE(_player->GetPet());
+        ASSERT_TRUE(guardian->GetCharmInfo());
+        ASSERT_TRUE(guardian->HasReactState(REACT_AGGRESSIVE));
+        ASSERT_EQ(guardian->GetOwnerGUID(), _player->GetGUID());
+        NewPetTrigger trigger(&ai);
+        EXPECT_TRUE(trigger.IsActive());
+        EXPECT_FALSE(trigger.IsActive());
+        SetPetStanceAction stance(&ai);
+        PetAttackAction attack(&ai);
+        for (auto configured : {1, 0})
+        {
+            sPlayerbotAIConfig.DefaultPetStance = configured;
+            ASSERT_TRUE(SupportExecutionPolicy::AllowAction(ai, stance));
+            ASSERT_TRUE(ai.DoSpecificAction("set pet stance", Event(), true));
+            auto expected = configured == 1 ? REACT_DEFENSIVE : REACT_PASSIVE;
+            EXPECT_EQ(guardian->GetReactState(), expected);
+            EXPECT_EQ(guardian->GetCharmInfo()->GetPlayerReactState(), expected);
+            EXPECT_FALSE(SupportExecutionPolicy::AllowAction(ai, attack));
+            EXPECT_FALSE(guardian->IsInCombat());
+            EXPECT_FALSE(guardian->GetVictim());
+            EXPECT_FALSE(_player->IsInCombat());
+        }
+        sPlayerbotAIConfig.DefaultPetStance = 2;
+        EXPECT_FALSE(SupportExecutionPolicy::AllowAction(ai, stance));
+        EXPECT_FALSE(ai.DoSpecificAction("set pet stance", Event(), true));
+        EXPECT_TRUE(guardian->HasReactState(REACT_PASSIVE));
+        if (follow)
+        {
+            sPlayerbotAIConfig.DefaultPetStance = 1;
+            ASSERT_TRUE(ai.DoSpecificAction("set pet stance", Event(), true));
+            auto* charm = guardian->GetCharmInfo();
+            charm->SetCommandState(COMMAND_STAY);
+            charm->SetIsCommandAttack(true);
+            charm->SetIsAtStay(true);
+            charm->SetIsReturning(false);
+            charm->SetIsCommandFollow(false);
+            charm->SetIsFollowing(true);
+            charm->SetForcedSpell(31707);
+            charm->SetForcedTargetGUID(_source->GetGUID());
+            // Explicit queued-command input; no attack/cast or simulated arrival is supplied.
+            ai.PetFollow();
+            EXPECT_TRUE(charm->HasCommandState(COMMAND_FOLLOW));
+            EXPECT_FALSE(charm->IsCommandAttack());
+            EXPECT_FALSE(charm->IsAtStay());
+            EXPECT_TRUE(charm->IsReturning());
+            EXPECT_TRUE(charm->IsCommandFollow());
+            EXPECT_FALSE(charm->IsFollowing());
+            EXPECT_EQ(charm->GetForcedSpell(), 0);
+            EXPECT_TRUE(charm->GetForcedTarget().IsEmpty());
+            EXPECT_EQ(guardian->GetMotionMaster()->GetCurrentMovementGeneratorType(), FOLLOW_MOTION_TYPE);
+            EXPECT_TRUE(guardian->HasReactState(REACT_DEFENSIVE));
+            EXPECT_FALSE(guardian->GetVictim());
+            EXPECT_FALSE(guardian->IsInCombat());
+            RecordProperty("native_guardian_follow_command_invoked", 1);
+            RecordProperty("native_guardian_follow_actual_arrival", 0);
+        }
+        EXPECT_EQ(ai.GetSupportState().CaptureControlAuthority(), authority);
+        EXPECT_EQ(ai.GetSupportState().ControlEpoch(), epoch);
+        EXPECT_TRUE(IsPveRunWaiting(ai));
+        RecordProperty("native_guardian_original_entry", guardian->GetEntry());
+        RecordProperty("native_guardian_original_summon_spell", 70907);
+        RecordProperty("native_guardian_actual_pet_pointer", _player->GetPet() ? 1 : 0);
+        RecordProperty("native_guardian_native_initial_aggressive", 1);
+        RecordProperty("native_guardian_safe_stance_controls", 2);
+        RecordProperty("native_guardian_aggressive_action_rejected", 1);
+        RecordProperty("native_guardian_supplied_initial_summon", 1);
+        RecordProperty("native_guardian_unintended_frontier_combat_resolved", 0);
+    }
+
     void CreateTideGroup(bool plan = true)
     {
         ASSERT_NO_FATAL_FAILURE(CreateEncounter());
@@ -10843,102 +10973,12 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicForgeTrashOriginalAuraAndSp
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedGuardianPreparationSetsSafeNativeStance)
 {
-    if (!std::getenv("PLAYERBOTS_NATIVE_GUARDIAN_PREPARATION_TEST"))
-        GTEST_SKIP() << "Requires original water elemental template and spells in the private fixture";
-    ASSERT_NO_FATAL_FAILURE(CreateEncounter());
-    EnableSupport();
-    _source->AttackStop();
-    _source->GetCombatManager().EndAllCombat();
-    _player->GetCombatManager().EndAllCombat();
-    _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
-    _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
-    _player->setPowerType(POWER_MANA);
-    _player->SetMaxPower(POWER_MANA, 20000);
-    _player->SetPower(POWER_MANA, 20000);
-    _supportPlayers.push_back(_player);
-    _supportAis.push_back(std::make_unique<PlayerbotAI>(_player));
-    auto& ai = *_supportAis.front();
-    SupportExecutionPolicy::Refresh(ai);
-    auto authority = ai.GetSupportState().CaptureControlAuthority();
-    auto epoch = ai.GetSupportState().ControlEpoch();
-    PveControlFence owner;
-    owner.Realm = 42;
-    owner.Run.Bytes.back() = 131;
-    owner.Boot.Bytes.back() = 99;
-    owner.ParticipantRevision = owner.AuthorityEpoch = 1;
-    struct Restore
-    {
-        PveControlFence Owner;
-        int32 Stance;
-        ~Restore()
-        {
-            SharedPveActorClaims()->Release(Owner);
-            sPlayerbotAIConfig.DefaultPetStance = Stance;
-        }
-    } restore{owner, sPlayerbotAIConfig.DefaultPetStance};
-    PveClaimedControl control{_player->GetGUID().GetRawValue(), _player->GetSession()->GetSessionEpoch(),
-                              ai.GetInstanceEpoch(), epoch, authority};
-    ASSERT_TRUE(SharedPveActorClaims()->Acquire(owner, {control.Guid}, std::vector<PveClaimedControl>{control}));
-    ASSERT_TRUE(IsPveRunWaiting(ai));
-    sObjectMgr->LoadCreatureModelInfo();
-    sObjectMgr->LoadCreatureClassLevelStats();
-    sObjectMgr->LoadCreatureTemplates();
-    ASSERT_TRUE(sObjectMgr->GetCreatureTemplate(510));
-    // Match ScriptMgr::Initialize for this newly exercised native guardian hook domain.
-    ScriptRegistry<PetScript>::InitEnabledHooksIfNeeded(PETHOOK_END);
-    if (!sCreatureAIRegistry->HasItem("PetAI"))
-        std::make_unique<CreatureAIFactory<PetAI>>("PetAI").release()->RegisterSelf();
-    auto const* original = sSpellStore.LookupEntry(70907);
-    ASSERT_TRUE(original);
-    ASSERT_EQ(original->Effect[0], SPELL_EFFECT_SUMMON);
-    ASSERT_EQ(original->EffectMiscValue[0], 510);
-    auto const* properties = sSummonPropertiesStore.LookupEntry(original->EffectMiscValueB[0]);
-    ASSERT_TRUE(properties);
-    ASSERT_EQ(properties->Category, SUMMON_CATEGORY_PET);
-    // Explicit isolated native summon input, not a bot cast, cooldown or lifetime proof.
-    auto* summon = _map->SummonCreature(510, _player->GetPosition(), properties, 30000, _player, 70907);
-    ASSERT_TRUE(summon);
-    _ownedSummons.push_back(summon->GetGUID());
-    auto* guardian = _player->GetGuardianPet();
-    ASSERT_TRUE(guardian);
-    ASSERT_EQ(guardian, summon);
-    ASSERT_FALSE(_player->GetPet());
-    ASSERT_TRUE(guardian->GetCharmInfo());
-    ASSERT_TRUE(guardian->HasReactState(REACT_AGGRESSIVE));
-    ASSERT_EQ(guardian->GetOwnerGUID(), _player->GetGUID());
-    NewPetTrigger trigger(&ai);
-    EXPECT_TRUE(trigger.IsActive());
-    EXPECT_FALSE(trigger.IsActive());
-    SetPetStanceAction stance(&ai);
-    PetAttackAction attack(&ai);
-    for (auto configured : {1, 0})
-    {
-        sPlayerbotAIConfig.DefaultPetStance = configured;
-        ASSERT_TRUE(SupportExecutionPolicy::AllowAction(ai, stance));
-        ASSERT_TRUE(ai.DoSpecificAction("set pet stance", Event(), true));
-        auto expected = configured == 1 ? REACT_DEFENSIVE : REACT_PASSIVE;
-        EXPECT_EQ(guardian->GetReactState(), expected);
-        EXPECT_EQ(guardian->GetCharmInfo()->GetPlayerReactState(), expected);
-        EXPECT_FALSE(SupportExecutionPolicy::AllowAction(ai, attack));
-        EXPECT_FALSE(guardian->IsInCombat());
-        EXPECT_FALSE(guardian->GetVictim());
-        EXPECT_FALSE(_player->IsInCombat());
-    }
-    sPlayerbotAIConfig.DefaultPetStance = 2;
-    EXPECT_FALSE(SupportExecutionPolicy::AllowAction(ai, stance));
-    EXPECT_FALSE(ai.DoSpecificAction("set pet stance", Event(), true));
-    EXPECT_TRUE(guardian->HasReactState(REACT_PASSIVE));
-    EXPECT_EQ(ai.GetSupportState().CaptureControlAuthority(), authority);
-    EXPECT_EQ(ai.GetSupportState().ControlEpoch(), epoch);
-    EXPECT_TRUE(IsPveRunWaiting(ai));
-    RecordProperty("native_guardian_original_entry", guardian->GetEntry());
-    RecordProperty("native_guardian_original_summon_spell", 70907);
-    RecordProperty("native_guardian_actual_pet_pointer", _player->GetPet() ? 1 : 0);
-    RecordProperty("native_guardian_native_initial_aggressive", 1);
-    RecordProperty("native_guardian_safe_stance_controls", 2);
-    RecordProperty("native_guardian_aggressive_action_rejected", 1);
-    RecordProperty("native_guardian_supplied_initial_summon", 1);
-    RecordProperty("native_guardian_unintended_frontier_combat_resolved", 0);
+    ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedGuardianControl(false));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeOwnedGuardianFollowReturnsToOwnerWithoutPetPointer)
+{
+    ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedGuardianControl(true));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalOriginalMetalworkerFieryWeaponProcDealsActualDamage)

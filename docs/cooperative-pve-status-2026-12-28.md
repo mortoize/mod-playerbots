@@ -1,4 +1,4 @@
-# Playerbots fejlesztési állapot — 2026-12-30 02:44 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 02:59 UTC
 
 **A teljes vállalt fejlesztés még nincs kész. Az első saját UK-őrpárharc és az utána következő rendezett továbbhaladás már igazolt; a munka folytatódik.** Egyetlen összetartozó fejlesztés készül a Playerbots modulban. Nincs új kötelező modul vagy addon; a RaidCoolDowns és a vizsgált külső megoldások tanulási és hivatkozási források.
 
@@ -13,6 +13,12 @@ A megfigyelő nem adott mozgást, támadást, castot, sebzést, gyógyítást, h
 **Új ellenőrzött komponens:** az eredeti Metalworker Fiery Weapon procja normal és heroic módban ténylegesen működik: három natív proc-találat külön mérve 600 életerőt vett le. Az aura eltávolítása megállítja a procot, az NPC rendes sebzése közben folytatódik. Ez külön, kezdeti aggróval és előkészített célponttal végzett NPC-vizsgálat; az önálló forgócsoport-harc még hátravan.
 
 **A bizonyíték határa:** a próba 68-as natív RDF-belépés után kifejezett harc előtti tesztbemenetként készít elő egy 80-as warrior/priest/három-Frost-mage csapatot. Megtartja az eredeti vezérlési jogosultságot és azonos buildnél az aktív stratégiákat. Ez még nem igazolt 80-as random dungeonválasztás, termékkódos karakterfejlesztés, általános csapatkapacitás, önálló heroic clear vagy teljes dungeon-/raid-clear.
+
+## Ellenőrzött fő-Guardian követési javítás
+
+A közös PetFollow a GetPet lekérés miatt nem csinált semmit az eredeti vízelementállal. Ezt az eredeti 70907→510 Guardianen végrehajtott kontroll kilenc tényleges parancs-/mozgásállapot-eltéréssel kimutatta. A javítás a fő GetGuardianPet lekérést használja, és a tényleges Pet sorba tett varázslatának törlését a Pet típusra tartja meg.
+
+**A korábban elbukó natív kontroll most sikeres, az 1011 alapteszt is sikeres.** A régi maradj/támadj/forced-spell állapot törlődik, natív FOLLOW mozgási generátor és visszatérési parancs jön létre, a védekező állás és a bot vezérlési jogosultsága megmarad. Tényleges megérkezést ez a kontroll nem mér. A teljes 49-es natív regresszió, az új sanitizeres 130-as AI-sorozat, a 49-es natív sanitizeres ellenőrzés és az új World-próba is sikeres. Mind az öt bizonyíték ugyanahhoz az aktuális 1882 C++-, header- és SQL-forráshoz tartozik. Ez a fő Guardian parancsát igazolja; a további megidézett lények és a tényleges megérkezés külön lefedést igényel. A korábbi egyszeri műhely előtti harc oka továbbra sincs bizonyítva.
 
 ## Ellenőrzött új pet-AI javítás
 

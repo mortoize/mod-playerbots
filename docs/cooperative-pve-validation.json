@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T02:44:23.330881+00:00",
+  "at": "2026-12-30T02:59:26.953951+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "native_owned_waiting_safe_guardian_stance",
+  "latest_verified_checkpoint": "native_main_guardian_follow_command",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -27985,6 +27985,173 @@
     "full_core_sanitized": false,
     "old_unintended_combat_resolved": false,
     "guardian_follow_fixed": false,
+    "new_pull_permission": false,
+    "full_feature_complete": false
+  },
+  "native_main_guardian_follow_command": {
+    "at": "2026-12-30T02:59:26.953951+00:00",
+    "status": "verified_native_main_guardian_follow_command_state_not_arrival",
+    "source_files": 1882,
+    "cpp_header_sql_snapshot_sha256": "69e24a531d37d194ef4e120c76cfa82ace8d70e2e8a4f309aef195fdf93339e7",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T024822778421/validation/receipt.json",
+        "tests": {
+          "tests": 1011,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.712s"
+        },
+        "binary_sha256": "ea01fa677f06af949f67706c8cc16c32eda95e7f6fa0eb2912eed827c37f2498",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261230T024822778421/source-manifest.json",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T025100168812/validation/receipt.json",
+        "tests": {
+          "tests": 49,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "110.064s"
+        },
+        "binary_sha256": "ea01fa677f06af949f67706c8cc16c32eda95e7f6fa0eb2912eed827c37f2498",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-encounter-debug-20261230T025100168812/source-manifest.json",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "runtime_sanitized",
+        "receipt": "source-runtime-guardian-follow-sanitized-20261230T025047886179/validation/receipt.json",
+        "tests": {
+          "tests": 130,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.58s"
+        },
+        "binary_sha256": "088eec552e0102d6abc83d95dffb1012ab3219d7f05e3d92d5d179cb159c043c",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-runtime-guardian-follow-sanitized-20261230T025047886179/source-manifest.json",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "native_sanitized",
+        "receipt": "source-native-guardian-follow-sanitized-20261230T025220551980/validation/receipt.json",
+        "tests": {
+          "tests": 49,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "114.384s"
+        },
+        "binary_sha256": "73cf291d024438cbecdf8bcfb3ce90cc59acbd072a19a7a568c9ab38ca78805b",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-native-guardian-follow-sanitized-20261230T025220551980/source-manifest.json",
+        "different_cpp_header_sql_files": []
+      },
+      {
+        "kind": "world",
+        "receipt": "native-full-world-integration-20261230T025044718089/receipt.json",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "219.195s"
+        },
+        "binary_sha256": "ea01fa677f06af949f67706c8cc16c32eda95e7f6fa0eb2912eed827c37f2498",
+        "source_manifest": "/home/titanic/Development/WotLK/.feature-worktrees/playerbots-cooperative-pve-20261222/evidence/source-engine-foundation-20261230T024822778421/source-manifest.json",
+        "different_cpp_header_sql_files": []
+      }
+    ],
+    "native_outcomes": [
+      {
+        "name": "NativeOwnedGuardianPreparationSetsSafeNativeStance",
+        "native_guardian_original_entry": "510",
+        "native_guardian_original_summon_spell": "70907",
+        "native_guardian_actual_pet_pointer": "0",
+        "native_guardian_native_initial_aggressive": "1",
+        "native_guardian_safe_stance_controls": "2",
+        "native_guardian_aggressive_action_rejected": "1",
+        "native_guardian_supplied_initial_summon": "1",
+        "native_guardian_unintended_frontier_combat_resolved": "0"
+      },
+      {
+        "name": "NativeOwnedGuardianFollowReturnsToOwnerWithoutPetPointer",
+        "native_guardian_follow_command_invoked": "1",
+        "native_guardian_follow_actual_arrival": "0",
+        "native_guardian_original_entry": "510",
+        "native_guardian_original_summon_spell": "70907",
+        "native_guardian_actual_pet_pointer": "0",
+        "native_guardian_native_initial_aggressive": "1",
+        "native_guardian_safe_stance_controls": "2",
+        "native_guardian_aggressive_action_rejected": "1",
+        "native_guardian_supplied_initial_summon": "1",
+        "native_guardian_unintended_frontier_combat_resolved": "0"
+      }
+    ],
+    "world_outcomes": {
+      "name": "FiveHeadlessCharactersUseNativeCreationIdentityAndLogin",
+      "native_owned_opening_precombat_quiet_observed": "5",
+      "native_owned_opening_precombat_control_preserved": "5",
+      "native_owned_opening_native_admission_level": "68",
+      "native_owned_opening_precombat_level68_to80_input": "5",
+      "native_owned_opening_actor_level": "80",
+      "native_owned_opening_actual_frost_mages": "3",
+      "native_owned_opening_current_ready_before_combat": "1",
+      "native_owned_opening_owned_tank_contact_spline": "1",
+      "native_owned_opening_route_progress_before_contact": "1",
+      "native_owned_opening_native_combat": "1",
+      "native_owned_opening_original_native_deaths": "2",
+      "native_owned_opening_predicted_window_ms": "38020",
+      "native_owned_opening_actual_combat_window_ms": "16738",
+      "native_owned_opening_guard_guid_0": "17379391364021616702",
+      "native_owned_opening_guard_spawn_0": "126047",
+      "native_owned_opening_guard_guid_1": "17379391364021616703",
+      "native_owned_opening_guard_spawn_1": "126048",
+      "native_owned_opening_actor_guid_0": "1",
+      "native_owned_opening_actor_guid_1": "2",
+      "native_owned_opening_actor_guid_2": "3",
+      "native_owned_opening_actor_guid_3": "4",
+      "native_owned_opening_actor_guid_4": "5",
+      "native_owned_opening_supplied_attacks": "0",
+      "native_owned_opening_supplied_casts": "0",
+      "native_owned_opening_supplied_damage": "0",
+      "native_owned_opening_supplied_heals": "0",
+      "native_owned_opening_supplied_movement": "0",
+      "native_owned_opening_supplied_post_arrival_placement": "0",
+      "native_owned_opening_supplied_in_combat_resource_changes": "0",
+      "native_owned_opening_supplied_combat_or_threat_grants": "0",
+      "native_owned_opening_full_dungeon_clear": "0",
+      "native_owned_opening_completed": "1",
+      "native_owned_forge_frontier_observed": "1",
+      "native_owned_forge_frontier_scan_complete": "1",
+      "native_owned_forge_frontier_first_blocker_spawn": "125906",
+      "native_owned_forge_frontier_first_blocker_entry": "24080",
+      "native_owned_forge_frontier_first_guard_clear_preserved": "1",
+      "native_owned_forge_frontier_actual_new_pull": "0"
+    },
+    "product_change": "PlayerbotAI.PetFollow uses main Unit.GetGuardianPet instead of narrower Player.GetPet. Existing attack/cast/petcombat stop, native MoveFollow and charm command/forced-spell cleanup retained. ClearCastWhenWillAvailable remains conditional on actual ToPet. Common AI helper, not confined to autonomous runs.",
+    "native_scope": "Original70907->510Guardian is actual native main guardian with GetPetnullptr. Supplied queued stay/attack/follow flags and forced31707/source GUID are command preconditions, no supplied attack/cast/movement completion. Actual PetFollow changes all9REDcommand/nativeFOLLOW-generator fields, keeps defensive stance, no victim/combat, retains owner/control authority and epoch. Primary guardian only; not secondary summons, actual arrival, fullpetstats/capacity or allpetfamilies.",
+    "fixture_refactor": "Existing verified native safe-stance setup moved into one helper; original stance case remains and follow case reuses it. Initial original summon and30sduration remain explicit fixture inputs.",
+    "retained_red_receipts": [
+      {
+        "receipt": "source-native-encounter-debug-20261230T024742454201/validation/receipt.json",
+        "tests": 1,
+        "failed_cases": 1,
+        "failed_assertions": 9,
+        "time": "0.402s",
+        "reason": "Old GetPetnullptr early return leaves stay/attack/return/follow flags, forced spell/target and IDLE motion unchanged. Failed receipt unconditional command_observed1 was invocation only; current marker command_invoked, never credited as positive outcome."
+      }
+    ],
+    "runtime_scope": "130selected sanitizer cases now also instrument touched PlayerbotAI; allfive proof manifests exactly match current1882C++/header/SQLfiles.",
+    "prior_cleanup_corpse_performance": "Historical proofs retained; no new cleanup/corpse/performance acceptance",
+    "all_private_services_stopped": true,
+    "full_core_sanitized": false,
+    "actual_guardian_arrival_proven": false,
+    "secondary_summons_qualified": false,
+    "old_unintended_combat_resolved": false,
     "new_pull_permission": false,
     "full_feature_complete": false
   }

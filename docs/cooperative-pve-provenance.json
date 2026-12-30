@@ -6070,6 +6070,24 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Allow existing typed safe0/1pet stance under claimedOOC hold. Original70907->510Guardian starts aggressive and isnotPlayer.GetPet; actual existing botcommand changes native/charm react todefensive/passive while attack/aggressive2/impostor/dead controls stayblocked. Explicit isolated summon, no capacity or priorunintendedcombat fix claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Native main Guardian/Pet identity and follow-command cleanup",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Movement/MotionMaster.cpp",
+        "src/server/game/AI/CoreAI/PetAI.cpp",
+        "src/server/game/Entities/Unit/CharmInfo.h"
+      ],
+      "destinations": [
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "GetGuardianPet covers actual native main Guardian and Pet. Existing PetFollow now reaches original temporary water elemental510; nine native command/FOLLOW-generator assertions turn RED->GREEN. Actual Pet-only cast queue cleanup remains conditional. No secondary-summon, actualarrival, fullcapacity or oldunexpectedcombatfix claim."
     }
   ],
   "external_modules_added": [],

@@ -7566,15 +7566,15 @@ uint32 PlayerbotAI::GetReactDelay()
 
 void PlayerbotAI::PetFollow()
 {
-    Pet* pet = bot->GetPet();
+    Guardian* pet = bot->GetGuardianPet();
     if (!pet)
         return;
     pet->AttackStop();
     pet->CastStop();
     pet->ClearInPetCombat();
     pet->GetMotionMaster()->MoveFollow(bot, PET_FOLLOW_DIST, pet->GetFollowAngle());
-    if (pet->ToPet())
-        pet->ToPet()->ClearCastWhenWillAvailable();
+    if (Pet* actualPet = pet->ToPet())
+        actualPet->ClearCastWhenWillAvailable();
     CharmInfo* charmInfo = pet->GetCharmInfo();
     if (!charmInfo)
         return;
