@@ -2283,6 +2283,16 @@ protected:
         RecordProperty("native_owned_forge_contact_helpers", contact->Helpers);
         RecordProperty("native_owned_forge_contact_moving_patrols", contact->MovingPatrols);
         RecordProperty("native_owned_forge_contact_union", contact->Spawns.size());
+        RecordProperty("native_owned_forge_tank_window", contact->TankWindow ? 1 : 0);
+        if (contact->TankWindow)
+        {
+            auto const& window = *contact->TankWindow;
+            EXPECT_GT(window.PhysicalStage, 0u);
+            RecordProperty("native_owned_forge_minimum_armor", window.MinimumArmor);
+            RecordProperty("native_owned_forge_action_loss_ms", window.ActionLostMs);
+            RecordProperty("native_owned_forge_physical_stage", std::to_string(window.PhysicalStage));
+            RecordProperty("native_owned_forge_fire_stage", std::to_string(window.FireStageWithCritical));
+        }
     }
 
     void CheckNativeOwnedOpening(std::function<bool()> const& updateOwner)

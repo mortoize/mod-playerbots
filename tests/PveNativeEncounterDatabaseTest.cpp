@@ -5181,6 +5181,36 @@ protected:
                                                                          initialCohort->Armor.ArmorByStacks.end()));
         }
 
+        auto* smith = scene.Find(125906);
+        ASSERT_TRUE(smith);
+        std::array<Creature*, 3> mixed{smith, casters[0], casters[1]};
+        auto assess = [&] { return PlayerbotPve::ObservePveUkForgeTankWindow(mixed, *_player, 1, 35000); };
+        auto combined = assess();
+        ASSERT_TRUE(combined);
+        auto workers = PlayerbotPve::ObservePveUkForgeTankWindow(casters, *_player, 1, 35000);
+        ASSERT_TRUE(workers);
+        auto weapon = PlayerbotPve::ObservePveUkWeaponsmithWindow(*smith, *_player, 1, 35000, workers->MinimumArmor);
+        ASSERT_TRUE(weapon);
+        EXPECT_LT(combined->MinimumArmor, cohortArmor);
+        EXPECT_EQ(combined->PhysicalStage, workers->PhysicalStage + weapon->ConditionalPhysicalStageDamage);
+        EXPECT_EQ(combined->FireStageWithCritical, workers->FireStageWithCritical);
+        EXPECT_GT(combined->FireStageWithCritical, 0u);
+        EXPECT_GT(combined->ActionLostMs, 0u);
+        EXPECT_GT(combined->SecondaryCleaveOpportunities, 0u);
+        std::reverse(mixed.begin(), mixed.end());
+        auto reversed = assess();
+        ASSERT_TRUE(reversed);
+        EXPECT_EQ(reversed->PhysicalStage, combined->PhysicalStage);
+        mixed.front() = mixed.back();
+        EXPECT_FALSE(assess());
+        mixed.front() = scene.Find(125904);
+        ASSERT_TRUE(mixed.front());
+        EXPECT_FALSE(assess());
+        RecordProperty("native_forge_mixed_minimum_armor", combined->MinimumArmor);
+        RecordProperty("native_forge_mixed_action_loss_ms", combined->ActionLostMs);
+        RecordProperty("native_forge_mixed_physical_stage", std::to_string(combined->PhysicalStage));
+        RecordProperty("native_forge_mixed_fire_stage", std::to_string(combined->FireStageWithCritical));
+
         EXPECT_TRUE(initialCohort->UsesWorstNewAuraCaster);
         EXPECT_EQ(initialCohort->CasterCount, 2u);
         EXPECT_EQ(initialCohort->ActiveAuraCaster, 0u);

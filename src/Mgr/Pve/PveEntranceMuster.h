@@ -9,6 +9,7 @@
 
 #include "PveGroundPath.h"
 #include "PveRunMapStore.h"
+#include "PveUkForgeAssistance.h"
 
 class Map;
 class PlayerbotAI;
@@ -47,6 +48,7 @@ struct PveForgeContactEstimate
     std::size_t MovingPatrols = 0;
     std::optional<double> FirstPatrolContactMs;
     std::vector<std::uint32_t> Spawns;
+    std::optional<PveUkForgeTankWindow> TankWindow;
 };
 
 // Copied owner-map diagnostics only; never refreshes, creates, authorizes or executes a task.

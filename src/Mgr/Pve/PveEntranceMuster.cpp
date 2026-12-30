@@ -194,6 +194,19 @@ std::optional<PveForgeContactEstimate> ObserveForgeContact(Map& map, PveStagedRu
         }
     }
     estimate.Spawns.assign(spawns.begin(), spawns.end());
+    std::vector<Creature*> targets;
+    for (auto const& source : sources)
+        if (spawns.contains(source.Source.Spawn))
+        {
+            auto* target = map.GetCreature(ObjectGuid(source.Source.Guid));
+            if (!target || target->GetSpawnId() != source.Source.Spawn)
+                return std::nullopt;
+            targets.push_back(target);
+        }
+    if (targets.size() != spawns.size())
+        return std::nullopt;
+    // Fixed comparison horizon, independent of the still unknown time to kill.
+    estimate.TankWindow = ObservePveUkForgeTankWindow(targets, *tank, phase, 35000);
     return estimate;
 }
 

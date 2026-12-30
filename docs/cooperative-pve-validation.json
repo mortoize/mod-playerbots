@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-30T14:13:45.588865+00:00",
+  "at": "2026-12-30T14:25:46.992183+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "party_forge_contact_raid_roles_rdf_and_caster_rotation",
+  "latest_verified_checkpoint": "forge_joint_tank_window",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -33720,6 +33720,132 @@
     ],
     "source_files": 1895,
     "scope": "UK current party and guardian contact, current linear patrol legs, RDF shared level selection, 63 raid role rows, 24 initial variants, Infest and Tide rotation",
+    "limits": [
+      "No complete future cohort, active chase, capacity or second pull grant.",
+      "No executable raid profile or automatic RDF start. Role plans do not activate offspecs.",
+      "Native sanitizer covers selected translation units only."
+    ],
+    "full_feature_complete": false
+  },
+  "forge_joint_tank_window": {
+    "at": "2026-12-30T14:25:46.992183+00:00",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261230T141613834987/validation/receipt.json",
+        "receipt_sha256": "4ebeada3e6661da89e5015ca06f84712cb6891f817e8da8f948d9867a62c8b3b",
+        "tests": {
+          "tests": 1034,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.906s"
+        },
+        "binary_sha256": "aee33574c25134476573a96577887630487dc5933699f8f31124ae060ee54240"
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261230T141854033165/validation/receipt.json",
+        "receipt_sha256": "c3fca685cdeb580257f1280a81b478d7075f384b5a92140820940129d7424f80",
+        "tests": {
+          "tests": 6,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "142.836s"
+        },
+        "binary_sha256": "aee33574c25134476573a96577887630487dc5933699f8f31124ae060ee54240",
+        "observations": {
+          "NativeUkNormalFourOriginalWeaponsmithsFollowTheirNativePatrols": {
+            "native_forge_patrol_linear_samples": "5109"
+          },
+          "NativeUkHeroicFourOriginalWeaponsmithsFollowTheirNativePatrols": {
+            "native_forge_patrol_linear_samples": "5109"
+          },
+          "NativeUkNormalTwoOriginalMetalworkersShareOneSunderStackAura": {
+            "native_forge_mixed_minimum_armor": "15860",
+            "native_forge_mixed_action_loss_ms": "15000",
+            "native_forge_mixed_physical_stage": "1008540",
+            "native_forge_mixed_fire_stage": "37200"
+          },
+          "NativeUkHeroicTwoOriginalMetalworkersShareOneSunderStackAura": {
+            "native_forge_mixed_minimum_armor": "12500",
+            "native_forge_mixed_action_loss_ms": "15000",
+            "native_forge_mixed_physical_stage": "3701452",
+            "native_forge_mixed_fire_stage": "37200"
+          }
+        }
+      },
+      {
+        "kind": "targeted_sanitized",
+        "receipt": "source-native-forge-mixed-tank-window-sanitized-20261230T141856130760/validation/receipt.json",
+        "receipt_sha256": "0d5381995b04dd976b61babe3d42791811f6fa033d754abdc529dff13b03d4b6",
+        "tests": {
+          "tests": 6,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "144.105s"
+        },
+        "binary_sha256": "f17b2a60113c799107704ef116d4b6418bda93d21d06d615774bf0bd5875b2e0",
+        "observations": {
+          "NativeUkNormalFourOriginalWeaponsmithsFollowTheirNativePatrols": {
+            "native_forge_patrol_linear_samples": "5109"
+          },
+          "NativeUkHeroicFourOriginalWeaponsmithsFollowTheirNativePatrols": {
+            "native_forge_patrol_linear_samples": "5109"
+          },
+          "NativeUkNormalTwoOriginalMetalworkersShareOneSunderStackAura": {
+            "native_forge_mixed_minimum_armor": "15860",
+            "native_forge_mixed_action_loss_ms": "15000",
+            "native_forge_mixed_physical_stage": "1008540",
+            "native_forge_mixed_fire_stage": "37200"
+          },
+          "NativeUkHeroicTwoOriginalMetalworkersShareOneSunderStackAura": {
+            "native_forge_mixed_minimum_armor": "12500",
+            "native_forge_mixed_action_loss_ms": "15000",
+            "native_forge_mixed_physical_stage": "3661328",
+            "native_forge_mixed_fire_stage": "37200"
+          }
+        }
+      },
+      {
+        "kind": "world",
+        "receipt": "native-full-world-integration-20261230T141827904717/receipt.json",
+        "receipt_sha256": "1c19a5a23de09fbc1320a7b4c1b9db497e4511d468a900d73a53668f3e96e84f",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "266.169s"
+        },
+        "binary_sha256": "aee33574c25134476573a96577887630487dc5933699f8f31124ae060ee54240",
+        "observations": {
+          "FiveHeadlessCharactersUseNativeCreationIdentityAndLogin": {
+            "native_owned_opening_actual_combat_window_ms": "16556",
+            "native_owned_forge_frontier_observed": "1",
+            "native_owned_forge_frontier_scan_complete": "1",
+            "native_owned_forge_frontier_first_blocker_spawn": "125906",
+            "native_owned_forge_frontier_first_blocker_entry": "24080",
+            "native_owned_forge_frontier_first_guard_clear_preserved": "1",
+            "native_owned_forge_frontier_actual_new_pull": "0",
+            "native_owned_forge_contact_bodies": "5",
+            "native_owned_forge_contact_direct": "0",
+            "native_owned_forge_contact_helpers": "0",
+            "native_owned_forge_contact_moving_patrols": "3",
+            "native_owned_forge_contact_union": "1",
+            "native_owned_forge_tank_window": "1",
+            "native_owned_forge_minimum_armor": "22839",
+            "native_owned_forge_action_loss_ms": "15000",
+            "native_owned_forge_physical_stage": "160190",
+            "native_owned_forge_fire_stage": "0"
+          }
+        }
+      }
+    ],
+    "source_files": 1895,
+    "scope": "35s shared Sunder armor, conditional physical and fire stages, control losses and secondary Cleave for the supplied set of Metalworkers and Weaponsmiths",
     "limits": [
       "No complete future cohort, active chase, capacity or second pull grant.",
       "No executable raid profile or automatic RDF start. Role plans do not activate offspecs.",

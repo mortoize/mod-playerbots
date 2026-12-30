@@ -6621,6 +6621,21 @@
         "src/Mgr/Support/ManaPressureEpisodes.cpp"
       ],
       "behavior": "Existing assignment ledger and native evidence gate replacement. New deterministic per-pull or subgroup ordering within qualified bots."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "ae9ea520332dfeb0f1269c11a51146e63d0163d1",
+      "license": "GPL-2.0-or-later",
+      "kind": "Combine current UK forge sources for a single tank",
+      "paths": [
+        "src/Mgr/Pve/PveUkMetalworkerWindow.cpp",
+        "src/Mgr/Pve/PveUkWeaponsmithWindow.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkForgeAssistance.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.cpp"
+      ],
+      "behavior": "Apply one shared Sunder armor floor before evaluating replacement attacks. Retain conditional physical and fire stages and control losses independently."
     }
   ],
   "external_modules_added": [],

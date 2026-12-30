@@ -22,6 +22,8 @@
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "PveContent.h"
+#include "PveUkMetalworkerWindow.h"
+#include "PveUkWeaponsmithWindow.h"
 #include "ThreatManager.h"
 #include "World.h"
 
@@ -128,6 +130,53 @@ struct AssistanceVisitor
     }
 };
 }  // namespace
+
+std::optional<PveUkForgeTankWindow> ObservePveUkForgeTankWindow(std::span<Creature* const> sources, Player& tank,
+                                                                std::uint32_t phase, std::uint32_t horizonMs)
+{
+    if (!phase || !horizonMs || horizonMs > 120000 || sources.empty() || sources.size() > 13 || !tank.IsAlive() ||
+        !tank.IsInWorld() || tank.IsDuringRemoveFromWorld() || tank.IsBeingTeleported() ||
+        !(tank.GetPhaseMask() & phase))
+        return std::nullopt;
+    std::vector<Creature*> workers;
+    std::set<std::uint32_t> seen;
+    for (auto* source : sources)
+    {
+        if (!source || source->FindMap() != tank.FindMap() || !source->InSamePhase(&tank) ||
+            !CurrentMember(*source, phase) || !seen.insert(source->GetSpawnId()).second)
+            return std::nullopt;
+        if (source->GetEntry() == 24078)
+            workers.push_back(source);
+        else if (source->GetEntry() != 24080)
+            return std::nullopt;
+    }
+    PveUkForgeTankWindow result;
+    result.HorizonMs = horizonMs;
+    result.MinimumArmor = tank.GetArmor();
+    // Sunder is shared. Each worker contributes damage, but all weaponsmiths see the same armor floor.
+    for (auto* worker : workers)
+    {
+        auto window = ObservePveUkMetalworkerCohortWindow(*worker, tank, workers, phase, horizonMs);
+        if (!window)
+            return std::nullopt;
+        result.MinimumArmor = std::min(result.MinimumArmor, window->MinimumConditionalArmor);
+        result.PhysicalStage += window->ConditionalPhysicalStageDamage;
+        result.FireStageWithCritical += window->ConditionalFireStageDamageWithCritical;
+    }
+    for (auto* smith : sources)
+    {
+        if (smith->GetEntry() != 24080)
+            continue;
+        auto window = ObservePveUkWeaponsmithWindow(*smith, tank, phase, horizonMs, result.MinimumArmor);
+        if (!window)
+            return std::nullopt;
+        result.PhysicalStage += window->ConditionalPhysicalStageDamage;
+        result.ActionLostMs = std::min(horizonMs, result.ActionLostMs + window->MaximumActionLostMs);
+        result.MainhandLostMs = std::min(horizonMs, result.MainhandLostMs + window->MaximumMainhandLostMs);
+        result.SecondaryCleaveOpportunities += window->MaximumSecondaryCleaveOpportunities;
+    }
+    return result;
+}
 
 std::optional<std::vector<PveUkForgePatrolPoint>> ObservePveUkForgePatrolLeg(Creature const& creature)
 {

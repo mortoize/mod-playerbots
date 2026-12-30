@@ -10,6 +10,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "PveUkForgePatrol.h"
@@ -20,6 +21,22 @@ class Unit;
 
 namespace PlayerbotPve
 {
+// Conditional stages for one tank, with every supplied source active for the whole window.
+// Overlapping control losses are capped at the horizon. No heals or avoidance are assumed.
+struct PveUkForgeTankWindow
+{
+    std::uint32_t HorizonMs = 0;
+    std::uint32_t MinimumArmor = 0;
+    std::uint64_t PhysicalStage = 0;
+    std::uint64_t FireStageWithCritical = 0;
+    std::uint32_t ActionLostMs = 0;
+    std::uint32_t MainhandLostMs = 0;
+    std::uint32_t SecondaryCleaveOpportunities = 0;
+};
+
+std::optional<PveUkForgeTankWindow> ObservePveUkForgeTankWindow(std::span<Creature* const> sources, Player& tank,
+                                                                std::uint32_t phase, std::uint32_t horizonMs);
+
 // Remaining native linear leg, relative to the current spline clock. No next waypoint inferred.
 std::optional<std::vector<PveUkForgePatrolPoint>> ObservePveUkForgePatrolLeg(Creature const& creature);
 
