@@ -7682,6 +7682,80 @@
         "tests/PveNativeWorldGameplayTest.cpp"
       ],
       "behavior": "Compare actual endpoints against the arrival radius at the recorded 255.975 turn, with bounded native path probes and per-yard climb and height checks. Preserve the observed route failure in the test trace."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Northrend Beasts attached Snobold rescue",
+      "paths": [
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/boss_northrend_beasts.cpp",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/trial_of_the_crusader.h",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/instance_trial_of_the_crusader.cpp",
+        "src/server/game/Entities/Vehicle/Vehicle.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Raid/TocrStrategy.cpp",
+        "src/Ai/Raid/TocrSnobold.h",
+        "src/Bot/PlayerbotAI.cpp"
+      ],
+      "behavior": "Use 649 encounter 0, player kit 497 seat zero, script npc_snobold_vassal 34800, current carrier and paired Spell 66406. Prefer the healer, then current target; skip tank, healer, self, orders and inactive encounters."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Original Onyxia warder patrol and threat tests",
+      "paths": [
+        "data/sql/base/db_world/waypoint_data.sql",
+        "data/sql/base/db_world/creature_addon.sql",
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/smart_scripts.sql",
+        "src/server/game/Movement/Waypoints/WaypointMgr.cpp",
+        "src/server/game/Combat/ThreatManager.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveOnyxiaWarderContact.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Observe actual warder paths and victim changes with injected threat in both modes. This does not confirm the opening cast."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Utgarde forge outward regroup",
+      "paths": [
+        "data/sql/base/db_world/creature.sql",
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkForgePatrol.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.cpp"
+      ],
+      "behavior": "Use attack ranges and native path segments when an idle forge worker blocks line of sight. Only consider outward tank movement under the close clearance exception."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Halls of Reflection opening spectral waves",
+      "paths": [
+        "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/instance_halls_of_reflection.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/halls_of_reflection.cpp",
+        "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/halls_of_reflection.h",
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/creature_template.sql",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Dungeon/HoRWaveStrategy.cpp",
+        "src/Ai/Dungeon/HoRWavePolicy.h",
+        "tests/HoRWavePolicyTest.cpp"
+      ],
+      "behavior": "Wave number 8 data key, original spawn IDs 1971985 through 1972018 and native spells from paired Spell, SpellCastTimes and SpellDifficulty (2134, 2139-2141, 2144, 2157, 2159, 2161-2162) inform interrupt, healing and target selection for waves 1-4 and 6-9."
     }
   ],
   "external_modules_added": [],

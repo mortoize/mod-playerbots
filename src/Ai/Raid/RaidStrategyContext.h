@@ -26,6 +26,7 @@
 #include "SWPStrategy.h"
 #include "Strategy.h"
 #include "TKStrategy.h"
+#include "TocrStrategy.h"
 #include "UldStrategy.h"
 #include "VoAStrategy.h"
 #include "ZAStrategy.h"
@@ -55,6 +56,7 @@ public:
         creators["wotlk-eoe"] = &RaidStrategyContext::wotlk_eoe;
         creators["voa"] = &RaidStrategyContext::voa;
         creators["ulduar"] = &RaidStrategyContext::ulduar;
+        creators["wotlk-tocr"] = &RaidStrategyContext::tocr;
         creators["onyxia"] = &RaidStrategyContext::onyxia;
         creators["icc"] = &RaidStrategyContext::icc;
         creators["rs"] = &RaidStrategyContext::rs;
@@ -79,6 +81,7 @@ private:
     static Strategy* wotlk_os(PlayerbotAI* botAI) { return new RaidOsStrategy(botAI); }
     static Strategy* wotlk_eoe(PlayerbotAI* botAI) { return new RaidEoEStrategy(botAI); }
     static Strategy* voa(PlayerbotAI* botAI) { return new RaidVoAStrategy(botAI); }
+    static Strategy* tocr(PlayerbotAI* botAI) { return new TocrStrategy(botAI); }
     static Strategy* onyxia(PlayerbotAI* botAI) { return new RaidOnyxiaStrategy(botAI); }
     static Strategy* ulduar(PlayerbotAI* botAI) { return new RaidUlduarStrategy(botAI); }
     static Strategy* icc(PlayerbotAI* botAI) { return new RaidIccStrategy(botAI); }

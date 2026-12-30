@@ -583,3 +583,18 @@ TEST(PveOrderedPackGoalsTest, LaterMasterSightFanIsBoundedAndCoversBothFlanks)
     target[2] = std::numeric_limits<float>::quiet_NaN();
     EXPECT_FALSE(PveForgeSightPoint(origin, target, 0));
 }
+
+TEST(PveOrderedPackGoalsTest, OccludedWorkerExitIsOutwardAndAdvancesToForge)
+{
+    std::array tank{257.089f, -40.6014f, 24.6786f}, worker{254.023f, -27.6519f, 24.7646f};
+    auto master = FindPveOrderedPackGoals(574, 1).front().Home;
+    auto q = PveForgeWorkerExit(tank, worker, master, 0);
+    ASSERT_TRUE(q);
+    EXPECT_GT((*q)[0], tank[0]);
+    EXPECT_LT((*q)[1], tank[1]);
+    std::array path{tank, *q};
+    EXPECT_TRUE(PveForgeOutwardRegroup(worker, 10, tank, path));
+    EXPECT_FALSE(PveForgeOutwardRegroup(worker, 12, tank, path));
+    EXPECT_FALSE(PveForgeWorkerExit(tank, worker, worker, 0));
+    EXPECT_FALSE(PveForgeWorkerExit(tank, worker, master, 5));
+}

@@ -2267,10 +2267,11 @@ std::optional<PveUkDrakeContact> ObserveDrakeContact(Map& map, PveStagedRunFrame
 }
 }  // namespace
 
-namespace
+bool IsPveOnyxiaWarderMotion(Creature& unit, unsigned mode)
 {
-bool WarderMotion(Creature& unit, unsigned mode)
-{
+    if (!unit.IsInWorld() || unit.IsDuringRemoveFromWorld() || !unit.FindMap() || unit.GetMapId() != 249 ||
+        !unit.GetInstanceId() || unit.GetMap()->GetSpawnMode() != mode)
+        return false;
     auto* info = unit.GetCreatureTemplate();
     auto id = unit.GetWaypointPath();
     auto* path = id ? sWaypointMgr->GetPath(id) : nullptr;
@@ -2303,6 +2304,8 @@ bool WarderMotion(Creature& unit, unsigned mode)
     return DistanceToPath({unit.GetPositionX(), unit.GetPositionY(), unit.GetPositionZ()}, loop) <= 3;
 }
 
+namespace
+{
 bool WarderSpellAvailable(Player& actor, SpellInfo const& spell)
 {
     return actor.HasActiveSpell(spell.Id) && actor.GetSpellHistory()->IsReady(&spell) &&
@@ -2802,7 +2805,7 @@ std::optional<PveOnyxiaWarderContact> InspectWarders(Map& map, PveStagedRunFrame
             unit->HasBreakableByDamageCrowdControlAura() || !unit->isTargetableForAttack() ||
             !tanks[0]->IsValidAttackTarget(unit) || !tanks[1]->IsValidAttackTarget(unit) ||
             !unit->HasReactState(REACT_AGGRESSIVE) || unit->m_CombatDistance != 0 ||
-            !WarderMotion(*unit, frame.Difficulty))
+            !IsPveOnyxiaWarderMotion(*unit, frame.Difficulty))
             return {};
         live.push_back(unit);
     }
@@ -3366,7 +3369,14 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
         }
         PveRouteApproachDiagnostic localStop;
         auto* stop = diagnostic ? diagnostic : &localStop;
-        bool clear = Clear(member, path, frame.Group, stop, {}, IsPveForgeGoal(routeGoal));
+        bool const exitStep =
+            fixedDestination && IsPveForgeGoal(routeGoal) && &member == tank &&
+            frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL && path.Length > 1 && path.Length <= 6 && targetPosition &&
+            tank->GetExactDist((*targetPosition)[0], (*targetPosition)[1], (*targetPosition)[2]) >
+                std::hypot(path.Destination[0] - (*targetPosition)[0], path.Destination[1] - (*targetPosition)[1],
+                           path.Destination[2] - (*targetPosition)[2]) +
+                    0.5f;
+        bool clear = Clear(member, path, frame.Group, stop, {}, IsPveForgeGoal(routeGoal), exitStep);
         stop->Goal = routeGoal;
         if (!clear && capture && routeGoal == 1 && stop->Reason == "native-aggro-clearance")
             capture->Drake = ObserveDrakeContact(map, frame, *capture, players, *tank, *stop, path, moving);

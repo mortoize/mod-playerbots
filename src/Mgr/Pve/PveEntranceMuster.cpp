@@ -619,7 +619,7 @@ void UpdatePveEntranceMuster(Map& map)
             // A stationary master behind a forge may block the direct corridor.
             // Reposition only when the normal contact checks specifically failed sight.
             if (blocked && !observation && !progress.ForgeTarget && progress.Forge && board->Actors.empty() &&
-                (stop.Goal == 5 || stop.Goal == 6) &&
+                IsPveForgeGoal(stop.Goal) &&
                 (progress.Forge->Step == "tank-los" || progress.Forge->Step == "support") &&
                 (!progress.SightProbe || current < progress.SightProbe || current - progress.SightProbe >= 3000))
             {
@@ -631,23 +631,30 @@ void UpdatePveEntranceMuster(Map& map)
                         for (auto const& m : frame.Members)
                             if (m.Role == Role::Tank && m.Actor.Ticket.Actor.Guid == p->GetGUID().GetRawValue())
                                 lead = p;
-                if (lead && lead->IsStopped() && enemy && enemy->GetEntry() == 24079 &&
-                    enemy->GetSpawnId() == (stop.Goal == 5 ? 125905u : 125903u) && enemy->IsStopped())
+                auto goals = FindPveOrderedPackGoals(frame.ProfileId, frame.ProfileVersion);
+                auto goal =
+                    std::find_if(goals.begin(), goals.end(), [&](auto const& row) { return row.Id == stop.Goal; });
+                bool worker = enemy && enemy->GetEntry() == 24078 && enemy->GetSpawnId() >= 125894 &&
+                              enemy->GetSpawnId() <= 125902;
+                if (lead && lead->IsStopped() && enemy && enemy->IsStopped() && goal != goals.end() &&
+                    (worker || (stop.Goal >= 5 && enemy->GetEntry() == goal->Anchor.Entry &&
+                                enemy->GetSpawnId() == goal->Anchor.Spawn)))
                 {
                     std::array origin{lead->GetPositionX(), lead->GetPositionY(), lead->GetPositionZ()};
                     std::array target{enemy->GetPositionX(), enemy->GetPositionY(), enemy->GetPositionZ()};
-                    for (unsigned i = 0; i < 14 && frame.IsCurrent(MonotonicNow()); ++i)
+                    for (unsigned i = 0; i < (worker ? 5u : 14u) && frame.IsCurrent(MonotonicNow()); ++i)
                     {
-                        auto point = PveForgeSightPoint(origin, target, i);
+                        auto point = worker ? PveForgeWorkerExit(origin, target, goal->Home, i)
+                                            : PveForgeSightPoint(origin, target, i);
                         if (!point)
-                            break;
+                            continue;
                         auto& q = *point;
                         q[2] = map.GetHeight(lead->GetPhaseMask(), q[0], q[1], origin[2] + 2.0f, true, 4.0f);
                         if (!std::isfinite(q[2]) || std::abs(q[2] - origin[2]) > 1.0f ||
-                            !map.isInLineOfSight(q[0], q[1], q[2] + lead->GetCollisionHeight(), target[0], target[1],
-                                                 target[2] + enemy->GetCollisionHeight(),
-                                                 lead->GetPhaseMask() & enemy->GetPhaseMask(), LINEOFSIGHT_ALL_CHECKS,
-                                                 VMAP::ModelIgnoreFlags::Nothing))
+                            (!worker && !map.isInLineOfSight(q[0], q[1], q[2] + lead->GetCollisionHeight(), target[0],
+                                                             target[1], target[2] + enemy->GetCollisionHeight(),
+                                                             lead->GetPhaseMask() & enemy->GetPhaseMask(),
+                                                             LINEOFSIGHT_ALL_CHECKS, VMAP::ModelIgnoreFlags::Nothing)))
                             continue;
                         auto step = ObservePveRouteApproach(map, frame, q);
                         if (!step || step->RouteGoal != stop.Goal || step->OpeningPull || step->PullSpell ||

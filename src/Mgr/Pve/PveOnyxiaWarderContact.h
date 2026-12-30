@@ -10,8 +10,13 @@
 #include "PveOnyxiaWarderPlan.h"
 #include "PveRouteApproach.h"
 
+class Creature;
+
 namespace PlayerbotPve
 {
+// Current original movement only. Caller still owns encounter, frame and party validation.
+bool IsPveOnyxiaWarderMotion(Creature& unit, unsigned mode);
+
 struct PveWarderExposure
 {
     std::uint64_t Guid = 0;

@@ -96,6 +96,7 @@
 #include "PveNativeRunBridge.h"
 #include "PveNpcCombatInput.h"
 #include "PveOnyxiaRoute.h"
+#include "PveOnyxiaWarderContact.h"
 #include "PveOpeningPackGoals.h"
 #include "PveOpeningPull.h"
 #include "PveOrderedPackGoals.h"
@@ -111,6 +112,7 @@
 #include "PveUkDrakeDamage.h"
 #include "PveUkForgeAssistance.h"
 #include "PveUkForgeBudget.h"
+#include "PveUkForgePatrol.h"
 #include "PveUkMetalworkerPotential.h"
 #include "PveUkMetalworkerWindow.h"
 #include "PveUkPrince.h"
@@ -150,6 +152,7 @@
 #include "TargetValue.h"
 #include "TemporarySummon.h"
 #include "ThreatHelpers.h"
+#include "ThreatManager.h"
 #include "Totem.h"
 #include "TotemAI.h"
 #include "UKActions.h"
@@ -766,7 +769,7 @@ public:
         // Initialize native hook vectors after the real map DBC is present; no synthetic map row is inserted.
         TestMap::EnsureDBC();
         ScriptRegistry<DatabaseScript>::InitEnabledHooksIfNeeded(DATABASEHOOK_END);
-        if (std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
+        if (std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST") || std::getenv("PLAYERBOTS_NATIVE_ONYXIA_WARDERS"))
             ASSERT_TRUE(WorldDatabase.PrepareStatements());
         std::vector<std::uint32_t> ids(InfestVariants.begin(), InfestVariants.end());
         if (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_TRIAL"))
@@ -881,6 +884,8 @@ public:
         catalogSpells.insert({69410, 871});
         if (std::getenv("PLAYERBOTS_NATIVE_BQL_TEST"))
             catalogSpells.insert(QueenSpells.begin(), QueenSpells.end());
+        if (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_WARDERS"))
+            catalogSpells.insert({57755, 20203, 68969, 18958, 69308, 15284, 12097});
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
         {
@@ -898,6 +903,8 @@ public:
                     (std::getenv("PLAYERBOTS_NATIVE_BQL_TEST") &&
                      std::find(QueenSpells.begin(), QueenSpells.end(), spell) != QueenSpells.end()) ||
                     std::find(PungentVariants.begin(), PungentVariants.end(), spell) != PungentVariants.end() ||
+                    (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_WARDERS") &&
+                     (spell == 20203 || spell == 68969 || spell == 18958 || spell == 69308)) ||
                     spell == 43667 || spell == 59389 || spell == SPELL_STAGGERING_ROAR_N ||
                     spell == SPELL_STAGGERING_ROAR_H || spell == SPELL_DREADFUL_ROAR_N ||
                     spell == SPELL_DREADFUL_ROAR_H || spell == SPELL_SMASH_N || spell == SPELL_SMASH_H ||
@@ -1447,6 +1454,200 @@ protected:
             RecordProperty("native_quiet_healer_rest_automatic_consumed", consumed);
             RecordProperty("native_quiet_healer_rest_manual_positive_control", manualPositiveControl ? 1 : 0);
         }
+    }
+
+    void CheckOriginalOnyxiaWarders(std::uint8_t difficulty)
+    {
+        if (!std::getenv("PLAYERBOTS_NATIVE_ONYXIA_WARDERS"))
+            GTEST_SKIP() << "Requires the isolated original Onyxia warder data";
+        ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_ONYXIA_TRIAL"));
+        auto* assets = std::getenv("PLAYERBOTS_NATIVE_ENCOUNTER_TEST_DATA");
+        ASSERT_TRUE(assets);
+        ASSERT_EQ(std::string_view(assets), "/pve-client-data");
+        struct Directory
+        {
+            std::filesystem::path Previous = std::filesystem::current_path();
+            ~Directory() { std::filesystem::current_path(Previous); }
+        } directory;
+        std::filesystem::current_path(assets);
+        ON_CALL(*GetWorldMock(), GetDataPath()).WillByDefault(::testing::ReturnRefOfCopy(std::string(assets) + "/"));
+        for (auto option : {CONFIG_ENABLE_MMAPS, CONFIG_VMAP_ENABLE_LOS, CONFIG_VMAP_ENABLE_HEIGHT})
+            ON_CALL(*GetWorldMock(), getBoolConfig(option)).WillByDefault(::testing::Return(true));
+        EnableSupport();
+        if (!sCreatureAIRegistry->HasItem("SmartAI"))
+            std::make_unique<CreatureAIFactory<SmartAI>>("SmartAI").release()->RegisterSelf();
+        if (!sMovementGeneratorRegistry->HasItem(IDLE_MOTION_TYPE))
+            std::make_unique<IdleMovementFactory>().release()->RegisterSelf();
+        if (!sMovementGeneratorRegistry->HasItem(WAYPOINT_MOTION_TYPE))
+            std::make_unique<MovementGeneratorFactory<WaypointMovementGenerator<Creature>>>(WAYPOINT_MOTION_TYPE)
+                .release()
+                ->RegisterSelf();
+
+        // Reuse only the shared RAII destruction of map-owned objects and spawn data.
+        // The socket fixture also contains UK templates, none of those actors enter 249.
+        NativeUkPopulation scene;
+        sSpellMgr->LoadSpellThreats();
+        sSpellMgr->LoadCreatureImmunities();
+        sObjectMgr->LoadCreatureModelInfo();
+        sObjectMgr->LoadCreatureClassLevelStats();
+        sObjectMgr->LoadCreatureTemplates();
+        sObjectMgr->LoadEquipmentTemplates();
+        ASSERT_TRUE(sObjectMgr->GetAllCreatureData().empty());
+        sObjectMgr->LoadCreatures();
+        std::set<std::uint32_t> warders;
+        for (auto const& [spawn, data] : sObjectMgr->GetAllCreatureData())
+        {
+            scene.Spawns.push_back(spawn);
+            if (data.mapid == 249)
+            {
+                EXPECT_EQ(data.id, 12129u);
+                EXPECT_EQ(data.spawnMask, 3u);
+                warders.insert(spawn);
+            }
+        }
+        ASSERT_EQ(warders, (std::set<std::uint32_t>{12550, 12551, 12552, 12553}));
+        for (auto id : {125500u, 125510u, 125520u})
+            sWaypointMgr->ReloadPath(id);
+        sWaypointMgr->LoadWaypointAddons();
+        sObjectMgr->LoadCreatureTemplateAddons();
+        sObjectMgr->LoadCreatureAddons();
+        sSmartScriptMgr->LoadSmartAIFromDB();
+        _base = std::make_unique<Map>(249, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(249, 974525 + difficulty, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        ASSERT_EQ(_map->GetScriptName(), "instance_onyxias_lair");
+        ASSERT_EQ(_instance->GetBossState(0), TO_BE_DECIDED);
+        ASSERT_FALSE(_instance->GetCreature(0));
+        ASSERT_TRUE(_map->GetMapCollisionData().GetMMapData().GetNavMesh());
+        ASSERT_TRUE(_map->GetMapCollisionData().GetStaticTreeSharedPtr());
+        std::array<std::uint32_t, 4> expected{20203, 18958, 15284, 12097};
+        std::array<std::uint32_t, 4> initial{1000, 5000, 7000, 3000};
+        std::array<std::uint32_t, 4> repeat{12000, 20000, 9000, 35000};
+        std::array<std::uint32_t, 4> chances{100, 90, 80, 95};
+        for (auto spawn : warders)
+        {
+            auto ptr = std::make_unique<Creature>();
+            ASSERT_TRUE(ptr->LoadCreatureFromDB(spawn, _map.get(), false, false)) << spawn;
+            auto& unit = *scene.Creatures.emplace_back(std::move(ptr));
+            _map->InsertFixtureObject<Creature>(unit);
+            unit.AddToWorld();
+            ASSERT_EQ(_map->GetCreatureBySpawnIdStore().count(spawn), 1u);
+            ASSERT_EQ(_map->GetCreature(unit.GetGUID()), &unit);
+            ASSERT_TRUE(unit.IsAlive());
+            ASSERT_EQ(unit.GetEntry(), 12129u);
+            ASSERT_TRUE(unit.GetCreatureTemplate());
+            EXPECT_EQ(unit.GetCreatureTemplate()->Entry, difficulty ? 36572u : 12129u);
+            EXPECT_EQ(unit.GetResistance(SPELL_SCHOOL_FIRE), 250u);
+            EXPECT_EQ(unit.GetResistance(SPELL_SCHOOL_NATURE), 90u);
+            EXPECT_EQ(unit.GetWaypointPath(), spawn == 12553 ? 0u : spawn * 10);
+            ASSERT_TRUE(IsPveOnyxiaWarderMotion(unit, difficulty)) << spawn;
+            EXPECT_FALSE(IsPveOnyxiaWarderMotion(unit, 1 - difficulty));
+            EXPECT_TRUE(unit.GetThreatMgr().IsThreatListEmpty(true));
+            EXPECT_FALSE(unit.IsInCombat());
+            auto* smart = dynamic_cast<SmartAI*>(unit.AI());
+            ASSERT_TRUE(smart);
+            auto const& events = smart->GetScript()->GetEvents();
+            ASSERT_EQ(events.size(), 4u) << spawn;
+            std::set<std::uint32_t> observed;
+            for (auto const& event : events)
+            {
+                auto i = event.event_id;
+                ASSERT_LT(i, expected.size());
+                ASSERT_TRUE(observed.insert(i).second);
+                EXPECT_EQ(event.action.type, SMART_ACTION_CAST);
+                EXPECT_EQ(event.action.cast.spell, expected[i]);
+                EXPECT_EQ(event.target.type, i ? SMART_TARGET_VICTIM : SMART_TARGET_SELF);
+                EXPECT_EQ(event.event.type, SMART_EVENT_UPDATE_IC);
+                EXPECT_EQ(event.event.event_chance, chances[i]);
+                EXPECT_EQ(event.event.minMaxRepeat.min, initial[i]);
+                EXPECT_EQ(event.event.minMaxRepeat.max, initial[i]);
+                EXPECT_EQ(event.event.minMaxRepeat.repeatMin, repeat[i]);
+                EXPECT_EQ(event.event.minMaxRepeat.repeatMax, i == 2 ? 11000u : repeat[i]);
+            }
+            EXPECT_EQ(sSpellMgr->GetSpellIdForDifficulty(20203, &unit), difficulty ? 68969u : 20203u);
+            EXPECT_EQ(sSpellMgr->GetSpellIdForDifficulty(18958, &unit), difficulty ? 69308u : 18958u);
+        }
+
+        // Real movement generators, elapsed time only. No injected spline or destination.
+        std::set<std::uint32_t> moved;
+        for (unsigned tick = 0; tick < 400 && moved.size() < 3; ++tick)
+        {
+            GameTime::UpdateGameTimers();
+            for (auto const& actor : scene.Creatures)
+                actor->Update(25);
+            _map->MoveAllCreaturesInMoveList();
+            for (auto const& actor : scene.Creatures)
+            {
+                auto const& home = OnyxiaRoute[actor->GetSpawnId() - 12550].Home;
+                if (actor->GetExactDist(home[0], home[1], home[2]) > 1.0f)
+                    moved.insert(actor->GetSpawnId());
+            }
+        }
+        ASSERT_EQ(moved, (std::set<std::uint32_t>{12550, 12551, 12552}));
+        for (auto const& actor : scene.Creatures)
+            ASSERT_TRUE(IsPveOnyxiaWarderMotion(*actor, difficulty)) << actor->GetSpawnId();
+
+        // Supply two adjacent recipients and explicit threat amounts. No spell hit or
+        // attack is simulated. The native threat manager handles modifiers and selection.
+        auto* enemy = scene.Find(12550);
+        ASSERT_TRUE(enemy);
+        for (unsigned i = 0; i < 2; ++i)
+        {
+            auto* player = CreateTestPlayer(974540 + 10 * difficulty + i, i ? "OnyChallenger" : "OnyTank");
+            player->RemoveFromWorld();
+            player->ResetMap();
+            player->SetMap(_map.get());
+            player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+            player->SetRaceForTest(RACE_HUMAN);
+            player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+            player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+            player->SetLevel(80);
+            player->SetMaxHealth(30000);
+            player->SetFullHealth();
+            player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            player->SetObjectScale(1.0f);
+            player->Relocate(enemy->GetPositionX() + 1.0f + i, enemy->GetPositionY(), enemy->GetPositionZ(), 0);
+            _map->InsertFixtureObject<Player>(*player);
+            player->AddToWorld();
+            player->GetMapRef().link(_map.get(), player);
+            ObjectAccessor::AddObject<Player>(player);
+            player->GetMotionMaster()->Initialize();
+            _supportPlayers.push_back(player);
+            ASSERT_TRUE(enemy->IsWithinMeleeRange(player));
+            ASSERT_TRUE(enemy->IsValidAttackTarget(player));
+        }
+        auto* tank = _supportPlayers[0];
+        auto* challenger = _supportPlayers[1];
+        auto const* spell = sSpellMgr->GetSpellInfo(PveHeroicThrow);
+        auto const* rule = sSpellMgr->GetSpellThreatEntry(PveHeroicThrow);
+        ASSERT_TRUE(spell && rule);
+        ASSERT_FLOAT_EQ(rule->pctMod, 1.5f);
+        auto& threat = enemy->GetThreatMgr();
+        ASSERT_TRUE(threat.IsThreatListEmpty(true));
+        threat.AddThreat(tank, 100.0f, spell);
+        threat.Update(ThreatManager::THREAT_UPDATE_INTERVAL);
+        ASSERT_FLOAT_EQ(threat.GetThreat(tank), 150.0f);
+        ASSERT_EQ(threat.GetLastVictim(), tank);
+        threat.AddThreat(challenger, 165.0f);
+        threat.Update(ThreatManager::THREAT_UPDATE_INTERVAL);
+        EXPECT_FLOAT_EQ(threat.GetThreat(challenger), 165.0f);
+        EXPECT_EQ(threat.GetLastVictim(), tank);
+        threat.AddThreat(challenger, 1.0f);
+        threat.Update(ThreatManager::THREAT_UPDATE_INTERVAL);
+        EXPECT_EQ(threat.GetLastVictim(), challenger);
+        EXPECT_FLOAT_EQ(threat.GetThreat(challenger), 166.0f);
+        OnyxiaWarder::Demand demand;
+        demand.Tank = tank->GetGUID().GetRawValue();
+        demand.Enemy = enemy->GetGUID().GetRawValue();
+        demand.ThreatPerThrowDamage = rule->pctMod;
+        demand.Include({challenger->GetGUID().GetRawValue(), 116, 1000, 0, 166, threat.GetThreat(challenger)});
+        EXPECT_EQ(demand.RequiredThrowDamage(), 101.0);
+        EXPECT_FALSE(_instance->GetCreature(0));
+        EXPECT_EQ(_instance->GetBossState(0), TO_BE_DECIDED);
+        RecordProperty("native_warder_patrol_count", static_cast<int>(moved.size()));
     }
 
     void CheckOnyxiaEntry(std::uint8_t difficulty)
@@ -2985,6 +3186,23 @@ protected:
                 }
                 EXPECT_GE(cursor[0], 268.0f);
             }
+            // Observed after 125894 died with worker 125895 hidden behind the corner.
+            std::array tank{257.089f, -40.6014f, 24.6786f}, worker{254.023f, -27.6519f, 24.7646f};
+            _player->Relocate(tank[0], tank[1], tank[2], 0);
+            unsigned exits = 0;
+            for (unsigned i = 0; i < 5; ++i)
+            {
+                auto q = PveForgeWorkerExit(tank, worker, master, i);
+                if (!q)
+                    continue;
+                (*q)[2] = _map->GetHeight(_player->GetPhaseMask(), (*q)[0], (*q)[1], tank[2] + 2.0f, true, 4.0f);
+                if (auto leg = ObservePveGroundPath(*_player, *q);
+                    leg && leg->Length <= 6.0f && PveForgeOutwardRegroup(worker, 10, tank, leg->Points) &&
+                    distance(leg->Points.back(), worker) > 16)
+                    ++exits;
+            }
+            EXPECT_GT(exits, 0u);
+            RecordProperty("native_uk_forge_worker_exit_paths", exits);
             RecordProperty("native_uk_forge_turn_steps", checked);
             RecordProperty("native_uk_forge_ledge_offset_milliyards", static_cast<int>(offset * 1000));
             RecordProperty("native_uk_forge_ramp_support_starts", 2);
@@ -14468,6 +14686,16 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodHealerBelowNinety)
 TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodHealerAtNinety)
 {
     CheckNativeAutomaticQuietRest(9, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTenOriginalWarderPatrolAndThreat)
+{
+    CheckOriginalOnyxiaWarders(RAID_DIFFICULTY_10MAN_NORMAL);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTwentyFiveOriginalWarderPatrolAndThreat)
+{
+    CheckOriginalOnyxiaWarders(RAID_DIFFICULTY_25MAN_NORMAL);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTenRolesPortalPreflightAndRevokedOwner)

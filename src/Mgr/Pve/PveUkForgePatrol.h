@@ -34,6 +34,30 @@ inline std::optional<std::array<float, 3>> PveForgeSightPoint(std::array<float, 
     return std::array{origin[0] + radius * std::cos(angle), origin[1] + radius * std::sin(angle), origin[2]};
 }
 
+// A combat exit can leave the tank just outside a worker's native aggro
+// radius but within the party planning margin. Search away from the worker
+// and toward the next ordered forge, never by advancing on the hidden unit.
+inline std::optional<std::array<float, 3>> PveForgeWorkerExit(std::array<float, 3> start, std::array<float, 3> enemy,
+                                                              std::array<float, 3> goal, unsigned i)
+{
+    constexpr std::array<float, 5> weights{1.0f, 1.8f, 0.6f, 2.5f, 0.3f};
+    auto dx = start[0] - enemy[0], dy = start[1] - enemy[1];
+    float gap = std::hypot(dx, dy);
+    float gx = goal[0] - start[0], gy = goal[1] - start[1];
+    float ahead = std::hypot(gx, gy);
+    if (i >= weights.size() || !std::isfinite(gap) || gap < 5 || gap > 30 || !std::isfinite(ahead) || ahead < 8 ||
+        !std::isfinite(start[2]) || !std::isfinite(enemy[2]) || !std::isfinite(goal[2]))
+        return {};
+    float vx = dx / gap + weights[i] * gx / ahead, vy = dy / gap + weights[i] * gy / ahead;
+    float length = std::hypot(vx, vy);
+    if (length < 0.1f || vx * dx + vy * dy <= 0)
+        return {};
+    float x = 5.0f * vx / length, y = 5.0f * vy / length;
+    if (std::hypot(gx - x, gy - y) + 0.5f >= ahead || std::hypot(dx + x, dy + y) < gap + 1.0f)
+        return {};
+    return std::array{start[0] + x, start[1] + y, start[2]};
+}
+
 // The fourth Weaponsmith can return while the front member waits for the tank.
 // Compare every moving party leg with the whole eight-node walk (including the wrap).
 // Native attack checks still apply separately. No assumption about waypoint timing.

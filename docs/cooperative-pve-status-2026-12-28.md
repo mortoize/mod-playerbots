@@ -1,8 +1,8 @@
-# Playerbots fejlesztési állapot — 2026-12-30 21:31 UTC
+# Playerbots fejlesztési állapot — 2026-12-30 21:49 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1304 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 50 célzott harci teszt, három külön útvonal- és képességpróba és két Onyxia-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1312 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 50 célzott harci teszt, három külön útvonal- és képességpróba és négy Onyxia-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -111,6 +111,12 @@ A 15555bd teljes szerverpróbáján mind az öt bot túlélte a nyitóharcot és
 - A Taunt első próbáján hiába került fel az aura, a tank fenyegetése csak 110 volt a vadász 1000 pontjával szemben. A kiosztás most megvárja az aktuális áldozat és a fenyegetési lista egyezését. A normál és heroic próba a harcos Taunt és a Death Knight Dark Command képességét ténylegesen végrehajtja. A találati bónusz, a harcos állása, az eredeti fenyegetés és a helyezkedés a teszt bemenete.
 - A játékos által átvett bot helyett új MD-felelős választható. Másik emberi tankra átváltva a korábbi, el sem indult Tricks lejárta után ugyanaz a rogue ismét kijelölhető. Kézi rendelést és megkezdett varázslást ezek a szabályok nem szabadítanak fel.
 - Az Onyxia-őrök támadása előtt a modell külön számol az egyes tankok fenyegetési igényével, az aktív átirányításokkal és a foglalt képességekkel. A támadás indításához és a sebzők belépéséhez még szükséges a valódi tanktalálat és a célpont ellenőrzése.
+
+## A kohó, az őrök és a két új harci stratégia
+
+- Utgarde Keepben az ötös öt ellenfelet legyőzött, majd a 125895-ös munkás takarásban maradt. Az utolsó 150 másodpercben 365 sikertelen rálátási vizsgálat után leállítottuk a próbát. A normál fokozatú kerülő szakaszonként távolodik az álló munkástól, közben a tank közelebb jut a kohómesterhez. A pályateszt ellenőrizte a megfigyelt elakadási pontot. A három kohó teljesítése külön bizonyítást igényel.
+- Onyxia termében négy eredeti őrt vizsgáltunk mindkét létszámmal. Három járőrözik, egy helyben áll. A teszt adott fenyegetésértékekkel igazolta a célpontváltást. Az őrök tényleges legyőzése még nyitott.
+- A Halls of Reflection 1–4. és 6–9. hullámához megszakítás, gyógyítás, célpontválasztás és a kontrollált ellenfelek védelme készült. A Trial of the Crusader alatt a sebző botok a Snoboldot a hordozó, az ülés és a hozzá tartozó aura alapján azonosítják. A két új stratégia harci működését még szerveren is igazolni kell.
 
 ## Ötfős és raidcsapatok
 

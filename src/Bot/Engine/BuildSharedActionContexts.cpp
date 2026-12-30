@@ -27,6 +27,7 @@
 #include "SWPActionContext.h"
 #include "TKActionContext.h"
 #include "TbcDungeonActionContext.h"
+#include "TocrStrategy.h"
 #include "UldActionContext.h"
 #include "VanillaDungeonActionContext.h"
 #include "VoAActionContext.h"
@@ -60,6 +61,7 @@ void AiObjectContext::BuildSharedActionContexts(
     actionContexts.Add(new RaidVoAActionContext());
     actionContexts.Add(new RaidUlduarActionContext());
     actionContexts.Add(new RaidOnyxiaActionContext());
+    actionContexts.Add(new TocrActions());
     actionContexts.Add(new RaidIccActionContext());
     actionContexts.Add(new RaidRsActionContext());
     actionContexts.Add(new VanillaDungeonMaraudonActionContext());
@@ -76,6 +78,7 @@ void AiObjectContext::BuildSharedActionContexts(
     actionContexts.Add(new WotlkDungeonDTKActionContext());
     actionContexts.Add(new WotlkDungeonVHActionContext());
     actionContexts.Add(new WotlkDungeonGDActionContext());
+    actionContexts.Add(new WotlkDungeonHoRActionContext());
     actionContexts.Add(new WotlkDungeonHoSActionContext());
     actionContexts.Add(new WotlkDungeonHoLActionContext());
     actionContexts.Add(new WotlkDungeonOccActionContext());

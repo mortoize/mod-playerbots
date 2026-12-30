@@ -15,6 +15,7 @@
 #include "FoSStrategy.h"
 #include "GDStrategy.h"
 #include "HoLStrategy.h"
+#include "HoRWaveStrategy.h"
 #include "HoSStrategy.h"
 #include "MaraStrategy.h"
 #include "MechStrategy.h"
@@ -55,6 +56,7 @@ public:
         creators["wotlk-dtk"] = &DungeonStrategyContext::wotlk_dtk;     // Drak'Tharon Keep
         creators["wotlk-vh"] = &DungeonStrategyContext::wotlk_vh;       // The Violet Hold
         creators["wotlk-gd"] = &DungeonStrategyContext::wotlk_gd;       // Gundrak
+        creators["wotlk-hor"] = &DungeonStrategyContext::wotlk_hor;     // Halls of Reflection
         creators["wotlk-hos"] = &DungeonStrategyContext::wotlk_hos;     // Halls of Stone
         creators["wotlk-hol"] = &DungeonStrategyContext::wotlk_hol;     // Halls of Lightning
         creators["wotlk-occ"] = &DungeonStrategyContext::wotlk_occ;     // The Oculus
@@ -80,6 +82,7 @@ private:
     static Strategy* wotlk_dtk(PlayerbotAI* botAI) { return new WotlkDungeonDTKStrategy(botAI); }
     static Strategy* wotlk_vh(PlayerbotAI* botAI) { return new WotlkDungeonVHStrategy(botAI); }
     static Strategy* wotlk_gd(PlayerbotAI* botAI) { return new WotlkDungeonGDStrategy(botAI); }
+    static Strategy* wotlk_hor(PlayerbotAI* botAI) { return new WotlkDungeonHoRStrategy(botAI); }
     static Strategy* wotlk_hos(PlayerbotAI* botAI) { return new WotlkDungeonHoSStrategy(botAI); }
     static Strategy* wotlk_hol(PlayerbotAI* botAI) { return new WotlkDungeonHoLStrategy(botAI); }
     static Strategy* wotlk_occ(PlayerbotAI* botAI) { return new WotlkDungeonOccStrategy(botAI); }
