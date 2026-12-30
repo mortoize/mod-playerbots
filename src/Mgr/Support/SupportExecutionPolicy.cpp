@@ -32,6 +32,7 @@
 #include "SpellMgr.h"
 #include "SupportCapability.h"
 #include "SupportEffectObserver.h"
+#include "ThreatRedirectWitness.h"
 #include "Vehicle.h"
 #include "WorldSession.h"
 
@@ -548,6 +549,28 @@ bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Un
             !IsRebirthCorpse(*target->ToPlayer()))
             return false;
     }
+    // Ordinary Hunter/Rogue main-tank actions must yield to the scheduled actor and active human redirects.
+    if ((spell == 34477 || spell == 57934) && target && target->IsPlayer() && sPlayerbotAIConfig.GroupSupportEnabled)
+    {
+        auto const& state = ai.GetSupportState();
+        auto const& ledger = state.Reservations();
+        auto* tank = target->ToPlayer();
+        if (ledger && (!state.Intent() || state.Intent()->Origin == ExecutionOrigin::Automatic) &&
+            ai.GetBot()->GetSession() && ai.GetBot()->GetSession()->GetSessionOrigin() == SessionOrigin::Headless &&
+            tank->GetSession() && tank->GetGroup() && tank->GetGroup() == ai.GetBot()->GetGroup())
+        {
+            auto family = spell == 34477 ? AbilityFamily::Misdirection : AbilityFamily::TricksOfTheTrade;
+            if (!ThreatOpenerAvailable(*ai.GetBot(), *tank, family))
+                return false;
+
+            auto now = MonotonicNow();
+            for (auto const& task : ledger->Snapshot())
+                if (CompetingThreatOpener(task, family, tank->GetGUID().GetRawValue(),
+                                          tank->GetSession()->GetSessionEpoch(), now))
+                    return false;
+        }
+    }
+
     if (target && target->IsPlayer() && OverlapsTankExternal(ai, spell, *target->ToPlayer()))
         return false;
 

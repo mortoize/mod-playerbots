@@ -204,11 +204,29 @@ class playerbots_support_threat_source : public SpellScript
 
     void ObserveSource()
     {
-        if (ObservesCurrentMap(_observer, GetCaster()))
-            _observer->ThreatSourceHit(GetCaster()->ToPlayer(), GetSpell(), GetHitUnit(), GetHitAura());
+        if (!ObservesCurrentMap(_observer, GetCaster()))
+            return;
+
+        if (GetHitUnit() == GetCaster() && GetHitAura())
+            _source = reinterpret_cast<std::uintptr_t>(GetHitAura());
+
+        _observer->ThreatSourceHit(GetCaster()->ToPlayer(), GetSpell(), GetHitUnit(), GetHitAura());
     }
 
-    void Register() override { AfterHit += SpellHitFn(playerbots_support_threat_source::ObserveSource); }
+    void ObserveRedirect()
+    {
+        // Both instant hit callbacks have completed, regardless of explicit-target and caster hit order.
+        if (_source && ObservesCurrentMap(_observer, GetCaster()))
+            _observer->RedirectApplied(GetCaster()->ToPlayer(), GetSpell(), _source);
+    }
+
+    void Register() override
+    {
+        AfterHit += SpellHitFn(playerbots_support_threat_source::ObserveSource);
+        AfterCast += SpellCastFn(playerbots_support_threat_source::ObserveRedirect);
+    }
+
+    std::uintptr_t _source = 0;
 
     std::shared_ptr<SupportEffectObserver> _observer;
 };
@@ -247,7 +265,8 @@ class playerbots_support_threat_source_aura : public AuraScript
     void Removed(AuraEffect const*, AuraEffectHandleModes)
     {
         if (ObservesCurrentMap(_observer, GetTarget()))
-            _observer->ThreatSourceChanged(GetTarget(), GetAura(), true);
+            _observer->ThreatSourceChanged(GetTarget(), GetAura(), true,
+                                           GetTargetApplication()->GetRemoveMode() == AURA_REMOVE_BY_DEFAULT);
     }
 
     void Register() override

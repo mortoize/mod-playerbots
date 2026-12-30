@@ -12,6 +12,7 @@
 
 #include "IccReaperWindow.h"
 #include "SupportCasterRotation.h"
+#include "TankExternalEpisode.h"
 
 class Map;
 class Player;
@@ -40,7 +41,7 @@ private:
     SupportTrigger _witness;
     GroupContextKey _context;
     SupportCasterRotation _rotation;
-    std::map<std::uint64_t, std::uint64_t> _covered;
+    std::map<std::uint64_t, TankExternalEpisode> _episodes;
 };
 }  // namespace PlayerbotPve
 

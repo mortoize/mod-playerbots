@@ -46,6 +46,8 @@ struct PveUkDrakeSpread
     std::array<float, 3> Source{};
     std::array<float, 3> Tank{};
     PveEntranceMusterMember Move;
+    std::uint64_t Helper = 0;
+    std::array<float, 3> HandlerPosition{};
 };
 
 // An observed, already rejected noncombat step. Ready describes only a clear current

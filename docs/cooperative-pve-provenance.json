@@ -7302,6 +7302,136 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Compare native path start and terrain after observed stationary 0.446 yard offset. Half-yard bound is a local UK policy."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Utgarde handler, stair guards and prince patrol",
+      "paths": [
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/creature_addon.sql",
+        "data/sql/base/db_world/creature_formations.sql",
+        "data/sql/base/db_world/smart_scripts.sql",
+        "data/sql/base/db_world/waypoint_data.sql",
+        "data/sql/base/db_world/conditions.sql",
+        "src/server/game/Movement/Waypoints/WaypointMgr.cpp",
+        "src/server/game/Movement/MovementGenerators/WaypointMovementGenerator.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkPrince.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveUkRoomGuard.h",
+        "src/Mgr/Pve/PveUkDrakeDamage.h"
+      ],
+      "behavior": "Check path 1260250 including both waits, closing leg and start, group 126030/31/40 distinct from 126032, handler 24082 events 2/4/17. Pressure and clearance margins are local."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Owned warrior spell area and chain protection",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/Spells/Auras/SpellAuraDefines.h"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Compare paired Spell and SpellRadius data for 6343/47502, 47437, 46968, 47520. Require clear caster-area including native combat reach and use enclosing circle for Shockwave. Skip Cleave without an independent chain witness."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Ulduar cold pulses, strength and clean tank rotation",
+      "paths": [
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_hodir.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_kologarn.cpp",
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_thorim.cpp",
+        "data/sql/base/db_world/spelldifficulty_dbc.sql",
+        "data/sql/base/db_world/creature_template_addon.sql"
+      ],
+      "destinations": [
+        "src/Ai/Raid/Uld/UldActions.cpp",
+        "src/Ai/Raid/Uld/UldTankPolicy.h",
+        "src/Ai/Raid/Uld/UldTriggers.cpp"
+      ],
+      "behavior": "Paired Spell data for 62039, 62464, 65705, 63355, 64002 and 62130. Size travel to two ticks, respect Flash Freeze timing, distinguish single debuff and stacking difficulty variant."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Interior survey for two Onyxia sizes",
+      "paths": [
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/areatrigger_teleport.sql",
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "src/Mgr/Pve/PveGroundPath.cpp"
+      ],
+      "behavior": "Empty map survey of independently revalidated native segments from 2848 through warder and boss home positions. Does not grant contact."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Human and assigned threat redirection coverage",
+      "paths": [
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Combat/ThreatManager.h",
+        "src/server/scripts/Spells/spell_hunter.cpp",
+        "src/server/scripts/Spells/spell_rogue.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportEffectObserver.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Mgr/Support/ThreatRedirectWitness.h"
+      ],
+      "behavior": "Observe the native explicit successful redirect hit and original caster aura, then the active child on default removal. Suppress same recipient and family only. Local assignment fallback for PS, GS, HoSac uses existing EncounterSupportAssignments and exact task receipts."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Onyxia warder patrol contacts and helper envelope",
+      "paths": [
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/creature_addon.sql",
+        "data/sql/base/db_world/waypoint_data.sql",
+        "data/sql/base/db_world/creature_template.sql",
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/Grids/Notifiers/GridNotifiers.h"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveOnyxiaWarderPolicy.h",
+        "src/Mgr/Pve/PveOnyxiaWarderContact.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp"
+      ],
+      "behavior": "Observe actual first three patrols and stationary fourth warder, creature assistance and proposed tanks. Conservative local speed bound through call delay plus one second, no attack authorization."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Mixed handler and drake pressure",
+      "paths": [
+        "data/sql/base/db_world/smart_scripts.sql",
+        "data/sql/base/db_world/conditions.sql",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkDrakeDamage.cpp",
+        "src/Mgr/Pve/PveUkDrakeDamage.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp"
+      ],
+      "behavior": "Compare 43664 target conditions, nearby entry targeting and native percentage timing. Charge both actors and haste without assumed dispel or self damage."
     }
   ],
   "external_modules_added": [],

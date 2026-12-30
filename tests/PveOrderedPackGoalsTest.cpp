@@ -43,6 +43,23 @@ void SetMask(PveOrderedPackSnapshot& snapshot, std::size_t forge, std::uint32_t 
 }
 }  // namespace
 
+TEST(PveOrderedPackGoalsTest, TrailingMageMayLeaveTheStationaryWorkerMarginWithoutClosing)
+{
+    using Point = std::array<float, 3>;
+    Point worker{268.927f, -73.4635f, 24.7641f}, mage{267.561f, -58.7446f, 24.6786f};
+    std::array path{mage, Point{269.0f, -57.7f, 24.68f}, Point{271.4f, -56.0f, 24.68f}};
+    EXPECT_TRUE(PveForgeOutwardRegroup(worker, 12, mage, path));
+    EXPECT_FALSE(PveForgeOutwardRegroup(worker, 13, mage, path));
+    EXPECT_FALSE(PveForgeOutwardRegroup(worker, 0, mage, path));
+    EXPECT_FALSE(PveForgeOutwardRegroup(worker, 12, path.back(), path));
+    path[1] = {269, -59, 24.68f};
+    EXPECT_FALSE(PveForgeOutwardRegroup(worker, 12, mage, path));
+    path[1] = {271, -58.7446f, 24.68f};  // Farther endpoint, but the segment first passes closer.
+    EXPECT_FALSE(PveForgeOutwardRegroup(worker, 12, mage, path));
+    path[1][0] = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_FALSE(PveForgeOutwardRegroup(worker, 12, mage, path));
+}
+
 TEST(PveOrderedPackGoalsTest, RangedTankNeedsOneWholeSecondOfClearPatrolIncludingIntermediateTurns)
 {
     std::array<PveUkForgePatrolPoint, 3> path{{{{18, 0, 0}, 0, 0}, {{16, 0, 0}, 500, 500}, {{18, 1, 0}, 1000, 1000}}};

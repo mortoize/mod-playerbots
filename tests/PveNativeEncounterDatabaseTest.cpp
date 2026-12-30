@@ -17,6 +17,7 @@
 #include "AiObjectContext.h"
 #include "AttackersValue.h"
 #include "AutomaticManaSupport.h"
+#include "AutomaticThreatSupport.h"
 #include "CellImpl.h"
 #include "CharmInfo.h"
 #include "CombatAI.h"
@@ -59,6 +60,7 @@
 #include "MySQLThreading.h"
 #include "NativeMapParty.h"
 #include "NativeResurrectRequest.h"
+#include "NewRpgAction.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
 #include "PartyMemberSnaredTargetValue.h"
@@ -788,6 +790,7 @@ public:
         // Original ground-spell roots used by the shared owned-waiting location policy controls.
         catalogSpells.insert({10, 5740, 16914});
         // Native mage area controls, including both Frost Nova ranks tested in UK.
+        catalogSpells.insert({6343, 47502, 47437, 46968, 47520});
         catalogSpells.insert({122, 42842, 42917, 42921, 42931, 42940, 44457});
         for (auto const& definition : SupportAbilityDefinitions)
         {
@@ -1880,6 +1883,41 @@ protected:
             EXPECT_EQ((std::array{scout->GetPositionX(), scout->GetPositionY(), scout->GetPositionZ()}), start);
             EXPECT_TRUE(scout->IsStopped());
             EXPECT_FALSE(scout->IsBeingTeleported());
+            // Sample the floor from successive verified endpoints on the empty fixture only.
+            // No threat, engagement or movement grant can be inferred from this survey.
+            unsigned segments = 0;
+            for (auto const& target : OnyxiaRoute)
+            {
+                auto const& end = target.Home;
+                unsigned leg = 0;
+                while (scout->GetExactDist(end[0], end[1], end[2]) > 2.0f)
+                {
+                    ASSERT_LT(leg++, 160u) << target.Spawn;
+                    PveGroundPathDiagnostic check;
+                    auto path = ObservePveLivingRouteStep(*scout, end, &check);
+                    ASSERT_TRUE(path) << "spawn=" << target.Spawn << " leg=" << leg << " " << check.Reason
+                                      << " xyz=" << scout->GetPositionX() << "/" << scout->GetPositionY() << "/"
+                                      << scout->GetPositionZ() << " type=" << check.PathType
+                                      << " length=" << check.Length << " height=" << check.ObservedHeight
+                                      << " origin=" << check.NativeStart[0] << "/" << check.NativeStart[1] << "/"
+                                      << check.NativeStart[2];
+                    ASSERT_TRUE(std::all_of(path->Points.begin(), path->Points.end(), WithinOnyxiaRoute));
+                    ASSERT_GE(path->Length, 1.0f);
+                    ASSERT_LE(path->Length, 6.0f);
+                    auto const& to = path->Destination;
+                    auto repeat = ObservePveGroundPath(*scout, to, &check);
+                    ASSERT_TRUE(repeat) << check.Reason;
+                    ASSERT_EQ(repeat->Points, path->Points);
+                    ASSERT_TRUE(scout->IsStopped());
+                    scout->RemoveFromGrid();
+                    auto const& landed = path->Points.back();
+                    scout->Relocate(landed[0], landed[1], landed[2], 0.0f);
+                    interior->InsertFixtureObject<Player>(*scout);
+                    ++segments;
+                }
+                EXPECT_GT(leg, 0u);
+            }
+            RecordProperty("native_onyxia_survey_segments", static_cast<int>(segments));
             EXPECT_TRUE(MatchesPveNativeBindings(*baseline));
         }
         for (auto* player : _supportPlayers)
@@ -2893,6 +2931,16 @@ protected:
                 EXPECT_TRUE(_player->IsStopped());
                 EXPECT_EQ(_player->GetPositionX(), support[0]);
             }
+            // Observed fourth caster and tank positions. Check the real spline with a supplied
+            // twelve-yard aggro radius. The live gate independently measures the actual worker.
+            std::array const trailing{267.561f, -58.7446f, 24.6786f};
+            _player->Relocate(trailing[0], trailing[1], trailing[2], 0.0f);
+            PveGroundPathDiagnostic retreat;
+            auto movingAway = ObservePveLivingRouteStep(*_player, {287.098f, -46.7841f, 24.6786f}, &retreat);
+            ASSERT_TRUE(movingAway) << retreat.Reason;
+            EXPECT_TRUE(PveForgeOutwardRegroup({268.927f, -73.4635f, 24.7641f}, 12.0f, trailing, movingAway->Points))
+                << movingAway->Destination[0] << "/" << movingAway->Destination[1];
+            EXPECT_FALSE(PveForgeOutwardRegroup({268.927f, -73.4635f, 24.7641f}, 13.0f, trailing, movingAway->Points));
             // Original positions from the second controller trial. In the actual
             // native mesh the first point is about 0.45 yd off the player's feet.
             std::array const ledge{280.248f, -52.9655f, 25.8149f};
@@ -4103,6 +4151,10 @@ protected:
         EXPECT_TRUE(responder->HasUnitState(UNIT_STATE_MELEE_ATTACKING));
         enemy->EngageWithTarget(responder);  // Supplied native contact with the already owned combat source.
         ASSERT_TRUE(responder->IsInCombat());
+        NewRpgStatusUpdateAction idleTransition(ai);
+        NewRpgGoGrindAction grind(ai);
+        EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, idleTransition));
+        EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, grind));
         for (auto spell : {10u, 5740u, 16914u})
             EXPECT_EQ(SupportExecutionPolicy::AllowLocationSpell(*ai, spell),
                       raid || responder->getClass() != CLASS_MAGE || spell != 10u)
@@ -4156,6 +4208,21 @@ protected:
                 ASSERT_TRUE(mage->IsInCombat());
                 ASSERT_TRUE(mage->IsValidAttackTarget(untouched));
                 EXPECT_TRUE(AllowPveRunWaitingSpell(*mageAi, 42917, mage));
+                auto* warrior = _supportPlayers.at(3);
+                auto* warriorAi = sPlayerbotsMgr.GetLifecycleAI(warrior);
+                ASSERT_TRUE(warriorAi && warrior->getClass() == CLASS_WARRIOR);
+                auto oldPosition = warrior->GetPosition();
+                warrior->SetUnitFlag(UNIT_FLAG_PLAYER_CONTROLLED);
+                warrior->Relocate(mage->GetPosition());
+                enemy->EngageWithTarget(warrior);
+                ASSERT_TRUE(warrior->IsInCombat());
+                for (auto id : {6343u, 47502u, 47437u, 46968u})
+                {
+                    ASSERT_TRUE(sSpellMgr->GetSpellInfo(id));
+                    EXPECT_TRUE(AllowPveRunWaitingSpell(*warriorAi, id, enemy)) << id;
+                }
+                ASSERT_TRUE(sSpellMgr->GetSpellInfo(47520));
+                EXPECT_FALSE(AllowPveRunWaitingSpell(*warriorAi, 47520, enemy));
                 // Supplied large model: outside the nominal ten-yard DBC radius, but
                 // inside the core's effective source radius once reach is included.
                 untouched->Relocate(mage->GetPositionX() + 15.45f, mage->GetPositionY(), mage->GetPositionZ());
@@ -4168,6 +4235,15 @@ protected:
                 EXPECT_FALSE(untouched->IsInCombat());
                 untouched->RemoveFromGrid();
                 EXPECT_TRUE(AllowPveRunWaitingSpell(*mageAi, 42917, mage));
+                untouched->Relocate(warrior->GetPositionX() + 4, warrior->GetPositionY(), warrior->GetPositionZ());
+                _map->InsertFixtureObject<Creature>(*untouched);
+                for (auto id : {6343u, 47502u, 47437u, 46968u})
+                    EXPECT_FALSE(AllowPveRunWaitingSpell(*warriorAi, id, enemy)) << id;
+                untouched->RemoveFromGrid();
+                EXPECT_FALSE(untouched->IsInCombat());
+                warrior->CombatStop();
+                warrior->Relocate(oldPosition);
+                RecordProperty("native_uk_warrior_areas_checked", 4);
                 mage->Relocate(original);
                 mage->CombatStop();
             }
@@ -5890,6 +5966,32 @@ protected:
             EXPECT_EQ(handlerStage->Events.Strikes, 5u);
             EXPECT_EQ(handlerStage->Events.Throws, 17u);
             EXPECT_GT(handlerStage->ThrowStage, 0u);
+            EXPECT_FALSE(handler->GetFormation());
+            auto pressure = PveUkHandlerIncoming(*handlerStage);
+            ASSERT_TRUE(pressure);
+            EXPECT_EQ(*pressure, 2.0 * (handlerStage->WhiteStage + handlerStage->ThrowStage +
+                                        5.0 * handlerStage->ArmoredWhiteMaximum));
+            EXPECT_FALSE(PveUkHandlerIncoming(*stage));
+            auto combined = PveUkMixedIncoming(*stage, *handlerStage);
+            ASSERT_TRUE(combined);
+            auto plain = ObservePveUkDrakeStage(*drake, *_player, 1, 35000, false);
+            ASSERT_TRUE(plain);
+            auto normal = PveUkDrakeIncoming(*plain);
+            ASSERT_TRUE(normal);
+            EXPECT_EQ(*combined, *pressure + *normal +
+                                     2.0 * stage->ArmoredWhiteMaximum *
+                                         (stage->RageSwingOpportunities - stage->SwingOpportunities));
+            EXPECT_EQ(combined, PveUkMixedIncoming(*handlerStage, *stage));
+            auto const* rage = sSpellMgr->GetSpellInfo(43664);
+            ASSERT_TRUE(rage);
+            EXPECT_EQ(rage->Effects[0].TargetA.GetTarget(), TARGET_UNIT_NEARBY_ENTRY);
+            EXPECT_EQ(rage->Effects[1].TargetA.GetTarget(), TARGET_UNIT_NEARBY_ENTRY);
+            EXPECT_EQ(rage->GetMaxRange(true), 20.0f);
+            EXPECT_EQ(rage->GetMaxRange(false), 20.0f);
+            if (!rage->Effects[0].ImplicitTargetConditions || !rage->Effects[1].ImplicitTargetConditions)
+                EXPECT_FALSE(IsPveUkRageTargetVerified());
+            else
+                EXPECT_TRUE(IsPveUkRageTargetVerified());
         }
         else if (difficulty != DUNGEON_DIFFICULTY_NORMAL)
             EXPECT_FALSE(IsPveUkDrakeDamageSource(*drake, 1));
@@ -5932,7 +6034,15 @@ protected:
         rogue->Relocate(drake->GetPositionX() - 2.0f, drake->GetPositionY(), drake->GetPositionZ(), 0.0f);
         EXPECT_FALSE(flank->Execute(Event{}));
         auto rage = difficulty ? 59694u : 43664u;
+        auto beforeRage = ObserveSupportAttackInterval(*drake, BASE_ATTACK);
         ASSERT_TRUE(handler->AddAura(rage, drake));
+        if (difficulty == DUNGEON_DIFFICULTY_NORMAL && std::getenv("PLAYERBOTS_NATIVE_UK_DRAKE_DAMAGE_TEST"))
+        {
+            auto afterRage = ObserveSupportAttackInterval(*drake, BASE_ATTACK);
+            ASSERT_TRUE(beforeRage);
+            ASSERT_TRUE(afterRage);
+            EXPECT_EQ(PveUkRageReset(beforeRage->ResetIntervalMs), std::optional{afterRage->ResetIntervalMs});
+        }
         ASSERT_EQ(shot->GetTarget(), drake);
         EXPECT_EQ(current->Get(), handler);
         EXPECT_EQ(shot->GetSupportSpellId(), 19801u);
@@ -9724,6 +9834,7 @@ protected:
                                              difficulty == DUNGEON_DIFFICULTY_HEROIC &&
                                              std::getenv("PLAYERBOTS_NATIVE_UK_PAIR_ADDS_TEST")
                                          ? CLASS_WARRIOR
+                                     : recovery == PartyRecoveryProbe::OwnedDefense && index == 3 ? CLASS_WARRIOR
                                      : recovery == PartyRecoveryProbe::OwnedDefense && index == 4 ? CLASS_MAGE
                                                                                                   : CLASS_PRIEST);
                 member->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
@@ -11203,6 +11314,55 @@ protected:
         EXPECT_FALSE(caster->HasAura(63058));
     }
 
+    void CheckHumanRedirect(AbilityFamily family, uint32 root, uint32 proc, uint8 playerClass)
+    {
+        ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+        auto* candidate = _supportPlayers[1];
+        auto* tank = _supportPlayers[2];
+        auto* other = _supportPlayers[3];
+        auto* human = _player;
+        ASSERT_EQ(human->GetSession()->GetSessionOrigin(), SessionOrigin::HumanClient);
+        human->SetByteValue(UNIT_FIELD_BYTES_0, 0, playerClass == CLASS_HUNTER ? RACE_NIGHTELF : RACE_HUMAN);
+        human->SetByteValue(UNIT_FIELD_BYTES_0, 1, playerClass);
+        auto power = playerClass == CLASS_ROGUE ? POWER_ENERGY : POWER_MANA;
+        human->setPowerType(power);
+        human->SetMaxPower(power, playerClass == CLASS_ROGUE ? 100 : 100000);
+        human->SetPower(power, human->GetMaxPower(power));
+        ASSERT_TRUE(human->addSpell(root, SPEC_MASK_ALL, true));
+        _supportGroup->SetLfgRoles(human->GetGUID(), lfg::PLAYER_ROLE_DAMAGE);
+        _supportGroup->SetLfgRoles(tank->GetGUID(), lfg::PLAYER_ROLE_TANK);
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        GroupSupportMgr::Instance().UpdateMap(_map.get());
+        auto observer = GroupSupportMgr::Instance().Observer(_map.get());
+        ASSERT_TRUE(observer);
+        ASSERT_TRUE(ThreatOpenerAvailable(*candidate, *tank, family));
+        // Simulate human input through a normal native cast. No assignment or AI action is issued to this session.
+        ASSERT_EQ(human->CastSpell(tank, root, false), SPELL_CAST_OK);
+        ASSERT_TRUE(human->GetThreatMgr().HasRedirects());
+        ASSERT_TRUE(human->HasAura(root, human->GetGUID()));
+        ASSERT_FALSE(tank->HasAura(57933));
+        EXPECT_TRUE(observer->ActiveRedirect(*tank, root));
+        EXPECT_FALSE(ThreatOpenerAvailable(*candidate, *tank, family));
+        EXPECT_TRUE(ThreatOpenerAvailable(*candidate, *other, family));
+        EXPECT_TRUE(ThreatOpenerAvailable(
+            *candidate, *tank, root == 34477 ? AbilityFamily::TricksOfTheTrade : AbilityFamily::Misdirection));
+        auto phase = human->GetPhaseMask();
+        human->SetPhaseMask(2, false);
+        EXPECT_TRUE(ThreatOpenerAvailable(*candidate, *tank, family));
+        human->SetPhaseMask(phase, false);
+        DamageInfo damage(human, _source, 100, nullptr, SPELL_SCHOOL_MASK_NORMAL, DIRECT_DAMAGE);
+        Unit::ProcSkillsAndAuras(human, _source, PROC_FLAG_DONE_MELEE_AUTO_ATTACK, 0, PROC_EX_NORMAL_HIT, 100,
+                                 BASE_ATTACK, nullptr, nullptr, -1, nullptr, &damage);
+        ASSERT_TRUE(human->HasAura(proc, human->GetGUID()));
+        EXPECT_FALSE(human->HasAura(root));
+        EXPECT_TRUE(observer->ActiveRedirect(*tank, root));
+        EXPECT_FALSE(ThreatOpenerAvailable(*candidate, *tank, family));
+        human->RemoveAurasDueToSpell(proc);
+        EXPECT_FALSE(observer->ActiveRedirect(*tank, root));
+        EXPECT_FALSE(human->GetThreatMgr().HasRedirects());
+        EXPECT_EQ(ThreatOpenerAvailable(*candidate, *tank, family), !tank->HasAura(57933));
+    }
+
     void CheckNativeThreatTransfer(AbilityFamily family, std::uint32_t root, std::uint32_t proc,
                                    std::uint8_t casterClass, std::uint32_t targetBuff = 0, unsigned unrelated = 0)
     {
@@ -12081,6 +12241,16 @@ TEST_F(PveNativeEncounterDatabaseTest, AutomaticInnervateTargetsTheAssignedHuman
     EXPECT_EQ(ledger->Snapshot().size(), 1u);
 }
 
+TEST_F(PveNativeEncounterDatabaseTest, NativeHumanMisdirectionSuppressesOnlyTheSameRecipientBeforeAndAfterProc)
+{
+    CheckHumanRedirect(AbilityFamily::Misdirection, 34477, 35079, CLASS_HUNTER);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHumanTricksSuppressesOnlyTheSameRecipientBeforeAndAfterProc)
+{
+    CheckHumanRedirect(AbilityFamily::TricksOfTheTrade, 57934, 59628, CLASS_ROGUE);
+}
+
 TEST_F(PveNativeEncounterDatabaseTest, NativeMisdirectionProcRoutesThreatToTheAssignedHumanTank)
 {
     CheckNativeThreatTransfer(AbilityFamily::Misdirection, 34477, 35079, CLASS_HUNTER);
@@ -12149,6 +12319,64 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeBarkskinHitProvesActualProtectionCo
 TEST_F(PveNativeEncounterDatabaseTest, NativeBarkskinSameAuraRefreshCannotExtendAnOldAssignmentsCoverage)
 {
     CheckNativeDirectAura(true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUnspentGuardianFailureRotatesToPainSuppressionForHumanTank)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+    struct RestoreThreshold
+    {
+        uint32 Previous = sPlayerbotAIConfig.CriticalHealth;
+        ~RestoreThreshold() { sPlayerbotAIConfig.CriticalHealth = Previous; }
+    } restore;
+    sPlayerbotAIConfig.CriticalHealth = 25;
+    auto& primary = *_supportAis.front();
+    auto& backup = *_supportAis[1];
+    for (auto const& actor : _supportAis)
+    {
+        auto* player = actor->GetBot();
+        player->removeSpell(16190, SPEC_MASK_ALL, false);
+        player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+        player->SetPower(POWER_MANA, player->GetMaxPower(POWER_MANA));
+    }
+    ASSERT_TRUE(primary.GetBot()->addSpell(47788, SPEC_MASK_ALL, true));
+    ASSERT_TRUE(backup.GetBot()->addSpell(33206, SPEC_MASK_ALL, true));
+    ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+    _source->GetThreatMgr().AddThreat(_player, 10000.0f, nullptr, true);
+    ASSERT_EQ(_source->GetVictim(), _player);
+    _player->SetHealth(25000);
+    GroupSupportMgr::Instance().UpdateMap(_map.get());
+    auto ledger = primary.GetSupportState().Reservations();
+    ASSERT_TRUE(ledger);
+    auto tasks = ledger->Snapshot();
+    ASSERT_EQ(tasks.size(), 1u);
+    ASSERT_EQ(tasks[0].Family, AbilityFamily::GuardianSpirit);
+    ASSERT_EQ(tasks[0].Token.Actor.Guid, primary.GetBot()->GetGUID().GetRawValue());
+    ASSERT_EQ(ledger->CancelActor(tasks[0].Token.Actor, SupportReason::NativeUnavailable), 1u);
+    ASSERT_FALSE(_player->HasAura(47788));
+    std::this_thread::sleep_for(std::chrono::milliseconds(260));
+    GroupSupportMgr::Instance().UpdateMap(_map.get());
+    tasks = ledger->Snapshot();
+    ASSERT_EQ(tasks.size(), 2u);
+    EXPECT_EQ(tasks[0].Outcome, TaskOutcome::Failed);
+    ASSERT_EQ(tasks[1].Family, AbilityFamily::PainSuppression);
+    ASSERT_EQ(tasks[1].Token.Actor.Guid, backup.GetBot()->GetGUID().GetRawValue());
+    auto due = backup.GetSupportState().DueIntent();
+    ASSERT_TRUE(due);
+    {
+        SupportExecutionScope scope(backup.GetSupportState(), due);
+        AssignedSupportCastAction cast(&backup);
+        ASSERT_TRUE(cast.Execute(Event{}));
+    }
+    ASSERT_TRUE(_player->HasAura(33206, backup.GetBot()->GetGUID()));
+    EXPECT_FALSE(_player->HasAura(47788));
+    GroupSupportMgr::Instance().Observer(_map.get())->Update(_map.get());
+    auto* task = ledger->FindObservation(tasks[1].Token);
+    ASSERT_TRUE(task);
+    EXPECT_TRUE(task->ObservedEvidence & EVIDENCE_AURA);
+    EXPECT_TRUE(task->HasExactCoverage(MonotonicNow()));
+    EXPECT_GT(backup.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(33206)), 0u);
+    EXPECT_EQ(primary.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(47788)), 0u);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticPainSuppressionRechecksHumanTankThreatAndAura)

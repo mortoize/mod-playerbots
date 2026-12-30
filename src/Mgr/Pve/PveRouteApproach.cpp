@@ -21,6 +21,7 @@
 #include "Group.h"
 #include "GroupRosterStore.h"
 #include "InstanceScript.h"
+#include "LFG.h"
 #include "Map.h"
 #include "MotionMaster.h"
 #include "MoveSpline.h"
@@ -31,6 +32,8 @@
 #include "PlayerbotMgr.h"
 #include "PveMusterClearance.h"
 #include "PveOnyxiaRoute.h"
+#include "PveOnyxiaWarderContact.h"
+#include "PveOnyxiaWarderPolicy.h"
 #include "PveOpeningPackGoals.h"
 #include "PveOpeningPull.h"
 #include "PveOrderedPackGoals.h"
@@ -47,6 +50,7 @@
 #include "SpellMgr.h"
 #include "SupportCapability.h"
 #include "WaitForAttackStrategy.h"
+#include "WaypointMgr.h"
 #include "World.h"
 #include "WorldSession.h"
 
@@ -108,6 +112,7 @@ struct Clearance
     std::uint64_t Group = 0;
     std::span<std::uint64_t const> IntendedGuards;
     bool ForgeMotion = false;
+    bool Regroup = false;
     std::size_t Visited = 0;
     bool Blocked = false;
     bool Unknown = false;
@@ -171,6 +176,14 @@ struct Clearance
                 float margin = aggro + creature->GetCombatReach() + Observer.GetCombatReach() + 2.0f;
                 if (!std::isfinite(margin) || !std::isfinite(motionMargin) || aggro < 0 || motionMargin < 0)
                     Stop("unknown-native-aggro", object, true);
+                else if (Regroup && ForgeMotion && distance <= margin && creature->GetEntry() == 24078 &&
+                         Observer.IsStopped() && Observer.m_Controlled.empty() &&
+                         Observer.GetExactDist(Path.Start[0], Path.Start[1], Path.Start[2]) <= 0.01f &&
+                         ForgeMotionClear(Observer, *creature, Path, margin) &&
+                         PveForgeOutwardRegroup(
+                             {creature->GetPositionX(), creature->GetPositionY(), creature->GetPositionZ()}, aggro,
+                             Path.Start, Path.Points))
+                    return;
                 else if (distance <= margin || (distance <= margin + motionMargin &&
                                                 (!ForgeMotion || !ForgeMotionClear(Observer, *creature, Path, margin))))
                     Stop("native-aggro-clearance", object);
@@ -225,7 +238,7 @@ struct Clearance
 
 bool Clear(Player& player, PveGroundPathObservation const& path, std::uint64_t group,
            PveRouteApproachDiagnostic* diagnostic, std::span<std::uint64_t const> intendedGuards = {},
-           bool forgeMotion = false)
+           bool forgeMotion = false, bool regroup = false)
 {
     auto fail = [&](std::string_view reason, std::uint64_t blocker = 0)
     {
@@ -257,7 +270,7 @@ bool Clear(Player& player, PveGroundPathObservation const& path, std::uint64_t g
             DistanceToPath({trigger->x, trigger->y, trigger->z}, path) <= radius + 3.0)
             return fail("scripted-area-trigger");
     }
-    Clearance clearance{player, path, group, intendedGuards, forgeMotion};
+    Clearance clearance{player, path, group, intendedGuards, forgeMotion, regroup};
     Cell::VisitObjects(path.Start[0], path.Start[1], map, clearance, 80.0f);
     if (clearance.Blocked || clearance.Unknown)
         return fail(clearance.Reason, clearance.Blocker);
@@ -919,18 +932,64 @@ struct DrakeAssistScan
     }
 };
 
+// SmartAI event 19 does not require the caster to be engaged. Its native
+// FriendlyMissingBuffInRange checks combat on the prospective invoker.
+// Reserve rage even for a lone drake while a hall handler is alive.
+bool HallHandlerAlive(std::span<PveUkDrakePresence const> scene)
+{
+    return std::any_of(scene.begin(), scene.end(),
+                       [](auto const& row) { return row.Guid && row.Source.Entry == 24082; });
+}
+
+Creature* MixedDrakeHelper(Map& map, Player& tank, PveUkDrakeContact const& contact,
+                           std::span<PveUkDrakePresence const> scene, std::uint32_t phase)
+{
+    auto helper = PveUkMixedHelper(scene, contact.Blocker, phase, MonotonicNow());
+    auto radius = sWorld->getFloatConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_RADIUS);
+    if (!helper || contact.Blockers.size() != 2 || !std::isfinite(radius) || radius <= 0 || radius > 100 ||
+        !IsPveUkRageTargetVerified())
+        return nullptr;
+    auto* unit = map.GetCreature(ObjectGuid(*helper));
+    for (auto guid : {contact.Blocker, *helper})
+    {
+        auto* source = map.GetCreature(ObjectGuid(guid));
+        auto const* data = source ? source->GetCreatureData() : nullptr;
+        if (!data || !IsPveUkDrakeDamageSource(*source, phase) || source->GetFormation() ||
+            source->GetHealth() != source->GetMaxHealth() || source->IsFlying() || !source->IsStopped() ||
+            source->IsCrowdControlled() || source->HasBreakableByDamageCrowdControlAura() ||
+            !source->HasReactState(REACT_AGGRESSIVE) || source->IsEvadingAttacks() || source->HasAura(43664) ||
+            source->IsNonMeleeSpellCast(false) || !source->isTargetableForAttack(true, &tank) ||
+            !tank.IsValidAttackTarget(source) || !source->IsValidAttackTarget(&tank) ||
+            !tank.IsWithinLOSInMap(source) || source->GetExactDist(data->posX, data->posY, data->posZ) > 0.1f ||
+            std::count(contact.Blockers.begin(), contact.Blockers.end(), guid) != 1)
+            return nullptr;
+    }
+    if (!unit)
+        return nullptr;
+    // The first scan is around the actual caller. Recheck the other
+    // direction too, refusing additional or unloaded assistance.
+    for (float dx : {-radius, radius})
+        for (float dy : {-radius, radius})
+            if (!map.IsGridLoaded(unit->GetPositionX() + dx, unit->GetPositionY() + dy))
+                return nullptr;
+    DrakeAssistScan scan{Acore::AnyAssistCreatureInRangeCheck(unit, &tank, radius), *unit, {}};
+    Cell::VisitObjects(unit, scan, radius);
+    scan.Helpers.erase(contact.Blocker);
+    return scan.Unknown || !scan.Helpers.empty() ? nullptr : unit;
+}
+
 // No movement or pull authority. One current rejected step, one exact blocker first,
 // with native assist and direct contacts already collected by ObserveDrakeContact.
 std::optional<PveUkDrakePull> ObserveDrakePull(Map& map, PveStagedRunFrame const& frame, PveRouteCapture const& capture,
                                                std::span<Player* const> party, Player& tank,
-                                               PveUkDrakeContact const& contact, std::uint32_t phase)
+                                               PveUkDrakeContact const& contact, std::uint32_t phase,
+                                               bool handlerPresent)
 {
     if (!capture.Report || contact.Blockers.empty() || contact.Blockers.size() > 10 ||
         contact.Blocker == contact.Prince)
         return std::nullopt;
     PveUkDrakePull result;
     std::vector<Creature*> targets;
-    bool handlerPresent = false;
     for (auto guid : contact.Blockers)
     {
         auto* source = map.GetCreature(ObjectGuid(guid));
@@ -1030,7 +1089,9 @@ std::optional<PveUkDrakePull> ObserveDrakePull(Map& map, PveStagedRunFrame const
 std::optional<PveUkDrakeSpread> ObserveDrakeSpread(Map& map, PveStagedRunFrame const& frame,
                                                    std::span<Player* const> party, Player& tank, Creature& target,
                                                    PveUkDrakeContact const& contact, std::array<float, 3> const& rear,
-                                                   PveGroundPathObservation const& space)
+                                                   PveGroundPathObservation const& space,
+                                                   PveGroundPathObservation const& incoming, Creature* partner,
+                                                   Creature* handler, PveGroundPathObservation const* handlerPath)
 {
     auto const& pull = *contact.Pull;
     std::array here{tank.GetPositionX(), tank.GetPositionY(), tank.GetPositionZ()};
@@ -1074,8 +1135,25 @@ std::optional<PveUkDrakeSpread> ObserveDrakeSpread(Map& map, PveStagedRunFrame c
             };
             if (!reaches(here) || !reaches(rear) || !reaches(source) ||
                 !std::all_of(space.Points.begin(), space.Points.end(), reaches) ||
-                !std::all_of(pull.ContactPath->Points.begin(), pull.ContactPath->Points.end(), reaches))
+                !std::all_of(incoming.Points.begin(), incoming.Points.end(), reaches))
                 return std::nullopt;
+            if (handler && !healer)
+            {
+                auto otherRange = ObserveSupportSpellMaximumRange(player, *handler, *spell);
+                auto reachesHandler = [&](auto const& p)
+                {
+                    return otherRange &&
+                           std::hypot(p[0] - dest[0], p[1] - dest[1], p[2] - dest[2]) <= *otherRange - 0.5f &&
+                           map.isInLineOfSight(dest[0], dest[1], dest[2] + player.GetCollisionHeight(), p[0], p[1],
+                                               p[2] + handler->GetCollisionHeight(),
+                                               player.GetPhaseMask() & handler->GetPhaseMask(), LINEOFSIGHT_ALL_CHECKS,
+                                               VMAP::ModelIgnoreFlags::Nothing);
+                };
+                if (!handlerPath ||
+                    !std::all_of(handlerPath->Points.begin(), handlerPath->Points.end(), reachesHandler) ||
+                    !std::all_of(space.Points.begin(), space.Points.end(), reachesHandler))
+                    return std::nullopt;
+            }
             if (player.GetExactDist(dest[0], dest[1], dest[2]) <= 1.0f)
                 continue;
             auto path = ObservePveGroundPath(player, dest);
@@ -1094,7 +1172,15 @@ std::optional<PveUkDrakeSpread> ObserveDrakeSpread(Map& map, PveStagedRunFrame c
                                                  VMAP::ModelIgnoreFlags::Nothing))
                             return std::nullopt;
             if (!first)
+            {
                 first = PveUkDrakeSpread{contact.Blocker, source, here, {actor, std::move(*path)}};
+                if (partner && handler)
+                {
+                    first->Helper = partner->GetGUID().GetRawValue();
+                    first->HandlerPosition = {handler->GetPositionX(), handler->GetPositionY(),
+                                              handler->GetPositionZ()};
+                }
+            }
         }
         return slot == 4 ? first : std::nullopt;
     };
@@ -1110,19 +1196,34 @@ std::optional<PveEntranceMusterObservation> ObserveDrakeThrow(Map& map, PveStage
                                                               std::span<PveUkDrakePresence const> scene)
 {
     auto const& report = *capture.Report;
-    if (contact.Source.Entry != 24083 || contact.Blockers.size() != 1 || contact.Blockers.front() != contact.Blocker ||
-        !contact.Pull || contact.Pull->SupportGeometry != Readiness::Ready || !contact.Pull->ContactPath ||
-        !contact.Pull->RadialExposure.empty() || !contact.Pull->BreathReach.empty() ||
+    bool const handler = IsPveUkHandler(contact.Source.Entry, contact.Source.Spawn);
+    if (handler)
+    {
+        auto const* data = target.GetCreatureData();
+        if (!data || target.GetFormation() || target.GetEntry() != contact.Source.Entry ||
+            target.GetSpawnId() != contact.Source.Spawn || target.GetHealth() != target.GetMaxHealth() ||
+            target.GetExactDist(data->posX, data->posY, data->posZ) > 0.1f || !target.IsValidAttackTarget(&tank))
+            return std::nullopt;
+    }
+    auto phase = report.OpeningPackSource->Phase;
+    auto* partner = contact.Blockers.size() == 2 ? MixedDrakeHelper(map, tank, contact, scene, phase) : nullptr;
+    bool const rage = HallHandlerAlive(scene);
+    if ((!handler && contact.Source.Entry != 24083) ||
+        (!partner && (contact.Blockers.size() != 1 || contact.Blockers.front() != contact.Blocker)) ||
+        (rage && !IsPveUkRageTargetVerified()) || !contact.Pull || contact.Pull->SupportGeometry != Readiness::Ready ||
+        !contact.Pull->ContactPath || !contact.Pull->RadialExposure.empty() || !contact.Pull->BreathReach.empty() ||
         report.Cohesion != Readiness::Ready || target.HasAura(43664) || !target.IsStopped() || target.IsFlying() ||
         target.IsEvadingAttacks() || !target.HasReactState(REACT_AGGRESSIVE) || target.IsNonMeleeSpellCast(false) ||
         !target.isTargetableForAttack(true, &tank) || tank.getClass() != CLASS_WARRIOR ||
         tank.IsWithinMeleeRange(&target))
         return std::nullopt;
     auto const& pull = *contact.Pull;
-    if (pull.Stages.size() != 1 || !pull.Damage || !pull.Healing || !pull.Healing->Casts ||
+    if (pull.Stages.size() != contact.Blockers.size() || !pull.Damage || !pull.Healing || !pull.Healing->Casts ||
         pull.Damage->Damage.size() != 3 || pull.Damage->State != Readiness::Ready ||
-        target.GetHealth() != pull.Damage->EnemyHealth || pull.Healing->Recipient != contact.Tank ||
-        pull.Stages.front().Guid != contact.Blocker || pull.Stages.front().HorizonMs != pull.Damage->HorizonMs)
+        std::uint64_t{target.GetHealth()} + (partner ? partner->GetHealth() : 0) != pull.Damage->EnemyHealth ||
+        (partner && pull.Stages.back().Guid != partner->GetGUID().GetRawValue()) ||
+        pull.Healing->Recipient != contact.Tank || pull.Stages.front().Guid != contact.Blocker ||
+        pull.Stages.front().HorizonMs != pull.Damage->HorizonMs)
         return std::nullopt;
     auto const& full = pull.Stages.front();
     auto const& heal = *pull.Healing;
@@ -1137,10 +1238,25 @@ std::optional<PveEntranceMusterObservation> ObserveDrakeThrow(Map& map, PveStage
         std::any_of(scene.begin(), scene.end(),
                     [&](auto const& actor) { return actor.Respawn && tooSoon(*actor.Respawn); }))
         return std::nullopt;
-    auto initial = ObservePveUkDrakeStage(target, tank, report.OpeningPackSource->Phase,
-                                          std::min(window, heal.FirstHealAtMs), false);
-    auto prefix = initial ? PveUkDrakeIncoming(*initial) : std::nullopt;
-    auto total = PveUkDrakeIncoming(full);
+    auto firstWindow = std::min(window, heal.FirstHealAtMs);
+    auto initial = ObservePveUkDrakeStage(target, tank, phase, firstWindow, rage);
+    auto pressure = handler ? PveUkHandlerIncoming : rage ? PveUkRageIncoming : PveUkDrakeIncoming;
+    auto prefix = initial ? pressure(*initial) : std::nullopt;
+    auto total = pressure(full);
+    std::optional<PveGroundPathObservation> otherPath;
+    if (partner)
+    {
+        auto other = ObservePveUkDrakeStage(*partner, tank, phase, firstWindow, true);
+        if (!other || !initial || tank.IsWithinMeleeRange(partner))
+            return std::nullopt;
+        prefix = PveUkMixedIncoming(*initial, *other);
+        total = PveUkMixedIncoming(full, pull.Stages.back());
+        otherPath =
+            ObservePveGroundPath(tank, {partner->GetPositionX(), partner->GetPositionY(), partner->GetPositionZ()});
+        if (!otherPath || otherPath->Length > 40 || !Clear(tank, *otherPath, frame.Group, nullptr, contact.Blockers) ||
+            !std::all_of(otherPath->Points.begin(), otherPath->Points.end(), UkFirstFloorPoint))
+            return std::nullopt;
+    }
     auto now = MonotonicNow();
     if (!prefix || !total || now < report.SampledAt || now < contact.SampledAt ||
         EvaluatePveForgeBudget(tank.GetHealth(), tank.GetMaxHealth(), *prefix, *total, heal.PotentialHealingMinimum,
@@ -1160,17 +1276,32 @@ std::optional<PveEntranceMusterObservation> ObserveDrakeThrow(Map& map, PveStage
         !tank.IsWithinCombatRange(&target, *maximum - 0.5f))
         return std::nullopt;
     std::array here{tank.GetPositionX(), tank.GetPositionY(), tank.GetPositionZ()};
-    std::array source{target.GetPositionX(), target.GetPositionY(), target.GetPositionZ()};
-    auto rear = PveUkDrakeRearPoint(here, source, full.Events.Knocks);
+    // The failed caller remains the only throw target. A helping drake,
+    // not the ranged handler, defines the swept breath and knock axis.
+    auto& axis = partner && handler ? *partner : target;
+    auto* ranged = partner ? (handler ? &target : partner) : nullptr;
+    auto const* handlerPath = partner ? (handler ? &*pull.ContactPath : &*otherPath) : nullptr;
+    auto knocks = partner && handler ? pull.Stages.back().Events.Knocks : full.Events.Knocks;
+    std::array source{axis.GetPositionX(), axis.GetPositionY(), axis.GetPositionZ()};
+    if (partner)
+    {
+        auto const* taunt = sSpellMgr->GetSpellInfo(355);
+        auto rescue = taunt ? ObserveSupportSpellMaximumRange(tank, *partner, *taunt) : std::nullopt;
+        if (!ready(tank, taunt) || !taunt->HasEffect(SPELL_EFFECT_ATTACK_ME) || !taunt->HasAura(SPELL_AURA_MOD_TAUNT) ||
+            !rescue || *rescue <= 0.5f || !tank.IsWithinCombatRange(partner, *rescue - 0.5f))
+            return std::nullopt;
+    }
+    auto rear = PveUkDrakeRearPoint(here, source, knocks);
     if (!rear || !UkFirstFloorPoint(*rear))
         return std::nullopt;
-    auto const& incoming = *pull.ContactPath;
+    auto const& incoming = partner && handler ? *otherPath : *pull.ContactPath;
     auto stationary = incoming;
     stationary.Start = stationary.Destination = here;
     stationary.Points = {here};
     stationary.Length = 0;
-    auto space = full.Events.Knocks ? ObservePveGroundPath(tank, *rear) : std::optional{stationary};
-    if (!space || !Clear(tank, *space, frame.Group, nullptr, contact.Blockers))
+    auto space = knocks ? ObservePveGroundPath(tank, *rear) : std::optional{stationary};
+    if (!space || !Clear(tank, *space, frame.Group, nullptr, contact.Blockers) ||
+        ((handler || partner) && !Clear(tank, stationary, frame.Group, nullptr)))
         return std::nullopt;
     // Refuse bent, obstructed or multi-level corridors. Ground paths are evidence,
     // never a command to walk to the drake or follow the knockback trajectory.
@@ -1192,14 +1323,15 @@ std::optional<PveEntranceMusterObservation> ObserveDrakeThrow(Map& map, PveStage
             std::uint64_t{player.GetHealth()} * 100 <
                 std::uint64_t{player.GetMaxHealth()} * (member.Role == Role::Damage ? 80 : 90))
             return std::nullopt;
-        if (&player != &tank)
+        if ((!handler || partner) && &player != &tank)
             spread |= !PveUkDrakeSupportOutside(source, *rear,
                                                 {player.GetPositionX(), player.GetPositionY(), player.GetPositionZ()},
-                                                player.GetCombatReach() + target.GetCombatReach());
+                                                player.GetCombatReach() + axis.GetCombatReach());
     }
     if (spread)
     {
-        contact.Spread = ObserveDrakeSpread(map, frame, party, tank, target, contact, *rear, *space);
+        contact.Spread = ObserveDrakeSpread(map, frame, party, tank, axis, contact, *rear, *space, incoming, partner,
+                                            ranged, handlerPath);
         return std::nullopt;
     }
     PveForgeContactEstimate support;
@@ -1212,8 +1344,10 @@ std::optional<PveEntranceMusterObservation> ObserveDrakeThrow(Map& map, PveStage
         if (&player == &tank)
             continue;
         std::array ally{player.GetPositionX(), player.GetPositionY(), player.GetPositionZ()};
-        if (!PveUkDrakeSupportOutside(source, *rear, ally, player.GetCombatReach() + target.GetCombatReach()) ||
-            !ForgeSupportReady(player, member, tank, target, support, *rear, *space))
+        if (((!handler || partner) &&
+             !PveUkDrakeSupportOutside(source, *rear, ally, player.GetCombatReach() + axis.GetCombatReach())) ||
+            !ForgeSupportReady(player, member, tank, axis, support, *rear, *space) ||
+            (ranged && !ForgeSupportReady(player, member, tank, *ranged, support, *rear, *space)))
             return std::nullopt;
         if (member.Role == Role::Healer)
         {
@@ -1227,18 +1361,21 @@ std::optional<PveEntranceMusterObservation> ObserveDrakeThrow(Map& map, PveStage
         auto const* bolt = row == rows.end() ? nullptr : sSpellMgr->GetSpellInfo(row->LearnedSpell);
         if (!ready(player, bolt))
             return std::nullopt;
-        auto range = ObserveSupportSpellMaximumRange(player, target, *bolt);
-        auto reaches = [&](auto const& point)
+        auto covered = [&](Creature& enemy, PveGroundPathObservation const& path)
         {
-            return range && player.GetExactDist(point[0], point[1], point[2]) <= *range - 0.5f &&
-                   map.isInLineOfSight(ally[0], ally[1], ally[2] + player.GetCollisionHeight(), point[0], point[1],
-                                       point[2] + target.GetCollisionHeight(),
-                                       player.GetPhaseMask() & target.GetPhaseMask(), LINEOFSIGHT_ALL_CHECKS,
-                                       VMAP::ModelIgnoreFlags::Nothing);
+            auto range = ObserveSupportSpellMaximumRange(player, enemy, *bolt);
+            auto reaches = [&](auto const& point)
+            {
+                return range && player.GetExactDist(point[0], point[1], point[2]) <= *range - 0.5f &&
+                       map.isInLineOfSight(ally[0], ally[1], ally[2] + player.GetCollisionHeight(), point[0], point[1],
+                                           point[2] + enemy.GetCollisionHeight(),
+                                           player.GetPhaseMask() & enemy.GetPhaseMask(), LINEOFSIGHT_ALL_CHECKS,
+                                           VMAP::ModelIgnoreFlags::Nothing);
+            };
+            return reaches(here) && reaches(*rear) && std::all_of(path.Points.begin(), path.Points.end(), reaches) &&
+                   std::all_of(space->Points.begin(), space->Points.end(), reaches);
         };
-        if (!reaches(here) || !reaches(*rear) ||
-            !std::all_of(incoming.Points.begin(), incoming.Points.end(), reaches) ||
-            !std::all_of(space->Points.begin(), space->Points.end(), reaches))
+        if (!covered(axis, incoming) || (ranged && !covered(*ranged, *handlerPath)))
             return std::nullopt;
     }
     if (ObserveOpeningCooldownSchedule(frame, party, MonotonicNow()) != Readiness::Ready)
@@ -1554,6 +1691,34 @@ std::optional<PveUkRoomPressure> RoomPressure(Creature& source, Player& tank)
     return result;
 }
 
+// Verify native WaypointMovementGenerator input. The original path is a
+// linear walk with neither spline addons nor waypoint events. This check is
+// independent of the immediate directional assistance scan at guard contact.
+bool PrincePatrolMatches(Creature& boss)
+{
+    auto* data = boss.GetCreatureData();
+    auto const* path = sWaypointMgr->GetPath(1260250);
+    if (!data || !Acore::IsValidMapCoord(data->posX, data->posY, data->posZ) || !path || path->Id != 1260250 ||
+        path->Nodes.size() != PveUkPrinceWalk.size() || boss.GetWaypointPath() != path->Id ||
+        boss.GetDefaultMovementType() != WAYPOINT_MOTION_TYPE || boss.GetMotionMaster()->empty() ||
+        boss.GetMotionMaster()->GetCurrentMovementGeneratorType() != WAYPOINT_MOTION_TYPE ||
+        std::hypot(data->posX - PveUkPrinceSpawn[0], data->posY - PveUkPrinceSpawn[1],
+                   data->posZ - PveUkPrinceSpawn[2]) > 0.05f)
+        return false;
+    for (std::size_t i = 0; i < path->Nodes.size(); ++i)
+    {
+        auto const& node = path->Nodes[i];
+        auto const& expected = PveUkPrinceWalk[i];
+        auto error = std::hypot(node.X - expected[0], node.Y - expected[1], node.Z - expected[2]);
+        if (node.Id != i + 1 || !std::isfinite(error) || error > 0.05f || node.EventId || node.Velocity != 0 ||
+            node.Delay != (i == 1 || i == 4 ? 5000u : 0u) || node.SmoothTransition ||
+            node.MoveType != WAYPOINT_MOVE_TYPE_WALK || !node.SplinePoints.empty())
+            return false;
+    }
+    auto deviation = PveUkPrincePatrolDistance({boss.GetPositionX(), boss.GetPositionY(), boss.GetPositionZ()});
+    return deviation && *deviation <= 1.0f;
+}
+
 std::optional<PveEntranceMusterObservation> ObserveRoomThrow(Map& map, PveStagedRunFrame const& frame,
                                                              PveRouteCapture const& capture,
                                                              std::span<Player* const> party, Player& tank,
@@ -1562,14 +1727,36 @@ std::optional<PveEntranceMusterObservation> ObserveRoomThrow(Map& map, PveStaged
 {
     auto const& report = *capture.Report;
     auto phase = report.OpeningPackSource->Phase;
-    auto selected = PveUkRoomContacts(scene, contact.Blocker, phase, MonotonicNow());
+    bool const stairs = IsPveUkStairGuard(contact.Source.Entry, contact.Source.Spawn);
+    auto selected = stairs ? PveUkStairContacts(scene, contact.Blocker, phase, MonotonicNow())
+                           : PveUkRoomContacts(scene, contact.Blocker, phase, MonotonicNow());
     if (!selected || selected->empty() || selected->size() > 4 || report.Cohesion != Readiness::Ready)
         return std::nullopt;
+    if (!IsPveUkStairGuard(contact.Source.Entry, contact.Source.Spawn))
+    {
+        // A split candidate retains the original report, not the leader's contact.
+        if (report.Anchors.size() != 1)
+            return std::nullopt;
+        auto* prince = map.GetCreature(ObjectGuid(report.Anchors.front().Guid));
+        if (!prince || !IsPveUkPrinceSource(*prince, phase) || !PrincePatrolMatches(*prince))
+            return std::nullopt;
+        for (auto* member : party)
+        {
+            auto aggro = prince->GetAggroRange(member);
+            auto attack = prince->GetAttackDistance(member);
+            auto margin = std::max(aggro, attack) + prince->GetCombatReach() + member->GetCombatReach() + 2.0f;
+            auto distance =
+                PveUkPrincePatrolDistance({member->GetPositionX(), member->GetPositionY(), member->GetPositionZ()});
+            if (!distance || !std::isfinite(aggro) || !std::isfinite(attack) || aggro < 0 || attack < 0 ||
+                !std::isfinite(margin) || margin <= 0 || *distance <= margin)
+                return std::nullopt;
+        }
+    }
     auto& forecast = contact.Room.emplace();
     forecast.Targets = *selected;
     std::vector<Creature*> targets;
     unsigned casters = 0;
-    bool strategist = false;
+    unsigned strategists = 0;
     for (auto guid : *selected)
     {
         auto* unit = map.GetCreature(ObjectGuid(guid));
@@ -1583,7 +1770,7 @@ std::optional<PveEntranceMusterObservation> ObserveRoomThrow(Map& map, PveStaged
         forecast.Incoming.push_back(*stage);
         targets.push_back(unit);
         casters += unit->GetEntry() == 23960;
-        strategist |= unit->GetEntry() == 23956;
+        strategists += unit->GetEntry() == 23956;
     }
     forecast.Outgoing = ObservePveUkRoomDamage(targets, party, capture.Members, phase);
     if (!forecast.Outgoing || forecast.Outgoing->State != Readiness::Ready || forecast.Outgoing->Damage.size() != 3)
@@ -1593,7 +1780,7 @@ std::optional<PveEntranceMusterObservation> ObserveRoomThrow(Map& map, PveStaged
     for (auto const& row : outgoing.Damage)
         interval = std::max(interval, row.IntervalMs);
     forecast.HorizonMs =
-        PveUkRoomHorizon(outgoing.HorizonMs, interval, static_cast<unsigned>(targets.size()), casters, strategist);
+        PveUkRoomHorizon(outgoing.HorizonMs, interval, static_cast<unsigned>(targets.size()), casters, strategists);
     if (!forecast.HorizonMs)
         return std::nullopt;
     auto horizon = *forecast.HorizonMs;
@@ -1616,7 +1803,7 @@ std::optional<PveEntranceMusterObservation> ObserveRoomThrow(Map& map, PveStaged
     if (!healing || !healing->Casts || !healing->CadenceMs || healing->Recipient != contact.Tank)
         return std::nullopt;
     auto const& heal = *healing;
-    auto blinds = strategist ? PveUkRoomCadence(23956, horizon)->Blinds : 0u;
+    auto blinds = strategists * PveUkRoomCadence(23956, horizon)->Blinds;
     auto lost = blinds * (1 + (3000 + heal.CadenceMs - 1) / heal.CadenceMs);
     if (lost >= heal.Casts)
         return std::nullopt;
@@ -1813,7 +2000,13 @@ std::optional<PveUkDrakeContact> ObserveDrakeContact(Map& map, PveStagedRunFrame
     // The failed group step stays rejected regardless of the observation below.
     if (boss == caller && tank.IsWithinLOSInMap(boss))
     {
-        auto const& location = report->Anchors.front().Position;
+        auto const& sampledPosition = report->Anchors.front().Position;
+        if (!PrincePatrolMatches(*boss) ||
+            boss->GetExactDist(sampledPosition[0], sampledPosition[1], sampledPosition[2]) > 2.0f)
+            return std::nullopt;
+        // A recent report may still predate part of a walk. Rebuild the
+        // clearance corridor to the observed unit at each admission.
+        std::array location{boss->GetPositionX(), boss->GetPositionY(), boss->GetPositionZ()};
         auto path = ObservePveGroundPath(tank, location);
         if (path && path->Length <= 40 && UkFirstFloorPoint(path->Start) &&
             std::all_of(path->Points.begin(), path->Points.end(), UkFirstFloorPoint))
@@ -1881,10 +2074,16 @@ std::optional<PveUkDrakeContact> ObserveDrakeContact(Map& map, PveStagedRunFrame
     {
         // Only retain the board's original spline, never propose a new destination
         // or a throw during motion. Recheck its entire corridor against live hazards.
-        if (moving->Blocker != result.Blocker || result.Source.Entry != 24083 || result.Blockers.size() != 1 ||
-            result.Blockers.front() != moving->Blocker || !IsPveUkDrakeDamageSource(*caller, phase) ||
-            !caller->IsStopped() || caller->HasAura(43664) ||
-            moving->Source != std::array{caller->GetPositionX(), caller->GetPositionY(), caller->GetPositionZ()} ||
+        auto* partner = moving->Helper ? MixedDrakeHelper(map, tank, result, scene, phase) : nullptr;
+        auto* axis = caller->GetEntry() == 24083 ? caller : partner;
+        auto* ranged = axis == caller ? partner : caller;
+        if (moving->Blocker != result.Blocker || !axis || axis->GetEntry() != 24083 ||
+            (moving->Helper && (!partner || partner->GetGUID().GetRawValue() != moving->Helper)) ||
+            (!moving->Helper && (result.Blockers.size() != 1 || result.Blockers.front() != moving->Blocker)) ||
+            (ranged && moving->HandlerPosition !=
+                           std::array{ranged->GetPositionX(), ranged->GetPositionY(), ranged->GetPositionZ()}) ||
+            !IsPveUkDrakeDamageSource(*axis, phase) || !axis->IsStopped() || axis->HasAura(43664) ||
+            moving->Source != std::array{axis->GetPositionX(), axis->GetPositionY(), axis->GetPositionZ()} ||
             moving->Tank != std::array{tank.GetPositionX(), tank.GetPositionY(), tank.GetPositionZ()})
             return std::nullopt;
         for (std::size_t i = 0; i < party.size(); ++i)
@@ -1911,7 +2110,7 @@ std::optional<PveUkDrakeContact> ObserveDrakeContact(Map& map, PveStagedRunFrame
         if (!result.Spread)
             return std::nullopt;
     }
-    else if (IsPveUkRoomGuard(result.Source.Entry, result.Source.Spawn))
+    else if (IsPveUkFirstFloorGuard(result.Source.Entry, result.Source.Spawn))
     {
         result.Throw = ObserveRoomThrow(map, frame, capture, party, tank, result, scene, radius);
         // The entire formation must be gone for the Prince. If the leader
@@ -1945,7 +2144,7 @@ std::optional<PveUkDrakeContact> ObserveDrakeContact(Map& map, PveStagedRunFrame
     }
     else if (result.Source.Entry == 24082 || result.Source.Entry == 24083)
     {
-        result.Pull = ObserveDrakePull(map, frame, capture, party, tank, result, phase);
+        result.Pull = ObserveDrakePull(map, frame, capture, party, tank, result, phase, HallHandlerAlive(scene));
         result.Throw = ObserveDrakeThrow(map, frame, capture, party, tank, *caller, result, scene);
     }
     result.PrinceClearance = Readiness::NotReady;
@@ -1983,9 +2182,249 @@ std::optional<PveUkDrakeContact> ObserveDrakeContact(Map& map, PveStagedRunFrame
 
 namespace
 {
+bool WarderMotion(Creature& unit, unsigned mode)
+{
+    auto* info = unit.GetCreatureTemplate();
+    auto id = unit.GetWaypointPath();
+    auto* path = id ? sWaypointMgr->GetPath(id) : nullptr;
+    if (!info || unit.GetFormation() || !unit.IsAIEnabled || !unit.AI() || unit.GetAIName() != "SmartAI" ||
+        unit.GetMotionMaster()->empty() || (id && (!path || path->Id != id)) ||
+        !OnyxiaWarder::Layout(unit.GetSpawnId(), unit.GetEntry(), mode, info->Entry, id, path ? path->Nodes.size() : 0))
+        return false;
+    auto movement = unit.GetMotionMaster()->GetCurrentMovementGeneratorType();
+    auto const* data = unit.GetCreatureData();
+    if (!data || unit.GetDefaultMovementType() != movement)
+        return false;
+    if (!path)
+        return movement == IDLE_MOTION_TYPE && unit.IsStopped() &&
+               unit.GetExactDist(data->posX, data->posY, data->posZ) <= 1;
+    if (movement != WAYPOINT_MOTION_TYPE)
+        return false;
+
+    PveGroundPathObservation loop;
+    loop.Start = {data->posX, data->posY, data->posZ};
+    for (auto const& node : path->Nodes)
+    {
+        std::array point{node.X, node.Y, node.Z};
+        if (node.Id != loop.Points.size() + 1 || !WithinOnyxiaRoute(point) || node.EventId || node.Velocity ||
+            node.Delay || node.SmoothTransition || node.MoveType != WAYPOINT_MOVE_TYPE_WALK ||
+            !node.SplinePoints.empty())
+            return false;
+        loop.Points.push_back(point);
+    }
+    loop.Points.push_back(loop.Points.front());
+    return DistanceToPath({unit.GetPositionX(), unit.GetPositionY(), unit.GetPositionZ()}, loop) <= 3;
+}
+
+std::optional<PveOnyxiaWarderContact> InspectWarders(Map& map, PveStagedRunFrame const& frame,
+                                                     std::span<Player* const> party, std::uint32_t phase,
+                                                     PveRouteApproachDiagnostic const& stop,
+                                                     GroupRosterSnapshot const& roster,
+                                                     std::array<std::uint64_t, 2> const& tankIds, Milliseconds started)
+{
+    if (stop.Reason != "native-aggro-clearance" || !stop.Blocker || !stop.Actor || party.size() != frame.Members.size())
+        return {};
+    PveOnyxiaWarderContact out;
+    out.Source = frame;
+    out.Actor = stop.Actor;
+    out.Target = stop.Blocker;
+    out.RosterAuthority = roster.Authority;
+    std::array<Player*, 2> tanks{};
+    for (std::size_t i = 0; i < party.size(); ++i)
+    {
+        auto* p = party[i];
+        auto* ai = p ? sPlayerbotsMgr.GetLifecycleAI(p) : nullptr;
+        if (!p || !ai || !p->IsStopped() || p->isMoving() || p->IsFalling() || ai->GetSupportState().Intent() ||
+            ai->GetSupportState().DueIntent() ||
+            !WithinOnyxiaRoute({p->GetPositionX(), p->GetPositionY(), p->GetPositionZ()}))
+            return {};
+        for (unsigned j = 0; j < tanks.size(); ++j)
+            if (tankIds[j] == p->GetGUID().GetRawValue())
+            {
+                tanks[j] = p;
+                out.Tanks[j] = frame.Members[i].Actor.Ticket.Actor;
+            }
+    }
+    auto* caller = map.GetCreature(ObjectGuid(stop.Blocker));
+    if (!tanks[0] || !tanks[1] || !caller || caller->GetEntry() != 12129 || caller->GetSpawnId() < 12550 ||
+        caller->GetSpawnId() > 12553)
+        return {};
+    for (auto* p : party)
+        if (p != tanks[0] && (!p->IsWithinDistInMap(tanks[0], 30) || !p->IsWithinLOSInMap(tanks[0])))
+            return {};
+    out.TargetSpawn = caller->GetSpawnId();
+    out.Goal = FirstOnyxiaRouteGoal + out.TargetSpawn - 12550;
+    auto radius = sWorld->getFloatConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_RADIUS);
+    auto delay = sWorld->getIntConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_DELAY);
+    if (!std::isfinite(radius) || radius < 0 || radius > 100 || delay > 10000)
+        return {};
+    out.AssistanceRadius = radius;
+    out.AssistanceDelayMs = delay;
+
+    // Creature::CallAssistance + AnyAssistCreatureInRangeCheck. Check both
+    // directions independently, including unexpected non-warder helpers.
+    auto const& store = map.GetCreatureBySpawnIdStore();
+    std::vector<Creature*> live;
+    for (unsigned i = 0; i < 4; ++i)
+    {
+        auto const& row = OnyxiaRoute[i];
+        auto const* data = sObjectMgr->GetCreatureData(row.Spawn);
+        if (!data || !data->dbData || data->mapid != 249 || data->id != row.Entry || !(data->phaseMask & phase) ||
+            !(data->spawnMask & (1u << frame.Difficulty)) || !WithinOnyxiaRoute({data->posX, data->posY, data->posZ}) ||
+            std::hypot(data->posX - row.Home[0], data->posY - row.Home[1], data->posZ - row.Home[2]) > 0.1f)
+            return {};
+        auto [first, end] = store.equal_range(row.Spawn);
+        auto respawn = map.GetCreatureRespawnTime(row.Spawn);
+        if (first == end)
+        {
+            if (!respawn && map.IsGridLoaded(row.Home[0], row.Home[1]))
+                return {};
+            if (respawn <= GameTime::GetGameTime().count() + 15)
+                out.UnobservedPatrol = true;
+            continue;
+        }
+        auto* unit = first->second;
+        if (std::next(first) != end || !unit || unit->FindMap() != &map || unit->GetSpawnId() != row.Spawn ||
+            unit->GetCreatureData() != data || !unit->IsInWorld() || unit->IsDuringRemoveFromWorld() ||
+            unit->GetEntry() != row.Entry || !(unit->GetPhaseMask() & phase))
+            return {};
+        if (!unit->IsAlive())
+        {
+            if (unit->GetHealth() || (respawn && respawn != unit->GetRespawnTime()))
+                return {};
+            if (unit->GetRespawnTime() <= GameTime::GetGameTime().count() + 15)
+                out.UnobservedPatrol = true;
+            continue;
+        }
+        if (respawn || !unit->GetHealth() || !unit->GetMaxHealth() || unit->IsInCombat() || unit->GetVictim() ||
+            unit->IsEngaged() || unit->IsInEvadeMode() || unit->GetCharmerOrOwnerGUID() || unit->IsCrowdControlled() ||
+            unit->HasBreakableByDamageCrowdControlAura() || !unit->isTargetableForAttack() ||
+            !tanks[0]->IsValidAttackTarget(unit) || !tanks[1]->IsValidAttackTarget(unit) ||
+            !unit->HasReactState(REACT_AGGRESSIVE) || unit->m_CombatDistance != 0 ||
+            !WarderMotion(*unit, frame.Difficulty))
+            return {};
+        live.push_back(unit);
+    }
+    auto first = std::find(live.begin(), live.end(), caller);
+    if (first == live.end())
+        return {};
+    std::rotate(live.begin(), first, first + 1);
+    auto speed = [](Creature* u) { return u->GetWaypointPath() ? u->GetSpeed(MOVE_RUN) : 0.0f; };
+    for (auto* unit : live)
+    {
+        PveWarderExposure row;
+        row.Guid = unit->GetGUID().GetRawValue();
+        row.Spawn = unit->GetSpawnId();
+        row.Waypoint = unit->GetWaypointPath();
+        row.Position = {unit->GetPositionX(), unit->GetPositionY(), unit->GetPositionZ()};
+        row.TankRange = tanks[0]->GetExactDist(unit);
+        row.TankLos = tanks[0]->IsWithinLOSInMap(unit);
+        for (auto* member : party)
+        {
+            if (unit->CanStartAttack(member))
+                row.NativeAttack.push_back(member->GetGUID().GetRawValue());
+            auto range = std::max(unit->GetAggroRange(member), unit->GetAttackDistance(member)) +
+                         unit->GetCombatReach() + member->GetCombatReach() + 2;
+            auto near = OnyxiaWarder::Sweep(member->GetExactDist(unit), range, speed(unit), delay);
+            if (!near)
+                return {};
+            if (*near)
+                row.PatrolProximity.push_back(member->GetGUID().GetRawValue());
+        }
+        out.Warders.push_back(std::move(row));
+    }
+    std::array<bool, 4> selected{};
+    selected[0] = true;
+    for (unsigned i = 1; i < live.size(); ++i)
+        selected[i] = !out.Warders[i].NativeAttack.empty() || !out.Warders[i].PatrolProximity.empty();
+
+    // Delayed assistance suppresses recursive calls. Traverse possible extra
+    // callers conservatively as risk only, never as guaranteed attackers.
+    std::array<bool, 4> visited{};
+    std::set<std::uint64_t> unknown;
+    for (unsigned pass = 0; pass < live.size() && radius > 0; ++pass)
+    {
+        unsigned i = 0;
+        while (i < live.size() && (!selected[i] || visited[i]))
+            ++i;
+        if (i == live.size())
+            break;
+        visited[i] = true;
+        auto* source = live[i];
+        for (auto dx : {-radius, radius})
+            for (auto dy : {-radius, radius})
+                if (!map.IsGridLoaded(source->GetPositionX() + dx, source->GetPositionY() + dy))
+                    return {};
+        for (auto* tank : tanks)
+        {
+            DrakeAssistScan scan{Acore::AnyAssistCreatureInRangeCheck(source, tank, radius), *source, {}};
+            Cell::VisitObjects(source, scan, radius);
+            if (scan.Unknown)
+                return {};
+            for (auto guid : scan.Helpers)
+            {
+                auto it = std::find_if(out.Warders.begin(), out.Warders.end(),
+                                       [&](auto const& row) { return row.Guid == guid; });
+                if (it == out.Warders.end())
+                    unknown.insert(guid);
+                else
+                {
+                    it->NativeAssist = true;
+                    selected[it - out.Warders.begin()] = true;
+                }
+            }
+        }
+        for (unsigned j = 0; j < live.size(); ++j)
+        {
+            if (i == j)
+                continue;
+            auto* other = live[j];
+            if (!other->CanAssistTo(source, tanks[0]) && !other->CanAssistTo(source, tanks[1]))
+                continue;
+            auto risk = OnyxiaWarder::Sweep(source->GetExactDist(other), radius, speed(source) + speed(other), delay);
+            if (!risk)
+                return {};
+            if (*risk)
+            {
+                out.Warders[j].PatrolAssistRisk = true;
+                selected[j] = true;
+            }
+        }
+    }
+    out.OtherHelpers.assign(unknown.begin(), unknown.end());
+    out.UnassignedRisk = !unknown.empty() || out.UnobservedPatrol;
+    out.Warders.front().ProposedTank = out.Tanks[0];
+    std::array<unsigned, 4> risks{};
+    for (unsigned i = 1; i < live.size(); ++i)
+    {
+        auto const& row = out.Warders[i];
+        risks[i] = OnyxiaWarder::Risk(!row.NativeAttack.empty(), row.NativeAssist, !row.PatrolProximity.empty(),
+                                      row.PatrolAssistRisk);
+    }
+    auto reserve = OnyxiaWarder::Reserve(risks);
+    for (unsigned i = 1; i < live.size(); ++i)
+        if (selected[i])
+        {
+            if (reserve && *reserve == i)
+                out.Warders[i].ProposedTank = out.Tanks[1];
+            else
+                out.UnassignedRisk = true;
+        }
+
+    out.SampledAt = MonotonicNow();
+    if (out.SampledAt < started || out.SampledAt - started > 250 ||
+        !GroupRosterStore::Instance().IsCurrent(frame.Group, roster.Revision, out.SampledAt, roster.Authority))
+        return {};
+    auto owner = PveRunOwnershipStore::Instance().Read(frame.Group, out.Tanks[0], out.SampledAt);
+    if (!owner || !frame.IsCurrent(out.SampledAt) || !MatchesPveRaidMapOwner(*owner, frame, out.SampledAt))
+        return {};
+    return out;
+}
+
 std::optional<PveEntranceMusterObservation> ObserveOnyxiaStage(Map& map, PveStagedRunFrame const& frame,
                                                                std::optional<std::array<float, 3>> fixed,
-                                                               PveRouteApproachDiagnostic* diagnostic)
+                                                               PveRouteApproachDiagnostic* diagnostic,
+                                                               std::optional<PveOnyxiaWarderContact>* contact = nullptr)
 {
     auto now = MonotonicNow();
     if (!sPlayerbotAIConfig.AutonomousPveEnabled || !frame.IsCurrent(now) || frame.ProfileId != 249 ||
@@ -2000,6 +2439,12 @@ std::optional<PveEntranceMusterObservation> ObserveOnyxiaStage(Map& map, PveStag
         script->GetBossState(0) != NOT_STARTED || map.GetPlayers().getSize() != frame.Members.size())
         return std::nullopt;
 
+    auto roster = GroupRosterStore::Instance().Snapshot(frame.Group, now);
+    if (!roster || !roster->Raid || roster->RaidDifficulty != frame.Difficulty ||
+        roster->Members.size() != frame.Members.size() ||
+        !GroupRosterStore::Instance().IsCurrent(frame.Group, roster->Revision, now, roster->Authority))
+        return std::nullopt;
+    std::vector<OnyxiaWarder::Slot> roles;
     std::array<Player*, 25> players{};
     Player* tank = nullptr;
     std::uint32_t phase = ~0u;
@@ -2025,12 +2470,25 @@ std::optional<PveEntranceMusterObservation> ObserveOnyxiaStage(Map& map, PveStag
             it->Actor.InCombat || it->Actor.Authority != ai->GetSupportState().CapturePveAuthority() ||
             it->Actor.ControlAuthority != ai->GetSupportState().CaptureControlAuthority())
             return std::nullopt;
+        auto slot = std::find_if(roster->Members.begin(), roster->Members.end(),
+                                 [&](auto const& value) { return value.Guid == actor.Guid; });
+        auto expected = it->Role == Role::Tank     ? lfg::PLAYER_ROLE_TANK
+                        : it->Role == Role::Healer ? lfg::PLAYER_ROLE_HEALER
+                                                   : lfg::PLAYER_ROLE_DAMAGE;
+        if ((it->Role != Role::Tank && it->Role != Role::Healer && it->Role != Role::Damage) ||
+            slot == roster->Members.end() || slot->Kind != RosterMemberKind::Bot ||
+            slot->SessionEpoch != actor.SessionEpoch || slot->Subgroup != it->Actor.Subgroup ||
+            (slot->Roles & ~lfg::PLAYER_ROLE_LEADER) != expected || players[it - frame.Members.begin()])
+            return std::nullopt;
+        bool main = slot->Flags & MEMBER_FLAG_MAINTANK;
+        roles.push_back({actor.Guid, it->Role == Role::Tank, it->Role == Role::Healer, main});
         players[it - frame.Members.begin()] = p;
         phase &= p->GetPhaseMask();
-        if (it->Role == Role::Tank && (!tank || p->GetGUID() < tank->GetGUID()))
+        if (main)
             tank = p;
     }
-    if (!tank || !phase)
+    auto tankIds = OnyxiaWarder::Tanks(frame.Difficulty, roles);
+    if (!tank || !phase || !tankIds || (*tankIds)[0] != tank->GetGUID().GetRawValue())
         return std::nullopt;
     auto const& store = map.GetCreatureBySpawnIdStore();
     PveEntranceMusterObservation result;
@@ -2108,19 +2566,48 @@ std::optional<PveEntranceMusterObservation> ObserveOnyxiaStage(Map& map, PveStag
                 return std::nullopt;
             path = std::move(*step);
         }
-        if (!std::all_of(path.Points.begin(), path.Points.end(), WithinOnyxiaRoute) ||
-            !Clear(*p, path, frame.Group, diagnostic))
+        if (!std::all_of(path.Points.begin(), path.Points.end(), WithinOnyxiaRoute))
             return std::nullopt;
+        PveRouteApproachDiagnostic stop;
+        if (!Clear(*p, path, frame.Group, &stop))
+        {
+            stop.Goal = result.RouteGoal;
+            if (!fixed && (contact || diagnostic) && stop.Reason == "native-aggro-clearance")
+            {
+                auto observed = InspectWarders(map, frame, {players.data(), frame.Members.size()}, phase, stop, *roster,
+                                               *tankIds, now);
+                if (observed)
+                {
+                    stop.Goal = observed->Goal;
+                    if (contact)
+                        *contact = std::move(observed);
+                }
+            }
+            if (diagnostic)
+                *diagnostic = stop;
+            return std::nullopt;
+        }
         if (!arrived)
             result.Members.push_back({frame.Members[i].Actor.Ticket.Actor, std::move(path)});
     }
     result.SampledAt = MonotonicNow();
     if (result.SampledAt < now || result.SampledAt - now > 250 ||
-        !MatchesPveRaidMapOwner(*owner, frame, result.SampledAt))
+        !MatchesPveRaidMapOwner(*owner, frame, result.SampledAt) ||
+        !GroupRosterStore::Instance().IsCurrent(frame.Group, roster->Revision, result.SampledAt, roster->Authority))
         return std::nullopt;
     return result;
 }
 }  // namespace
+
+std::optional<PveOnyxiaWarderContact> ObservePveOnyxiaWarderContact(Map& map, PveStagedRunFrame const& frame,
+                                                                    PveRouteApproachDiagnostic* diagnostic)
+{
+    std::optional<PveOnyxiaWarderContact> result;
+    if (diagnostic)
+        *diagnostic = {};
+    ObserveOnyxiaStage(map, frame, std::nullopt, diagnostic, &result);
+    return result;
+}
 
 std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
     Map& map, PveStagedRunFrame const& frame, std::optional<std::array<float, 3>> fixedDestination,
@@ -2279,7 +2766,7 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
                 std::all_of(step->Points.begin(), step->Points.end(), inside) &&
                 tank->GetExactDist(step->Destination[0], step->Destination[1], step->Destination[2]) + 0.25f <
                     farthest &&
-                Clear(member, *step, frame.Group, nullptr, {}, true))
+                Clear(member, *step, frame.Group, nullptr, {}, true, true))
             {
                 PveEntranceMusterObservation regroup;
                 regroup.Source = frame;

@@ -19,6 +19,42 @@ inline bool IsPveUkRoomGuard(std::uint32_t entry, std::uint32_t spawn)
                        { return row.RoomFormation && row.Source.Entry == entry && row.Source.Spawn == spawn; });
 }
 
+// Original creature.sql rows by the stairs before Keleseth have no
+// creature_formations rows. Do not silently link them to the four room guards.
+inline bool IsPveUkStairGuard(std::uint32_t entry, std::uint32_t spawn)
+{
+    return (entry == 23956 && (spawn == 126030 || spawn == 126031)) || (entry == 23960 && spawn == 126040);
+}
+
+inline bool IsPveUkFirstFloorGuard(std::uint32_t entry, std::uint32_t spawn)
+{
+    return IsPveUkRoomGuard(entry, spawn) || IsPveUkStairGuard(entry, spawn);
+}
+
+// The caller's actual native assistance scan sets Helper. Direct denotes
+// exposure on a rejected path, not permission to involve optional enemies.
+// ObserveRoomThrow repeats the scan in every selected direction before dispatch.
+inline std::optional<std::vector<std::uint64_t>> PveUkStairContacts(std::span<PveUkDrakePresence const> scene,
+                                                                    std::uint64_t caller, std::uint32_t phase,
+                                                                    Milliseconds now)
+{
+    if (!caller || !SelectPveUkDrakeBlockers(scene, phase, now))
+        return std::nullopt;
+    auto first = std::find_if(scene.begin(), scene.end(), [&](auto const& row) { return row.Guid == caller; });
+    if (first == scene.end() || !IsPveUkStairGuard(first->Source.Entry, first->Source.Spawn) || !first->Direct)
+        return std::nullopt;
+    std::vector<std::uint64_t> result{caller};
+    for (auto const& actor : scene)
+    {
+        if (!actor.Helper)
+            continue;
+        if (actor.Guid == caller || !IsPveUkStairGuard(actor.Source.Entry, actor.Source.Spawn))
+            return std::nullopt;
+        result.push_back(actor.Guid);
+    }
+    return result;
+}
+
 // db_world creature_formations.groupAI=5. CreatureGroup::MemberEngagingTarget:
 // members assist the leader; a nonleader does not start formation assistance.
 // Generic assistance and direct contacts must still be checked independently.
@@ -91,16 +127,16 @@ inline std::optional<PveUkRoomEvents> PveUkRoomCadence(std::uint32_t entry, std:
 // assume dispels, target switches or that the first guard dies early.
 // SmartScript::DoFindClosestFriendlyInRange excludes the caster itself.
 inline std::optional<std::uint32_t> PveUkRoomHorizon(std::uint32_t base, std::uint32_t interval, unsigned guards,
-                                                     unsigned casters, bool strategist)
+                                                     unsigned casters, unsigned strategists)
 {
     if (!base || base > 120000 || !interval || interval > 10000 || !guards || guards > 4 || casters > 2 ||
-        casters + unsigned(strategist) > guards)
+        strategists > 2 || casters + strategists > guards)
         return std::nullopt;
     auto ms = base;
     for (unsigned i = 0; i < 32; ++i)
     {
         auto shields = guards > 1 ? casters * PveUkRoomCadence(23960, ms)->Shields : 0u;
-        auto blind = strategist ? PveUkRoomCadence(23956, ms)->Blinds : 0u;
+        auto blind = strategists * PveUkRoomCadence(23956, ms)->Blinds;
         auto next = base + shields * (8000 + interval) + blind * (3000 + interval);
         if (next == ms)
             return ms;
@@ -122,7 +158,7 @@ struct PveUkRoomPressure
     std::optional<double> Damage(std::uint32_t ms) const
     {
         auto events = PveUkRoomCadence(Source.Entry, ms);
-        if (!events || !IsPveUkRoomGuard(Source.Entry, Source.Spawn) || !ResetMs || !White || !Direct ||
+        if (!events || !IsPveUkFirstFloorGuard(Source.Entry, Source.Spawn) || !ResetMs || !White || !Direct ||
             (Source.Entry == 23956 && !BombWhite))
             return std::nullopt;
         // Independent maximum opportunities. Charge white even on replacements

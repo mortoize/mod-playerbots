@@ -11,6 +11,7 @@
 #include <cmath>
 
 #include "PveGroundPath.h"
+#include "PveUkFirstFloor.h"
 #include "PveUkForgeDamage.h"
 #include "PveUkForgeHealing.h"
 
@@ -141,6 +142,98 @@ inline std::optional<double> PveUkDrakeIncoming(PveUkDrakeStage const& stage)
     double knock = (double(stage.ArmoredWhiteMaximum) + stage.KnockWeaponBonus) * events->Knocks;
     return 2.0 * (stage.WhiteStage + knock + stage.FireStage + stage.RendBase);
 }
+
+// The five original 24082 ground handlers have no formation. SmartAI 2/4/17:
+// independent ranged and melee maxima even though Throw and Debilitating Strike
+// cannot both run at every opportunity. Only mage damage contributes to the
+// clearance budget, so there is no tank DPS credit during the physical debuff.
+// conditions.sql restricts the 43664 buff to drakes, never the isolated handler.
+inline bool IsPveUkHandler(std::uint32_t entry, std::uint32_t spawn)
+{
+    return entry == 24082 && spawn >= 1971381 && spawn <= 1971385;
+}
+
+inline std::optional<double> PveUkHandlerIncoming(PveUkDrakeStage const& stage)
+{
+    auto events = CountPveUkDrakeEvents(stage.Source.Entry, stage.HorizonMs);
+    if (!events || !IsPveUkHandler(stage.Source.Entry, stage.Source.Spawn) || !stage.Guid || !stage.ResetMs ||
+        !stage.ArmoredWhiteMaximum || stage.StrikeWeaponPercent != 100 ||
+        stage.SwingOpportunities != 1 + stage.HorizonMs / stage.ResetMs ||
+        stage.RageSwingOpportunities != stage.SwingOpportunities ||
+        stage.WhiteStage != std::uint64_t{stage.ArmoredWhiteMaximum} * stage.SwingOpportunities ||
+        stage.Events.Throws != events->Throws || stage.Events.Strikes != events->Strikes ||
+        stage.Events.PhysicalDebuffMs != events->PhysicalDebuffMs || !stage.ThrowStage ||
+        stage.ThrowStage % events->Throws || stage.Events.Breaths || stage.Events.Knocks || stage.Events.Rends ||
+        stage.Events.RendTicks || stage.KnockWeaponBonus || stage.FireStage || stage.RendBase)
+        return std::nullopt;
+    return 2.0 *
+           (double(stage.WhiteStage) + double(stage.ThrowStage) + double(stage.ArmoredWhiteMaximum) * events->Strikes);
+}
+
+// The native 43664 aura accelerates melee by 70%. ApplyAttackTimePercentMod
+// scales both floats before GetAttackTime and resetAttackTimer truncate.
+// This branch accepts only unmodified, integral base timers.
+inline std::optional<unsigned> PveUkRageReset(unsigned reset)
+{
+    if (reset < 2 || reset > 120000)
+        return std::nullopt;
+    constexpr float speed = 100.0f / 170.0f;
+    float field = reset * speed;
+    auto base = static_cast<unsigned>(field / speed);
+    auto result = static_cast<unsigned>(base * speed);
+    return result ? std::optional{result} : std::nullopt;
+}
+
+// Charge the faster reset from time zero to the end of the observation,
+// independent of which actor dies first. Never subtract 43664's self-DoT.
+// No DPS credit from tanks affected by 37578 or from a future dispel.
+inline std::optional<double> PveUkRageIncoming(PveUkDrakeStage const& drake)
+{
+    auto reset = PveUkRageReset(drake.ResetMs);
+    if (!reset || drake.RageSwingOpportunities != 1 + drake.HorizonMs / *reset ||
+        drake.RageSwingOpportunities < drake.SwingOpportunities || drake.Events.Throws || drake.Events.Strikes ||
+        drake.Events.PhysicalDebuffMs || drake.ThrowStage || drake.StrikeWeaponPercent ||
+        std::none_of(PveUkDrakeSources.begin(), PveUkDrakeSources.end(), [&](auto const& row)
+                     { return row.Source.Entry == 24083 && row.Source.Spawn == drake.Source.Spawn; }))
+        return std::nullopt;
+    auto baseline = drake;
+    baseline.RageSwingOpportunities = baseline.SwingOpportunities;
+    auto ordinary = PveUkDrakeIncoming(baseline);
+    if (!ordinary)
+        return std::nullopt;
+    return *ordinary + 2.0 * drake.ArmoredWhiteMaximum * (drake.RageSwingOpportunities - drake.SwingOpportunities);
+}
+
+inline std::optional<double> PveUkMixedIncoming(PveUkDrakeStage const& first, PveUkDrakeStage const& second)
+{
+    if (first.Guid == second.Guid || first.HorizonMs != second.HorizonMs)
+        return std::nullopt;
+    auto drake = PveUkRageIncoming(first.Source.Entry == 24083 ? first : second);
+    auto handler = PveUkHandlerIncoming(first.Source.Entry == 24083 ? second : first);
+    if (!drake || !handler)
+        return std::nullopt;
+    return *drake + *handler;
+}
+
+// Only the native helper of the rejected caller. A second direct obstacle
+// farther along the route is not permission to start an additional fight.
+inline std::optional<std::uint64_t> PveUkMixedHelper(std::span<PveUkDrakePresence const> scene, std::uint64_t caller,
+                                                     std::uint32_t phase, Milliseconds now)
+{
+    auto selected = SelectPveUkDrakeBlockers(scene, phase, now);
+    if (!caller || !selected || selected->size() != 2)
+        return std::nullopt;
+    auto first = std::find_if(scene.begin(), scene.end(), [&](auto const& row) { return row.Guid == caller; });
+    auto other =
+        std::find_if(scene.begin(), scene.end(), [&](auto const& row) { return row.Helper && row.Guid != caller; });
+    if (first == scene.end() || !first->Direct || first->Helper || other == scene.end() ||
+        !((first->Source.Entry == 24083 && other->Source.Entry == 24082) ||
+          (first->Source.Entry == 24082 && other->Source.Entry == 24083)))
+        return std::nullopt;
+    return other->Guid;
+}
+
+bool IsPveUkRageTargetVerified();
 
 struct PveUkDrakeWatch
 {

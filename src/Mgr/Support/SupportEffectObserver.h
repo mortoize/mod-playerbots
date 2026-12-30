@@ -65,7 +65,9 @@ public:
     void Cancelled(Player* caster, Spell* spell);
     void AuraHit(Player* caster, Spell* spell, Unit* recipient, Aura* aura);
     void ThreatSourceHit(Player* caster, Spell* spell, Unit* recipient, Aura* aura);
-    void ThreatSourceChanged(Unit* recipient, Aura* aura, bool removed);
+    void ThreatSourceChanged(Unit* recipient, Aura* aura, bool removed, bool normalRemoval = false);
+    void RedirectApplied(Player* caster, Spell* spell, std::uintptr_t cookie);
+    bool ActiveRedirect(Player& tank, std::uint32_t root) const;
     std::optional<ThreatProcTicket> TakeThreatProc(Spell* spell);
     void ThreatProcHit(ThreatProcTicket const& ticket, Spell* spell, Unit* recipient, Aura* aura);
     void AuraApplied(Unit* recipient, Aura* aura);

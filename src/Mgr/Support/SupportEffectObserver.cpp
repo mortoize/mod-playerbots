@@ -29,6 +29,8 @@
 #include "SupportCapability.h"
 #include "SupportExecutionPolicy.h"
 #include "ThreatManager.h"
+#include "ThreatRedirectWitness.h"
+#include "WorldSession.h"
 
 namespace PlayerbotPve
 {
@@ -222,6 +224,7 @@ struct SupportEffectObserver::Impl
     PveInterruptAssignments Interrupts;
     std::map<CastKey, PreparedCast> Prepared;
     std::map<CastKey, ObservedCast> Casts;
+    std::map<CastKey, ThreatRedirectWitness> Redirects;
     std::map<AuraKey, ObservedAura> Auras;
     std::map<CastKey, PreparedManaPulse> ManaPreparations;
     std::map<CastKey, PreparedHealPulse> HealPreparations;
@@ -1233,11 +1236,94 @@ void SupportEffectObserver::ThreatSourceHit(Player* caster, Spell* spell, Unit* 
     }
 }
 
-void SupportEffectObserver::ThreatSourceChanged(Unit* recipient, Aura* aura, bool removed)
+void SupportEffectObserver::RedirectApplied(Player* caster, Spell* spell, std::uintptr_t cookie)
+{
+    if (!caster || !caster->GetSession() || !caster->IsInWorld() || !caster->GetGroup() || !spell ||
+        spell->GetCaster() != caster || !cookie || !caster->GetThreatMgr().HasRedirects())
+        return;
+
+    auto id = spell->GetSpellInfo()->Id;
+    auto* unit = ExplicitTarget(*spell);
+    auto* target = unit ? unit->ToPlayer() : nullptr;
+    auto* aura = caster->GetAura(id, caster->GetGUID());
+    if ((id != 34477 && id != 57934) || !target || target == caster || !target->GetSession() || !target->IsInWorld() ||
+        !target->IsAlive() || target->GetGroup() != caster->GetGroup() || target->GetMap() != caster->GetMap() ||
+        !target->InSamePhase(caster) || !aura || NativeCookie(aura) != cookie || aura->IsRemoved() ||
+        aura->GetDuration() <= 0)
+        return;
+
+    // SpellEffects.cpp EffectRedirectThreat uses the explicit target. The registry alone has no recipient API.
+    for (auto const& hit : *spell->GetUniqueTargetInfo())
+    {
+        if (hit.targetGUID != target->GetGUID() || !(hit.effectMask & (1u << EFFECT_0)) ||
+            hit.missCondition != SPELL_MISS_NONE)
+            continue;
+
+        CastKey key{caster->GetGUID().GetRawValue(), id};
+        if (_impl->Redirects.size() < MaximumObservations || _impl->Redirects.contains(key))
+            _impl->Redirects[key] = {caster->GetGroup()->GetGUID().GetRawValue(),
+                                     caster->GetSession()->GetSessionEpoch(),
+                                     target->GetGUID().GetRawValue(),
+                                     target->GetSession()->GetSessionEpoch(),
+                                     id,
+                                     cookie,
+                                     MonotonicNow() + static_cast<Milliseconds>(aura->GetDuration())};
+        return;
+    }
+}
+
+bool SupportEffectObserver::ActiveRedirect(Player& tank, std::uint32_t root) const
+{
+    if (!tank.GetGroup() || !tank.IsAlive() || !tank.IsInWorld() || !tank.GetSession() ||
+        (root != 34477 && root != 57934))
+        return false;
+
+    auto now = MonotonicNow();
+    for (auto* ref = tank.GetGroup()->GetFirstMember(); ref; ref = ref->next())
+    {
+        auto* caster = ref->GetSource();
+        if (!caster || caster == &tank || !caster->GetSession() || !caster->IsAlive() || !caster->IsInWorld() ||
+            caster->GetMap() != tank.GetMap() || !tank.InSamePhase(caster) || caster->GetGroup() != tank.GetGroup() ||
+            !caster->GetThreatMgr().HasRedirects())
+            continue;
+
+        auto found = _impl->Redirects.find({caster->GetGUID().GetRawValue(), root});
+        if (found == _impl->Redirects.end())
+            continue;
+
+        auto const& witness = found->second;
+        auto* aura = caster->GetAura(witness.Aura, caster->GetGUID());
+        if (aura && !aura->IsRemoved() && aura->GetDuration() > 0 &&
+            witness.Matches(tank.GetGroup()->GetGUID().GetRawValue(), caster->GetSession()->GetSessionEpoch(),
+                            tank.GetGUID().GetRawValue(), tank.GetSession()->GetSessionEpoch(), NativeCookie(aura),
+                            now))
+            return true;
+    }
+    return false;
+}
+
+void SupportEffectObserver::ThreatSourceChanged(Unit* recipient, Aura* aura, bool removed, bool normalRemoval)
 {
     if (!recipient || !aura || (aura->GetId() != 34477 && aura->GetId() != 57934) ||
         aura->GetCasterGUID() != recipient->GetGUID())
         return;
+    auto redirect = _impl->Redirects.find({recipient->GetGUID().GetRawValue(), aura->GetId()});
+    if (redirect != _impl->Redirects.end() && (!removed || redirect->second.Cookie == NativeCookie(aura)))
+    {
+        // spell_hunter.cpp and spell_rogue.cpp keep a redirect only for default removal with a live proc.
+        auto proc = aura->GetId() == 34477 ? 35079u : 59628u;
+        Aura* child = normalRemoval ? recipient->GetAura(proc, recipient->GetGUID()) : nullptr;
+        if (removed && child && !child->IsRemoved() && child->GetDuration() > 0 &&
+            recipient->GetThreatMgr().HasRedirects())
+        {
+            redirect->second.Aura = proc;
+            redirect->second.Cookie = NativeCookie(child);
+            redirect->second.Expires = MonotonicNow() + static_cast<Milliseconds>(child->GetDuration());
+        }
+        else
+            _impl->Redirects.erase(redirect);
+    }
+
     auto found = _impl->Casts.find({recipient->GetGUID().GetRawValue(), aura->GetId()});
     if (found == _impl->Casts.end() || (removed && found->second.ThreatSourceCookie != NativeCookie(aura)))
         return;
@@ -1381,6 +1467,7 @@ void SupportEffectObserver::Update(Map* map)
     _impl->ManaPreparations.clear();
     _impl->ThreatPreparations.clear();
     auto now = MonotonicNow();
+    std::erase_if(_impl->Redirects, [now](auto const& entry) { return now >= entry.second.Expires; });
     auto localPlayers = !_impl->Auras.empty() || !_impl->Casts.empty() || !_impl->Prepared.empty()
                             ? LocalPlayers(map)
                             : std::map<std::uint64_t, Player*>{};
@@ -1500,6 +1587,7 @@ void SupportEffectObserver::Clear()
     _impl->Interrupts = {};
     _impl->Prepared.clear();
     _impl->Casts.clear();
+    _impl->Redirects.clear();
     _impl->Auras.clear();
     _impl->ManaPreparations.clear();
     _impl->ThreatPreparations.clear();

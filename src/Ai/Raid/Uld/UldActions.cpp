@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <list>
+#include <optional>
 #include <tuple>
 
 #include "AiObjectContext.h"
@@ -33,6 +34,7 @@
 #include "ScriptedCreature.h"
 #include "ServerFacade.h"
 #include "Spell.h"
+#include "SpellAuraEffects.h"
 #include "SpellAuras.h"
 #include "SupportExecutionPolicy.h"
 #include "TankAssistStrategy.h"
@@ -40,6 +42,7 @@
 #include "UldBossHelper.h"
 #include "UldMimironPolicy.h"
 #include "UldScripts.h"
+#include "UldTankPolicy.h"
 #include "UldVaporPolicy.h"
 #include "UldYoggPolicy.h"
 #include "Unit.h"
@@ -1447,59 +1450,129 @@ bool AuriayaFallFromFloorAction::isUseful()
     return auriayaFallFromFloorTrigger.IsActive();
 }
 
-bool HodirMoveSnowpackedIcicleAction::isUseful()
+namespace
 {
-    // Check boss and it is alive
-    Unit* boss = AI_VALUE2(Unit*, "find target", "hodir");
-    if (!boss || !boss->IsAlive())
-        return false;
+using HodirPoint = std::array<float, 3>;
 
-    // Check if boss is casting Flash Freeze
-    if (!boss->HasUnitState(UNIT_STATE_CASTING) || !boss->FindCurrentSpellBySpellId(SPELL_FLASH_FREEZE))
-        return false;
-
-    // Find the nearest Snowpacked Icicle Target
-    Creature* target = bot->FindNearestCreature(NPC_SNOWPACKED_ICICLE, 100.0f);
-    if (!target)
-        return false;
-
-    // Check that bot is stacked on Snowpacked Icicle
-    if (bot->GetDistance2d(target->GetPositionX(), target->GetPositionY()) <= 5.0f)
-        return false;
-
+bool ClearHodirPath(Player& player, PlayerbotPve::PveGroundPathObservation const& path)
+{
+    // npc_ulduar_icicle: second-stage falls 62457/65370 hit for 4/7 yards.
+    // 33174 is the actual post-impact snowdrift, never the incoming 33173.
+    for (uint32 id : {33169u, 33173u})
+    {
+        std::list<Creature*> icicles;
+        player.GetCreatureListWithEntryInGrid(icicles, id, path.Length + 12);
+        for (auto* ice : icicles)
+        {
+            if (!ice->IsAlive() || !ice->InSamePhase(&player) || ice->GetDisplayId() == 11686)
+                continue;
+            // The packed icicle remains visible briefly after impact.
+            // A live drift at the same spot proves its fall already resolved.
+            if (id == 33173)
+                if (auto* drift = ice->FindNearestCreature(NPC_SNOWPACKED_ICICLE, 1);
+                    drift && drift->HasAura(65705) && drift->GetExactDist(ice) < 1)
+                    continue;
+            auto prev = path.Start;
+            for (auto const& next : path.Points)
+            {
+                if (prev[0] == next[0] && prev[1] == next[1])
+                    continue;
+                if (!UldTank::SafeFromIce(prev[0] - ice->GetPositionX(), prev[1] - ice->GetPositionY(),
+                                          next[0] - prev[0], next[1] - prev[1], id == 33169 ? 5.0f : 8.0f))
+                    return false;
+                prev = next;
+            }
+        }
+    }
     return true;
 }
+}  // namespace
+
+bool HodirMoveSnowpackedIcicleAction::isUseful() { return HodirNearSnowpackedIcicleTrigger(botAI).IsActive(); }
 
 bool HodirMoveSnowpackedIcicleAction::Execute(Event /*event*/)
 {
-    Creature* target = bot->FindNearestCreature(NPC_SNOWPACKED_ICICLE, 100.0f);
-    if (!target)
+    if (!isUseful())
         return false;
-
-    return MoveTo(target->GetMapId(), target->GetPositionX(), target->GetPositionY(), target->GetPositionZ(), false,
-                  false, false, true, MovementPriority::MOVEMENT_NORMAL, true);
+    auto* boss = bot->GetInstanceScript()->GetCreature(7);
+    auto* cast = boss ? boss->FindCurrentSpellBySpellId(SPELL_FLASH_FREEZE) : nullptr;
+    if (!cast)
+        return false;
+    int left = cast->GetCastTimeRemaining();
+    std::list<Creature*> shelters;
+    bot->GetCreatureListWithEntryInGrid(shelters, NPC_SNOWPACKED_ICICLE, 80);
+    std::optional<HodirPoint> chosen;
+    float best = 100;
+    for (auto* drift : shelters)
+    {
+        if (!drift->IsAlive() || !drift->InSamePhase(bot))
+            continue;
+        auto* source = drift->GetAura(65705);
+        if (!source)
+            continue;
+        auto distance = bot->GetExactDist(drift);
+        if (distance <= 7 && bot->HasAura(62464) &&
+            UldTank::ReachShelter(0, bot->GetSpeed(MOVE_RUN), left, source->GetDuration(), true))
+        {
+            if (bot->isMoving())
+                bot->StopMoving();
+            // Preserve a last pulse at the cast boundary, allow normal healing beforehand.
+            return left <= 1000;
+        }
+        if (distance <= 1)
+            continue;
+        // Approach the inner safe area instead of insisting on the exact
+        // centre. 65705 is registered by creature_template_addon for 33174.
+        float angle = drift->GetAngle(bot);
+        float offset = distance > 7 ? 5.0f : 0;
+        HodirPoint goal{drift->GetPositionX() + offset * std::cos(angle),
+                        drift->GetPositionY() + offset * std::sin(angle), drift->GetPositionZ()};
+        auto path = PlayerbotPve::ObservePveGroundPath(*bot, goal);
+        if (!path || path->Length >= best || !ClearHodirPath(*bot, *path) ||
+            !UldTank::ReachShelter(path->Length, bot->GetSpeed(MOVE_RUN), left, source->GetDuration(), false))
+            continue;
+        best = path->Length;
+        chosen = goal;
+    }
+    return chosen && MoveTo(603, (*chosen)[0], (*chosen)[1], (*chosen)[2], false, false, false, true,
+                            MovementPriority::MOVEMENT_FORCED);
 }
 
 bool HodirBitingColdJumpAction::Execute(Event /*event*/)
 {
-    if (!isUseful() || bot->isMoving() || bot->IsFalling() || bot->HasUnitState(UNIT_STATE_NOT_MOVE) ||
-        bot->IsNonMeleeSpellCast(false))
+    if (!isUseful() || bot->isMoving() || bot->HasUnitState(UNIT_STATE_NOT_MOVE) || bot->IsNonMeleeSpellCast(false))
         return false;
-    auto* boss = AI_VALUE2(Unit*, "find target", "hodir");
-    if (!boss)
+    auto* boss = bot->GetInstanceScript()->GetCreature(7);
+    auto* cold = bot->GetAuraEffect(SPELL_BITING_COLD_PLAYER_AURA, EFFECT_0, bot->GetGUID());
+    if (!boss || !cold)
         return false;
-    // boss_hodir.cpp reduces one stack per pair of moving ticks. Stay
-    // tangential to the boss and yield to Flash Freeze shelter movement.
-    auto angle = boss->GetAngle(bot);
-    for (float turn : {1.57f, -1.57f})
+    bool melee = PlayerbotAI::IsTank(bot) || PlayerbotAI::IsMelee(bot);
+    float speed = bot->GetSpeed(melee ? MOVE_RUN_BACK : (bot->IsWalking() ? MOVE_WALK : MOVE_RUN));
+    float distance = UldTank::ColdDistance(speed, cold->GetPeriodicTimer(), cold->GetAmplitude());
+    if (!distance)
+        return false;
+
+    // A chord keeps melee inside native reach. Backpedal uses the actual
+    // PointMovementGenerator speed; no walk flag, aura or spline speed edits.
+    float radius = boss->GetExactDist2d(bot);
+    float limit = melee ? boss->GetMeleeRange(bot) - 0.25f : 35.0f;
+    float desired = melee ? limit : std::clamp(radius, 12.0f, limit);
+    if (radius < 1 || distance >= radius + desired || distance < std::abs(radius - desired))
+        return false;
+    float cosine = (radius * radius + desired * desired - distance * distance) / (2 * radius * desired);
+    float arc = std::acos(std::clamp(cosine, -1.0f, 1.0f));
+    if (melee && arc > 1.65f)
+        return false;
+    for (float sign : {1.0f, -1.0f})
     {
-        float distance = PlayerbotAI::IsTank(bot) ? 3.0f : 5.0f;
-        std::array point{bot->GetPositionX() + distance * std::cos(angle + turn),
-                         bot->GetPositionY() + distance * std::sin(angle + turn), bot->GetPositionZ()};
-        auto path = PlayerbotPve::ObservePveGroundPath(*bot, point);
-        if (!path || path->Length > distance + 1.0f)
+        float angle = boss->GetAngle(bot) + sign * arc;
+        float x = boss->GetPositionX() + desired * std::cos(angle);
+        float y = boss->GetPositionY() + desired * std::sin(angle);
+        float z = bot->GetMap()->GetHeight(bot->GetPhaseMask(), x, y, bot->GetPositionZ() + 3, true, 6);
+        auto path = PlayerbotPve::ObservePveGroundPath(*bot, {x, y, z});
+        if (!path || path->Length < distance - 0.1f || path->Length > distance + 1 || !ClearHodirPath(*bot, *path))
             continue;
-        return MoveTo(603, point[0], point[1], point[2], false, false, false, true, MovementPriority::MOVEMENT_COMBAT);
+        return MoveTo(603, x, y, z, false, false, false, true, MovementPriority::MOVEMENT_COMBAT, false, melee);
     }
     return false;
 }

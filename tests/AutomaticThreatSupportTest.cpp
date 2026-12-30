@@ -491,6 +491,16 @@ TEST_F(AutomaticThreatSupportNativeTest, MapUpdateAssignsOneBotToTheActualHumanT
     EXPECT_EQ(UpdateAndTasks().size(), 1u);
 }
 
+TEST_F(AutomaticThreatSupportNativeTest, OrdinaryHunterYieldsToTheAssignedOpenerWithoutSpending)
+{
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    auto& backup = *_ais[1];
+    ASSERT_NE(tasks.front().Token.Actor.Guid, backup.GetBot()->GetGUID().GetRawValue());
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(backup, 34477, _players.back()));
+    EXPECT_EQ(backup.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(34477)), 0u);
+}
+
 TEST_F(AutomaticThreatSupportNativeTest, AssignedActionRefusesVictimChangeAndAnExistingRedirectWithoutSpending)
 {
     auto tasks = UpdateAndTasks();

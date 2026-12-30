@@ -90,6 +90,13 @@ std::optional<PveGroundPathObservation> ObserveGroundPath(Player& player, std::a
         !map->GetMapCollisionData().GetMMapData().GetNavMeshQuery())
         return fail("ground-native-datasets");
     PathGenerator path(&player);
+    // Detour smoothing can overshoot a nearby corner and double back on the Onyxia descent.
+    // Use native portal corners for short interior legs. Check every yard against the floor and
+    // climb predicate as well as each complete segment against collision before spline dispatch.
+    bool const corners = !corpseReturn && !raidApproach && map->GetId() == 249 &&
+                         player.GetExactDist(destination[0], destination[1], destination[2]) <= 12.0f;
+    if (corners)
+        path.SetUseStraightPath(true);
     // Keep the original complete-path, ground, climb and LOS rules.
     path.SetPathLengthLimit(maximumLength);
     if (!path.CalculatePath(destination[0], destination[1], destination[2], false))
@@ -172,7 +179,8 @@ std::optional<PveGroundPathObservation> ObserveGroundPath(Player& player, std::a
         if (!std::isfinite(segmentLength) || result.Length + segmentLength > maximumLength)
             return fail("ground-length");
         if (current != previous &&
-            !path.IsWalkableClimb(previous[0], previous[1], previous[2], current[0], current[1], current[2]))
+            ((corners && segmentLength > 1.0f) ||
+             !path.IsWalkableClimb(previous[0], previous[1], previous[2], current[0], current[1], current[2])))
         {
             // PathGenerator documents this predicate for short distances. A smoothed native
             // stair segment can span several yards and fail only its unit-height limit.
@@ -310,10 +318,14 @@ std::optional<PveGroundPathObservation> ObserveRouteStep(Player& player, std::ar
     }
     // For a six-yard step the first three probes used to request the same expensive native path.
     float previousProbe = 0;
-    for (float distance : {30.0f, 20.0f, 10.0f, 5.0f, 2.0f, 1.0f})
+    for (float distance : {30.0f, 20.0f, 10.0f, 5.0f, 4.0f, 3.0f, 2.0f, 1.5f, 1.0f})
     {
+        // The narrow Onyxia descent can reject five yards for slope and round one below the minimum.
+        if ((distance == 4.0f || distance == 3.0f || distance == 1.5f) &&
+            (map->GetId() != 249 || corpseReturn || raidApproach))
+            continue;
         float remaining = std::min({distance, total, maximumStep});
-        if (raidApproach && remaining == previousProbe)
+        if (remaining == previousProbe)
             continue;
         previousProbe = remaining;
         previous = {player.GetPositionX(), player.GetPositionY(), player.GetPositionZ()};

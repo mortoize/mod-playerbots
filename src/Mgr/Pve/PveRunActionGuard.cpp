@@ -23,6 +23,7 @@
 #include "MovementActions.h"
 #include "NativeMapParty.h"
 #include "NativeResurrectRequest.h"
+#include "NewRpgAction.h"
 #include "PetsAction.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
@@ -179,7 +180,7 @@ bool IsDirectHostileNpcSpell(Player& player, SpellInfo const& info, Unit* target
 // Spell.cpp: SearchAreaTargets and WorldObjectSpellAreaTargetCheck include native
 // combat reach for player -> creature source-area effects. Checking centres against
 // the DBC radius alone misses large idle creatures. Inspect only current map cells.
-struct UkMageAreaCheck
+struct UkAreaCheck
 {
     PlayerbotAI& Ai;
     Acore::WorldObjectSpellAreaTargetCheck& InArea;
@@ -217,7 +218,7 @@ struct UkMageAreaCheck
     }
 };
 
-bool AllowUkMageArea(PlayerbotAI& ai, SpellInfo const& info)
+bool AllowUkArea(PlayerbotAI& ai, SpellInfo const& info)
 {
     auto* player = ai.GetBot();
     auto root = sSpellMgr->GetFirstSpellInChain(info.Id);
@@ -236,33 +237,54 @@ bool AllowUkMageArea(PlayerbotAI& ai, SpellInfo const& info)
                                                      (effect.Effect && effect.TriggerSpell);
                                           }))
         return true;
-    // Ground, delayed, chained, cone and triggered effects cannot be proven from
-    // this pre-cast point. Only instant caster-centred direct damage is admitted.
+    // Ground, delayed, chained and triggered effects cannot be proven from
+    // this pre-cast point. Only checked instant caster-centred effects are admitted.
     if (chain || info.IsChanneled() || info.CalcCastTime() || info.Speed > 0 || !IsPveRunWaiting(ai))
         return false;
     float radius = 0;
-    bool damage = false;
+    bool damagingOrHostile = false;
+    bool const warrior = info.SpellFamilyName == SPELLFAMILY_WARRIOR;
     for (auto const& effect : info.Effects)
     {
         if (!effect.Effect)
             continue;
-        if (effect.TargetA.GetTarget() != TARGET_SRC_CASTER ||
-            effect.TargetB.GetTarget() != TARGET_UNIT_SRC_AREA_ENEMY || effect.TriggerSpell ||
-            (effect.Effect != SPELL_EFFECT_SCHOOL_DAMAGE &&
-             !(effect.Effect == SPELL_EFFECT_APPLY_AURA && effect.ApplyAuraName == SPELL_AURA_MOD_ROOT)))
+        bool const source =
+            effect.TargetA.GetTarget() == TARGET_SRC_CASTER && effect.TargetB.GetTarget() == TARGET_UNIT_SRC_AREA_ENEMY;
+        // For Shockwave check the entire enclosing circle even if the player turns before dispatch.
+        bool const wave = warrior && info.Id == 46968 && effect.TargetA.GetTarget() == TARGET_UNIT_CONE_ENEMY_104 &&
+                          !effect.TargetB.GetTarget();
+        // SpellEffects::EffectSchoolDMG reads the untargeted third effect as the AP coefficient.
+        if (warrior && info.Id == 46968 && &effect == &info.Effects[EFFECT_2] && effect.Effect == SPELL_EFFECT_DUMMY &&
+            !effect.TargetA.GetTarget() && !effect.TargetB.GetTarget() && !effect.TriggerSpell)
+            continue;
+        if ((!source && !wave) || effect.TriggerSpell)
+            return false;
+        if (effect.Effect == SPELL_EFFECT_SCHOOL_DAMAGE)
+            damagingOrHostile = true;
+        else if (effect.Effect == SPELL_EFFECT_APPLY_AURA)
+        {
+            if (warrior &&
+                (effect.ApplyAuraName == SPELL_AURA_MOD_MELEE_HASTE ||
+                 effect.ApplyAuraName == SPELL_AURA_MOD_ATTACK_POWER || effect.ApplyAuraName == SPELL_AURA_MOD_TAUNT ||
+                 effect.ApplyAuraName == SPELL_AURA_MOD_DECREASE_SPEED ||
+                 (wave && effect.ApplyAuraName == SPELL_AURA_MOD_STUN)))
+                damagingOrHostile = true;
+            else if (effect.ApplyAuraName != SPELL_AURA_MOD_ROOT)
+                return false;
+        }
+        else
             return false;
         auto native = effect.CalcRadius(player);
         if (!std::isfinite(native) || native <= 0 || native > 30)
             return false;
         radius = std::max(radius, native);
-        damage |= effect.Effect == SPELL_EFFECT_SCHOOL_DAMAGE;
     }
-    if (!damage)
+    if (!damagingOrHostile)
         return false;
     Acore::WorldObjectSpellAreaTargetCheck inArea(radius, player, player, player, &info, TARGET_CHECK_ENEMY, nullptr,
                                                   Acore::WorldObjectSpellAreaTargetSearchReason::Area,
                                                   TARGET_REFERENCE_TYPE_SRC);
-    UkMageAreaCheck check{ai, inArea};
+    UkAreaCheck check{ai, inArea};
     Cell::VisitObjects(player->GetPositionX(), player->GetPositionY(), player->FindMap(), check,
                        radius + SPELL_SEARCHER_COMPENSATION);
     return check.Found && !check.Unsafe;
@@ -337,9 +359,10 @@ bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
     auto const* info = sSpellMgr->GetSpellInfo(spell);
     if (player->IsAlive() && player->IsInCombat())
     {
-        if (player->getClass() == CLASS_MAGE && player->FindMap() && player->GetMapId() == 574 &&
-            player->GetInstanceId() &&
-            (!info || (info->SpellFamilyName == SPELLFAMILY_MAGE && !AllowUkMageArea(ai, *info))))
+        if ((player->getClass() == CLASS_MAGE || player->getClass() == CLASS_WARRIOR) && player->FindMap() &&
+            player->GetMapId() == 574 && player->GetInstanceId() &&
+            (!info || ((info->SpellFamilyName == SPELLFAMILY_MAGE || info->SpellFamilyName == SPELLFAMILY_WARRIOR) &&
+                       !AllowUkArea(ai, *info))))
             return false;
         if (info && player->getClass() == CLASS_WARRIOR)
         {
@@ -398,6 +421,10 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
     {
         if (player->FindMap() && player->GetInstanceId())
         {
+            // The noncombat engine can still be active on the tick a party member enters combat.
+            // Keep outdoor status, destination selection and travel out of an owned instance.
+            if (dynamic_cast<NewRpgBaseAction*>(&action) || dynamic_cast<StartRpgDoQuestAction*>(&action))
+                return false;
             if (dynamic_cast<ReachMeleeAction*>(&action) && HoldPveForgeChase(ai, action.GetTarget()))
                 return false;
             if (dynamic_cast<AttackAction*>(&action))

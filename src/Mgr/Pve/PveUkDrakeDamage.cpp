@@ -9,6 +9,7 @@
 #include <cmath>
 #include <iterator>
 
+#include "ConditionMgr.h"
 #include "Creature.h"
 #include "DBCStructure.h"
 #include "Map.h"
@@ -79,9 +80,9 @@ bool HandlerCasts(Creature& source)
             timer.min == 2000 && timer.max == 3000 && timer.repeatMin == 8000 && timer.repeatMax == 9500)
             bit = 4;
         if (row.event_id == 19 && spell == 43664 && row.event.type == SMART_EVENT_FRIENDLY_MISSING_BUFF &&
-            row.target.type == SMART_TARGET_ACTION_INVOKER && timer.min == 43664 && timer.max == 100 &&
-            timer.repeatMin == 15000 && timer.repeatMax == 21000 &&
-            row.action.cast.castFlags == SMARTCAST_AURA_NOT_PRESENT)
+            row.target.type == SMART_TARGET_ACTION_INVOKER && !row.event.missingBuff.onlyInCombat &&
+            row.event.missingBuff.spell == 43664 && row.event.missingBuff.radius == 100 && timer.repeatMin == 15000 &&
+            timer.repeatMax == 21000 && row.action.cast.castFlags == SMARTCAST_AURA_NOT_PRESENT)
             bit = 8;
         if (!bit || (seen & bit))
             return false;
@@ -90,6 +91,31 @@ bool HandlerCasts(Creature& source)
     return seen == 15;
 }
 }  // namespace
+
+// SmartAI event 19 selects a friendly combatant within 100 yards. This
+// is an invoker, not necessarily the aura target. Spell::SelectImplicitNearbyTargets
+// searches from the caster for db_world conditions (13,3,43664), 20 yards.
+bool IsPveUkRageTargetVerified()
+{
+    auto const* info = sSpellMgr->GetSpellInfo(43664);
+    if (!info || info->GetMaxRange(true) != 20.0f || info->GetMaxRange(false) != 20.0f)
+        return false;
+    for (unsigned index = 0; index < 2; ++index)
+    {
+        auto const& effect = info->Effects[index];
+        auto const* list = effect.ImplicitTargetConditions;
+        if (effect.TargetA.GetTarget() != TARGET_UNIT_NEARBY_ENTRY || effect.TargetB.GetTarget() || !list ||
+            list->size() != 1)
+            return false;
+        auto const* row = list->front();
+        if (!row || row->SourceType != CONDITION_SOURCE_TYPE_SPELL_IMPLICIT_TARGET || row->SourceEntry != 43664 ||
+            row->SourceGroup != 3 || row->ConditionType != CONDITION_OBJECT_ENTRY_GUID ||
+            row->ConditionValue1 != TYPEID_UNIT || row->ConditionValue2 != 24083 || row->ConditionValue3 ||
+            row->ConditionTarget || row->ReferenceId || row->NegativeCondition || row->ScriptId)
+            return false;
+    }
+    return true;
+}
 
 bool IsPveUnriddenUkDrake(Creature const& source)
 {
@@ -175,7 +201,9 @@ std::optional<PveUkDrakeStage> ObservePveUkDrakeStage(Creature& source, Player& 
         rend->Effects[0].BasePoints != 42 || rend->Effects[0].DieSides != 1 || rend->Effects[0].RealPointsPerLevel ||
         rend->Effects[0].ApplyAuraName != SPELL_AURA_PERIODIC_DAMAGE || rend->Effects[0].Amplitude != 3000 ||
         rend->GetDuration() != 15000 || rage->Effects[0].ApplyAuraName != SPELL_AURA_MOD_MELEE_HASTE ||
-        rage->Effects[0].BasePoints != 69 || rage->Effects[0].DieSides != 1 || rage->GetDuration() != 15000)
+        rage->Effects[0].BasePoints != 69 || rage->Effects[0].DieSides != 1 || rage->GetDuration() != 15000 ||
+        rage->Effects[0].RealPointsPerLevel || rage->Effects[1].ApplyAuraName != SPELL_AURA_PERIODIC_DAMAGE ||
+        rage->Effects[1].Amplitude != 2000 || rage->Effects[1].BasePoints != 332 || rage->Effects[1].DieSides != 35)
         return std::nullopt;
     auto fire = ObservePveNpcFireSpellDamageStage(source, tank, *breath, EFFECT_0);
     // SpellInfo.cpp CalcValue, deterministic die=1 and per-creature-level scaling.
@@ -192,7 +220,12 @@ std::optional<PveUkDrakeStage> ObservePveUkDrakeStage(Creature& source, Player& 
     // Independent full-window sensitivity to a handler buff. Do not double-apply active haste
     // or count the drake's self-damage as DPS credit.
     if (handlerPresent && !source.HasAura(43664))
-        result.RageSwingOpportunities = 1 + horizon / std::max(1u, static_cast<unsigned>(result.ResetMs / 1.70f));
+    {
+        auto reset = PveUkRageReset(result.ResetMs);
+        if (!reset || interval->SpeedMultiplier != 1.0f || interval->NativeIntervalFieldMs != result.ResetMs)
+            return std::nullopt;
+        result.RageSwingOpportunities = 1 + horizon / *reset;
+    }
     return result;
 }
 }  // namespace PlayerbotPve

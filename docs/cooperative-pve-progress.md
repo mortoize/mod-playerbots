@@ -1,12 +1,12 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2026-12-30 20:17 UTC
+Frissítve 2026-12-30 20:41 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1247 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 44 célzott harci teszt, három külön útvonal- és máguspróba és két Onyxia-próba sikerült. A kilenc Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1269 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 47 célzott harci teszt, három külön útvonal- és képességpróba és két Onyxia-próba sikerült. A kilenc Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
-- Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a belső lejtő első lépését. A portálpróbában 10/10 és 25/25 bot jutott be.
+- Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
 - Az első Forge Master elesett, mind az öt bot túlélte a próbát. A normál és heroic automatikus sorba állítás, a teljes dungeon- és raidútvonalak, a vegyes csapatok, a helyreállítás és a tartós terhelés végső elfogadása nyitott.
 
@@ -96,6 +96,16 @@ Az ICC ágyúhajóin a botnak használható rakétacsomag és elérhető fedélz
 A Vaultban Emalon és Toravon célpontválasztása, a Ruby Sanctumban a portálok és a tisztítások, Ulduarban a gőzök, a szemnyaláb, a hideg, a tankváltások, Yogg-Saron és Mimiron kezelése változott. A botok saját varázslatait, mozgását és a szerver eredeti eseményeit használjuk. Mimiron lézerének rövid előrejelzése közelítés. A mágneses mag megszerzése és alkalmazása, valamint a teljes harci próbák még hiányoznak.
 
 A korábbi háromkohós próba négy harc után öt élő bottal elakadt. A szerver az ötödik bot kezdőpontját 0,446 yarddal távolabb találta. Az új ellenőrzés kizárólag álló, harcon kívüli, élő karakter esetén enged legfeljebb fél yard eltérést Utgarde Keepben, ellenőrzött talajjal, emelkedéssel és látóvonallal. Az ismétlődő változatlan terephiba a háromkohós próbát egy perc után sikertelenül lezárja.
+
+## Harci kiosztás, járőrök és felzárkózás
+
+Ha a szerver igazolja, hogy a kijelölt tankvédelem el sem indult, ugyanarra a helyzetre a következő jogosult bot kerülhet sorra. A feladat, a célpont és a munkamenet azonosítása kötelező. Hiányzó visszajelzés vagy már elkezdett varázslat esetén a modul nem indít vakon második védelmet. Az emberi tank próbájában a Guardian Spirit visszavonása után a második pap Pain Suppressionnel védte a tankot. Az MD és a Tricks esetén ugyanarra a tankra azonos képességet használó játékos tényleges találatát és aktív hatását is figyeljük. A megfigyelés indulása előtti célpontot nem találgatjuk.
+
+Hodirnál két hidegellenőrzéshez méretezzük az utat. Kologarn tízfős változatában a hatás egyszeres, a huszonöt fős változatban a második rétegnél tiszta tankot keresünk. A döntések teszteltek, teljes Ulduar-harc még nem futott.
+
+Utgarde Keepben az előző önálló szerverpróba négy műhelyharc és hat ellenfél után öt élő bottal megállt. A 125899-es munkásra a tank nem látott rá. A lemaradt mágus helyét külön tereptesztté alakítottuk. A javítás a tényleges támadási sugáron kívül csak távolodó felzárkózást enged álló munkás mellett. A harcos négy területi képességét nyugodt ellenfél közelében és tiszta környezetben is vizsgáltuk. A szabadtéri célkeresést a foglalt csapat harcba lépésekor is tiltjuk.
+
+Az idomár és sárkánya együttes sebzését, a gyorsítást, a lépcső előtti őröket és Keleseth járőrútját is figyeli a modul. Kettőnél több várható kilökésnél a mozgástér igazolása még hiányzik. Az Onyxia előtti őrök felmérése tankot javasol, a harc indítása és a királynő legyőzése még nincs igazolva. A bejárattól a négy őr kijelölt helyén keresztül Onyxia helyéig az üres pályán mindkét nehézségnél 112 natív részútvonalat ellenőrzött újra a teszt. A rövid belső útvonalakon a szerver simított kanyarja túl hosszú lehetett, ezért ezeken a navigációs háló töréspontjait használjuk a teljes ütközés- és talajellenőrzéssel.
 
 ## Ötfős és raidcsapatok
 

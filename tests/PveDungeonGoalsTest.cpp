@@ -6,6 +6,8 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
+
 #include "InstanceScript.h"
 #include "PveDungeonGoals.h"
 #include "PveOnyxiaRoute.h"
@@ -264,6 +266,106 @@ TEST(PveDungeonGoalsTest, DrakeContactsRejectMissingDuplicateOrResurrectingRoomG
     EXPECT_FALSE(SelectPveUkDrakeBlockers(actors, 1, 2000));
 }
 
+TEST(PveDungeonGoalsTest, MixedDrakeRequiresExactlyTheCallerAndItsActualOppositeHelper)
+{
+    std::vector<PveUkDrakePresence> actors;
+    for (auto const& row : PveUkDrakeSources)
+        actors.push_back({row.Source, row.Source.Spawn, false, false, std::nullopt});
+    auto& drake = actors[4];
+    auto& handler = actors[5];
+    drake.Direct = handler.Direct = true;
+    EXPECT_FALSE(PveUkMixedHelper(actors, drake.Guid, 1, 2000));
+    handler.Helper = true;
+    EXPECT_EQ(PveUkMixedHelper(actors, 125953, 1, 2000), std::optional<std::uint64_t>{1971381});
+    handler.Helper = false;
+    drake.Helper = true;
+    EXPECT_EQ(PveUkMixedHelper(actors, 1971381, 1, 2000), std::optional<std::uint64_t>{125953});
+    actors.front().Helper = true;
+    EXPECT_FALSE(PveUkMixedHelper(actors, handler.Guid, 1, 2000));
+    handler.Direct = false;
+    actors.front().Direct = true;
+    actors.front().Helper = false;
+    EXPECT_FALSE(PveUkMixedHelper(actors, actors.front().Guid, 1, 2000));
+    actors.front().Direct = false;
+    handler.Direct = true;
+    actors.back().Guid = 0;
+    EXPECT_FALSE(PveUkMixedHelper(actors, handler.Guid, 1, 2000));
+    actors.back().Respawn = PveNativeRespawnObservation{actors.back().Source, 1, 2000, 100, 103};
+    EXPECT_FALSE(PveUkMixedHelper(actors, handler.Guid, 2, 2000));
+    EXPECT_FALSE(PveUkMixedHelper(actors, handler.Guid, 1, 3000));
+}
+
+TEST(PveDungeonGoalsTest, MixedDrakeChargesHasteAndBothFullStagesIncludingEarlyPrefix)
+{
+    EXPECT_FALSE(PveUkRageReset(1));
+    // Float reconstruction yields 1999.9998779 ms before the first truncation.
+    EXPECT_EQ(PveUkRageReset(2000), std::optional{1175u});
+    PveUkDrakeStage drake{
+        {24083, 125953}, 8, 5500, *CountPveUkDrakeEvents(24083, 5500), 2000, 3, 5, 100, 300, 50, 20, 0, 30, 0};
+    PveUkDrakeStage handler{
+        {24082, 1971381}, 9, 5500, *CountPveUkDrakeEvents(24082, 5500), 2000, 3, 3, 100, 300, 0, 0, 200, 0, 100};
+    EXPECT_EQ(PveUkRageIncoming(drake), std::optional{1400.0});
+    EXPECT_EQ(PveUkMixedIncoming(drake, handler), std::optional{2600.0});
+    EXPECT_EQ(PveUkMixedIncoming(handler, drake), std::optional{2600.0});
+    handler.Guid = 8;
+    EXPECT_FALSE(PveUkMixedIncoming(drake, handler));
+    handler.Guid = 9;
+    drake.RageSwingOpportunities = 3;
+    EXPECT_FALSE(PveUkMixedIncoming(drake, handler));
+    drake = {{24083, 125953}, 8, 1176, *CountPveUkDrakeEvents(24083, 1176), 2000, 1, 2, 100, 100, 0, 0, 0, 30, 0};
+    EXPECT_FALSE(PveUkMixedIncoming(drake, handler));
+    handler = {{24082, 1971381}, 9, 1176, *CountPveUkDrakeEvents(24082, 1176), 2000, 1, 1, 100, 100, 0, 0, 100, 0, 100};
+    EXPECT_EQ(PveUkMixedIncoming(drake, handler), std::optional{800.0});
+    drake.Source.Spawn = 1971380;
+    EXPECT_FALSE(PveUkMixedIncoming(drake, handler));
+}
+
+TEST(PveDungeonGoalsTest, PostForgeHandlerChargesThrowStrikeAndWhiteWithoutDrakeAbilityCredit)
+{
+    EXPECT_TRUE(IsPveUkHandler(24082, 1971385));
+    EXPECT_FALSE(IsPveUkHandler(24083, 1971385));
+    EXPECT_FALSE(IsPveUkHandler(24082, 1971380));
+    PveUkDrakeStage stage{
+        {24082, 1971381}, 42, 5500, *CountPveUkDrakeEvents(24082, 5500), 2000, 3, 3, 100, 300, 0, 0, 200, 0, 100};
+    EXPECT_EQ(PveUkHandlerIncoming(stage), std::optional{1200.0});
+    EXPECT_FALSE(PveUkDrakeIncoming(stage));
+    stage.Events.PhysicalDebuffMs = 0;
+    EXPECT_FALSE(PveUkHandlerIncoming(stage));
+    stage.Events.PhysicalDebuffMs = 3500;
+    stage.ThrowStage = 201;
+    EXPECT_FALSE(PveUkHandlerIncoming(stage));
+    stage.ThrowStage = 200;
+    stage.Events.Breaths = 1;
+    EXPECT_FALSE(PveUkHandlerIncoming(stage));
+    stage.Events.Breaths = 0;
+    stage.Source.Spawn = 125948;
+    EXPECT_FALSE(PveUkHandlerIncoming(stage));
+}
+
+TEST(PveDungeonGoalsTest, StairCallerOnlyIncludesActualHelpersAndChargesTwoBlinds)
+{
+    std::vector<PveUkDrakePresence> actors;
+    for (auto const& row : PveUkDrakeSources)
+        actors.push_back({row.Source, row.Source.Spawn, false, false, std::nullopt});
+    EXPECT_FALSE(PveUkStairContacts(actors, 126030, 1, 2000));
+    actors[10].Direct = actors[11].Direct = true;
+    auto contacts = PveUkStairContacts(actors, 126030, 1, 2000);
+    ASSERT_TRUE(contacts);
+    EXPECT_EQ(*contacts, (std::vector<std::uint64_t>{126030}));
+    actors[11].Helper = actors[12].Helper = true;
+    contacts = PveUkStairContacts(actors, 126030, 1, 2000);
+    ASSERT_TRUE(contacts);
+    EXPECT_EQ(*contacts, (std::vector<std::uint64_t>{126030, 126031, 126040}));
+    actors[13].Helper = true;
+    EXPECT_FALSE(PveUkStairContacts(actors, 126030, 1, 2000));
+    actors[13].Helper = false;
+    actors.front().Guid = 0;
+    EXPECT_FALSE(PveUkStairContacts(actors, 126030, 1, 2000));
+    EXPECT_EQ(PveUkRoomHorizon(8000, 2000, 2, 0, 2), std::optional{18000u});
+    EXPECT_FALSE(PveUkRoomHorizon(8000, 2000, 3, 1, 2));
+    EXPECT_FALSE(PveUkRoomHorizon(8000, 2000, 3, 0, 3));
+}
+
 TEST(PveDungeonGoalsTest, RoomLeaderEngagesFourWhileMemberNeedsItsOwnAssistanceScan)
 {
     std::vector<PveUkDrakePresence> actors;
@@ -320,6 +422,8 @@ TEST(PveDungeonGoalsTest, RoomDaggerBombBlindAndIronhelmUseIndependentNormalTime
     PveUkRoomPressure guard{{23956, 126032}, 2000, 100, 1000, 50};
     EXPECT_EQ(guard.Damage(4500), std::optional{3450.0});
     guard.Source.Spawn = 126030;
+    EXPECT_EQ(guard.Damage(4500), std::optional{3450.0});
+    guard.Source.Spawn = 126040;
     EXPECT_FALSE(guard.Damage(4500));
 }
 
@@ -344,6 +448,25 @@ TEST(PveDungeonGoalsTest, DalronnRescuePrioritizesHealerThenUncoveredThenStableG
     EXPECT_FALSE(free.PreferTo({8, true, false}));
     EXPECT_FALSE(damage.PreferTo(healer));
     EXPECT_FALSE(UkDuo::MinionPriority{}.PreferTo(damage));
+}
+
+TEST(PveDungeonGoalsTest, PrincePatrolIncludesSpawnMidLegAndLoopClosure)
+{
+    EXPECT_EQ(PveUkPrincePatrolDistance(PveUkPrinceSpawn), std::optional{0.0f});
+    for (auto const& node : PveUkPrinceWalk)
+        EXPECT_EQ(PveUkPrincePatrolDistance(node), std::optional{0.0f});
+    for (auto start : {PveUkPrinceSpawn, PveUkPrinceWalk.back()})
+    {
+        for (unsigned i = 0; i < start.size(); ++i)
+            start[i] = (start[i] + PveUkPrinceWalk.front()[i]) * 0.5f;
+        auto gap = PveUkPrincePatrolDistance(start);
+        ASSERT_TRUE(gap);
+        EXPECT_TRUE(*gap < 0.001f);
+    }
+    auto gap = PveUkPrincePatrolDistance({221.203f, 200.627f, 40.9015f});
+    ASSERT_TRUE(gap);
+    EXPECT_TRUE(*gap > 24 && *gap < 25);
+    EXPECT_FALSE(PveUkPrincePatrolDistance({193.0f, std::numeric_limits<float>::quiet_NaN(), 40.0f}));
 }
 
 TEST(PveDungeonGoalsTest, PrinceRescueForecastCountsAdditionalTombsDuringLostDamage)

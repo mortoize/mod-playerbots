@@ -26,6 +26,7 @@
 #include "Spell.h"
 #include "SpellAuras.h"
 #include "SpellHistory.h"
+#include "SpellMgr.h"
 #include "SupportExecutionPolicy.h"
 #include "Trigger.h"
 #include "UldBossHelper.h"
@@ -500,26 +501,72 @@ bool UlduarTankHandoff(PlayerbotAI* ai, Unit* boss, uint32 expected, bool execut
     auto tanks = EncounterHelpers::CurrentNativeTankSource(player);
     if (!tanks || tanks->Main.IsEmpty())
         return false;
-    bool pair = (tanks->Main == active->GetGUID() && tanks->AssistIndex(player) == 0) ||
-                (tanks->Main == player->GetGUID() && tanks->AssistIndex(active) == 0);
+    auto* instance = player->GetInstanceScript();
+    uint32 key = expected == 32930 ? 5 : 8;  // ulduar.h BOSS_KOLOGARN / BOSS_THORIM
+    if (!instance || instance->GetBossState(key) != IN_PROGRESS || instance->GetCreature(key) != boss ||
+        !player->GetGroup() || !player->GetGroup()->isRaidGroup() || !player->InSamePhase(boss))
+        return false;
+
+    bool large = player->GetMap()->Is25ManRaid();
+    auto slot = [&](Player* member)
+    {
+        if (member->GetGUID() == tanks->Main)
+            return 0;
+        int assist = tanks->AssistIndex(member);
+        return assist < 0 ? -1 : assist + 1;
+    };
     auto stacks = [&](Player& member) -> unsigned
     {
         if (expected == 32865)
             return member.HasAura(SPELL_UNBALANCING_STRIKE, boss->GetGUID());
-        // Both Overhead Smash variants can force the recipient to cast the armor aura.
-        unsigned count = 0;
-        for (auto id : {63355u, 64002u})
-            if (auto* aura = member.GetAura(id);
-                aura && (aura->GetCasterGUID() == member.GetGUID() || aura->GetCasterGUID() == boss->GetGUID()))
-                count = std::max<unsigned>(count, aura->GetStackAmount());
-        return count;
+        // Overhead Smash forces the victim to cast Crunch Armor.
+        uint32 id = large ? 64002 : 63355;
+        auto* aura = member.GetAura(id, member.GetGUID());
+        if (!aura)
+            aura = member.GetAura(id, boss->GetGUID());
+        return aura ? aura->GetStackAmount() : 0;
     };
-    auto id = EncounterHelpers::EncounterTauntSpell(*player);
-    if (!UldTank::NeedSwap(expected, stacks(*active), stacks(*player), pair) || !id || !player->HasActiveSpell(id) ||
-        player->GetSpellHistory()->HasCooldown(id) || !player->IsWithinLOSInMap(boss))
+    auto current = stacks(*active);
+    if (!UldTank::NeedSwap(expected, current, stacks(*player), UldTank::RotationSlot(expected, large, slot(active)),
+                           large))
         return false;
-    return !execute || (PlayerbotPve::SupportExecutionPolicy::AllowSpell(*ai, id, boss) && ai->CanCastSpell(id, boss) &&
-                        boss->GetVictim() == active && ai->CastSpell(id, boss));
+
+    // Use the native main/assist order. A third designated clean bot can
+    // cover Kologarn-25 while the previous tank still has the 45s aura.
+    bool thirdAllowed = large && expected == 32930;
+    unsigned confirmed = 0;
+    for (auto const& entry : tanks->Members)
+        if (UldTank::RotationSlot(expected, large, slot(entry.Actor)) &&
+            EncounterHelpers::IsFreeEncounterTank(entry.Actor))
+            ++confirmed;
+    thirdAllowed = thirdAllowed && confirmed == 3;
+    if (slot(active) == 2 && !thirdAllowed)
+        return false;
+    Player* chosen = nullptr;
+    uint32 taunt = 0;
+    int order = thirdAllowed ? 3 : 2;
+    for (auto const& entry : tanks->Members)
+    {
+        auto* member = entry.Actor;
+        int rank = slot(member);
+        if (member == active || rank >= order || !UldTank::RotationSlot(expected, large, rank) ||
+            !EncounterHelpers::IsFreeEncounterTank(member) || stacks(*member) || !member->IsInCombatWith(boss) ||
+            member->IsCrowdControlled() || member->IsNonMeleeSpellCast(false) || !member->IsValidAttackTarget(boss))
+            continue;
+        auto id = EncounterHelpers::EncounterTauntSpell(*member);
+        auto const* info = id ? sSpellMgr->GetSpellInfo(id) : nullptr;
+        auto* actor = sPlayerbotsMgr.GetLifecycleAI(member);
+        if (!actor || !info || !member->HasActiveSpell(id) || member->GetSpellHistory()->HasCooldown(id) ||
+            member->GetSpellHistory()->HasGlobalCooldown(info) || !member->IsWithinLOSInMap(boss) ||
+            !member->IsWithinDistInMap(boss, info->GetMaxRange(false)) ||
+            !PlayerbotPve::SupportExecutionPolicy::AllowSpell(*actor, id, boss))
+            continue;
+        chosen = member;
+        order = rank;
+        taunt = id;
+    }
+    return chosen == player && (!execute || (ai->CanCastSpell(taunt, boss) && boss->GetVictim() == active &&
+                                             !stacks(*player) && ai->CastSpell(taunt, boss)));
 }
 
 bool KologarnCrunchArmorTrigger::IsActive()
@@ -538,44 +585,41 @@ bool AuriayaFallFromFloorTrigger::IsActive()
     return bot->GetPositionZ() < ULDUAR_AURIAYA_AXIS_Z_PATHING_ISSUE_DETECT;
 }
 
+namespace
+{
+Creature* HodirForMovement(Player& player, PlayerbotAI& ai)
+{
+    auto* instance = player.GetInstanceScript();
+    if (player.GetMapId() != 603 || !instance || instance->GetBossState(7) != IN_PROGRESS || !player.IsAlive() ||
+        !player.IsInWorld() || player.IsBeingTeleported() || player.IsDuringRemoveFromWorld() || player.IsFalling() ||
+        player.GetVehicle() || player.GetCharmerGUID() || !player.GetGroup() || !player.GetSession() ||
+        player.GetSession()->GetSessionOrigin() != SessionOrigin::Headless || ai.GetSupportState().IsPaused() ||
+        ai.GetSupportState().Intent() || ai.GetSupportState().DueIntent() ||
+        PlayerbotAdmin::IsBlocked(player.GetGUID()) || PlayerbotAdmin::IsHeld(player.GetGUID()) ||
+        PlayerbotAdmin::IsSaving(player.GetGUID()) || !ai.CanMove() || player.HasAura(61969))
+        return nullptr;
+    auto* boss = instance->GetCreature(7);  // ulduar.h BOSS_HODIR
+    return boss && boss->GetEntry() == 32845 && boss->IsAlive() && boss->IsInCombat() && player.InSamePhase(boss) &&
+                   player.IsInCombatWith(boss)
+               ? boss
+               : nullptr;
+}
+}  // namespace
+
 bool HodirBitingColdTrigger::IsActive()
 {
-    auto* boss = AI_VALUE2(Unit*, "find target", "hodir");
-    auto* cold = bot->GetAura(SPELL_BITING_COLD_PLAYER_AURA);
-    return boss && boss->GetEntry() == 32845 && boss->IsAlive() && boss->IsInCombat() && bot->GetMapId() == 603 &&
-           bot->IsInCombat() && cold && !bot->IsCrowdControlled() &&
+    auto* boss = HodirForMovement(*bot, *botAI);
+    auto* cold = bot->GetAura(SPELL_BITING_COLD_PLAYER_AURA, bot->GetGUID());
+    return boss && cold && !bot->HasAura(SPELL_FLASH_FREEZE) &&
            UldTank::MoveForCold(cold->GetStackAmount(), bot->HasAura(61969), bot->HasAura(62821),
-                                boss->FindCurrentSpellBySpellId(61968) != nullptr);
+                                boss->FindCurrentSpellBySpellId(SPELL_FLASH_FREEZE) != nullptr);
 }
 
-// Snowpacked Icicle Target
 bool HodirNearSnowpackedIcicleTrigger::IsActive()
 {
-    // Check boss and it is alive
-    Unit* boss = AI_VALUE2(Unit*, "find target", "hodir");
-    if (!boss || !boss->IsAlive())
-    {
-        return false;
-    }
-
-    // Check if boss is casting Flash Freeze
-    if (!boss->HasUnitState(UNIT_STATE_CASTING) || !boss->FindCurrentSpellBySpellId(SPELL_FLASH_FREEZE))
-    {
-        return false;
-    }
-
-    // Find the nearest Snowpacked Icicle Target
-    Creature* target = bot->FindNearestCreature(NPC_SNOWPACKED_ICICLE, 100.0f);
-    if (!target)
-        return false;
-
-    // Check that bot is stacked on Snowpacked Icicle
-    if (bot->GetDistance2d(target->GetPositionX(), target->GetPositionY()) <= 5.0f)
-    {
-        return false;
-    }
-
-    return true;
+    auto* boss = HodirForMovement(*bot, *botAI);
+    return boss && boss->FindCurrentSpellBySpellId(SPELL_FLASH_FREEZE) &&
+           bot->FindNearestCreature(NPC_SNOWPACKED_ICICLE, 80);
 }
 
 bool FreyaNearNatureBombTrigger::IsActive()

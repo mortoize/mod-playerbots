@@ -324,7 +324,7 @@ void AutomaticTankExternalPlanner::Update(std::span<Player* const> players, Grou
         _context.InstanceId != context.InstanceId || _context.MapId != context.MapId ||
         _context.PullEpoch != context.PullEpoch)
     {
-        _covered.clear();
+        _episodes.clear();
         _reaper.reset();
         _witness = {};
         _rotation = {};
@@ -339,19 +339,38 @@ void AutomaticTankExternalPlanner::Update(std::span<Player* const> players, Grou
         if (!reaper && !Critical(*tank))
         {
             if (tank->IsAlive() && tank->GetHealthPct() > std::max<uint32>(30, sPlayerbotAIConfig.LowHealth))
-                _covered.erase(guid);
+                _episodes.erase(guid);
             continue;
         }
 
         if (!AssignedTank(*tank, roster) || HasExternal(*tank) || (!reaper && !CurrentPressure(*tank, false)))
             continue;
-        auto found = _covered.find(guid);
-        if (!reaper && found != _covered.end() && found->second == tank->GetSession()->GetSessionEpoch())
+        auto found = _episodes.find(guid);
+        if (found == _episodes.end() && _episodes.size() >= 25)
             continue;
+
+        if (found != _episodes.end())
+        {
+            auto& episode = found->second;
+            auto session = tank->GetSession()->GetSessionEpoch();
+            if (reaper && (!_reaper || !_reaper->Matches(*reaper)))
+            {
+                targets.push_back(tank);
+                continue;
+            }
+
+            // Do not turn the end of one Reaper occurrence into a second critical-health assignment.
+            if (!reaper && episode.FromReaper(session))
+                continue;
+
+            if (episode.Matches(session, reaper ? _witness : SupportTrigger{}) &&
+                !episode.Reconcile(reservations.FindObservation(episode.Pending())))
+                continue;
+        }
 
         targets.push_back(tank);
     }
-    if (targets.empty() || _covered.size() >= 25)
+    if (targets.empty())
         return;
 
     std::sort(targets.begin(), targets.end(),
@@ -377,6 +396,13 @@ void AutomaticTankExternalPlanner::Update(std::span<Player* const> players, Grou
             for (auto* bot : casters)
             {
                 auto guid = tank->GetGUID().GetRawValue();
+                auto existing = _episodes.find(guid);
+                auto session = tank->GetSession()->GetSessionEpoch();
+                if (existing != _episodes.end() && (!reaper || (_reaper && _reaper->Matches(*reaper))) &&
+                    existing->second.Matches(session, reaper ? _witness : SupportTrigger{}) &&
+                    !existing->second.Available(bot->GetGUID().GetRawValue()))
+                    continue;
+
                 if (reaper && !ReaperEligible(*bot, *tank, *reaper, family))
                     continue;
 
@@ -422,7 +448,7 @@ void AutomaticTankExternalPlanner::Update(std::span<Player* const> players, Grou
                 auto assigned = GroupSupportMgr::Instance().Schedule(*ai, request);
                 if (assigned.Decision.Allowed)
                 {
-                    _covered[guid] = tank->GetSession()->GetSessionEpoch();
+                    _episodes[guid].Record(assigned.Token, guid, session, request.Trigger);
                     _rotation.Record(bot->GetGUID().GetRawValue());
                     return;
                 }

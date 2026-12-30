@@ -16,6 +16,33 @@
 
 namespace PlayerbotPve
 {
+// db_world creature 126025, creature_addon 1260250, waypoint_data 1-5.
+// Include initial travel from spawn and the closing leg of the repeating walk.
+// Room pulls can outlast the two pauses. Never assume a favourable patrol phase.
+inline constexpr std::array<float, 3> PveUkPrinceSpawn{193.121f, 197.492f, 40.815f};
+inline constexpr std::array<std::array<float, 3>, 5> PveUkPrinceWalk{{{188.578f, 217.181f, 40.8161f},
+                                                                      {189.280f, 217.307f, 40.8161f},
+                                                                      {189.676f, 207.039f, 40.8161f},
+                                                                      {196.131f, 196.306f, 40.8161f},
+                                                                      {196.648f, 196.778f, 40.8161f}}};
+
+inline std::optional<float> PveUkPrincePatrolDistance(std::array<float, 3> const& point)
+{
+    if (!std::all_of(point.begin(), point.end(), [](float v) { return std::isfinite(v); }))
+        return std::nullopt;
+    auto distance = [&](auto const& start, auto const& end)
+    {
+        auto dx = end[0] - start[0], dy = end[1] - start[1], dz = end[2] - start[2];
+        auto x = point[0] - start[0], y = point[1] - start[1], z = point[2] - start[2];
+        auto t = std::clamp((dx * x + dy * y + dz * z) / (dx * dx + dy * dy + dz * dz), 0.0f, 1.0f);
+        return std::hypot(x - t * dx, y - t * dy, z - t * dz);
+    };
+    auto best = distance(PveUkPrinceSpawn, PveUkPrinceWalk.front());
+    for (std::size_t i = 0; i < PveUkPrinceWalk.size(); ++i)
+        best = std::min(best, distance(PveUkPrinceWalk[i], PveUkPrinceWalk[(i + 1) % PveUkPrinceWalk.size()]));
+    return std::isfinite(best) ? std::optional{best} : std::nullopt;
+}
+
 // Paired boss_keleseth.cpp, spell_frost_tomb_aura and normal Spell.dbc.
 // Do not credit killing 23970: lethal damage starts a 12 + 3s resurrection cycle.
 struct PveUkPrinceWindow

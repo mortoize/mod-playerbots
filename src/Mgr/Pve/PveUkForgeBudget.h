@@ -44,6 +44,30 @@ inline bool PveForgeTrailingSupport(float separation, float tankToGoal, float me
            std::isfinite(tankToGoal) && std::isfinite(memberToGoal) && tankToGoal > 0 && memberToGoal > tankToGoal;
 }
 
+// Creature::CanStartAttack tests centre distance without either combat reach.
+// A trailing member already inside our extra margin may only move outward,
+// beyond the native radius plus two yards on every segment, never toward the worker.
+inline bool PveForgeOutwardRegroup(std::array<float, 3> const& enemy, float aggro, std::array<float, 3> start,
+                                   std::span<std::array<float, 3> const> points)
+{
+    auto range = [&](auto const& p) { return std::hypot(p[0] - enemy[0], p[1] - enemy[1], p[2] - enemy[2]); };
+    float initial = range(start);
+    if (!std::isfinite(initial) || !std::isfinite(aggro) || aggro <= 0 || initial <= aggro + 2.0f ||
+        points.size() < 2 || points.front() != start)
+        return false;
+    for (auto const& end : points)
+    {
+        // The derivative of squared distance along a line is nondecreasing.
+        double dot = 0;
+        for (std::size_t i = 0; i < 3; ++i)
+            dot += double(start[i] - enemy[i]) * (end[i] - start[i]);
+        if (!std::isfinite(dot) || dot < 0)
+            return false;
+        start = end;
+    }
+    return std::isfinite(range(start)) && range(start) >= initial + 0.5f;
+}
+
 // A blocked step restores observation only. The exact map, run and actor authority,
 // party estimate, native pull and path gates are still checked by the dispatcher.
 inline bool CanResumePveForgeWatch(PveRunMapReadiness const& report, std::uint16_t goal, std::string_view reason,

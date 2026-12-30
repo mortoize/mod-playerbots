@@ -675,6 +675,8 @@ void UpdatePveEntranceMuster(Map& map)
                 (!spread || (existing->second->Spread && demand != observation->Members.end() &&
                              existing->second->Destination == spread->Move.Path.Destination &&
                              existing->second->Spread->Source == spread->Source &&
+                             existing->second->Spread->Helper == spread->Helper &&
+                             existing->second->Spread->HandlerPosition == spread->HandlerPosition &&
                              existing->second->Spread->Tank == spread->Tank)) &&
                 existing->second->Movement->Source.Deadline > MonotonicNow())
             {
@@ -784,6 +786,7 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
             {
                 auto const& fresh = capture.Drake->Spread;
                 if (!fresh || fresh->Source != task->Spread->Source || fresh->Tank != task->Spread->Tank ||
+                    fresh->Helper != task->Spread->Helper || fresh->HandlerPosition != task->Spread->HandlerPosition ||
                     fresh->Move.Actor != task->Spread->Move.Actor || fresh->Move.Path.Destination != task->Destination)
                     return std::nullopt;
                 // Keep the actual launch corridor, never a previous planning sample.
@@ -923,7 +926,8 @@ bool IsPveForgeThrowDispatch(PlayerbotAI& ai, Unit const& target)
            (IsPveForgeGoal(task->RouteGoal) ||
             (task->RouteGoal == 1 &&
              (target.GetEntry() == 24083 ||
-              (target.ToCreature() && IsPveUkRoomGuard(target.GetEntry(), target.ToCreature()->GetSpawnId())) ||
+              (target.ToCreature() && (IsPveUkFirstFloorGuard(target.GetEntry(), target.ToCreature()->GetSpawnId()) ||
+                                       IsPveUkHandler(target.GetEntry(), target.ToCreature()->GetSpawnId()))) ||
               (target.GetEntry() == 23953 && target.ToCreature() && target.ToCreature()->GetSpawnId() == 126025)))) &&
            task->ForgeTarget == target.GetGUID().GetRawValue() && task->Source.ProfileId == 574 &&
            task->Source.Difficulty == DUNGEON_DIFFICULTY_NORMAL && player && player->IsAlive() &&

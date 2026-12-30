@@ -1,0 +1,43 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#ifndef PLAYERBOTS_THREAT_REDIRECT_WITNESS_H
+#define PLAYERBOTS_THREAT_REDIRECT_WITNESS_H
+
+#include "SupportCasterRotation.h"
+
+namespace PlayerbotPve
+{
+// Value-only native observations suppress redundant openers. They never complete a support task.
+struct ThreatRedirectWitness
+{
+    std::uint64_t Group;
+    std::uint64_t CasterSession;
+    std::uint64_t Target;
+    std::uint64_t TargetSession;
+    std::uint32_t Aura;
+    std::uintptr_t Cookie;
+    Milliseconds Expires;
+
+    bool Matches(std::uint64_t group, std::uint64_t casterSession, std::uint64_t target, std::uint64_t targetSession,
+                 std::uintptr_t cookie, Milliseconds now) const
+    {
+        return group && group == Group && casterSession && casterSession == CasterSession && target &&
+               target == Target && targetSession && targetSession == TargetSession && cookie && cookie == Cookie &&
+               now && now < Expires;
+    }
+};
+
+inline bool CompetingThreatOpener(SupportTask const& task, AbilityFamily family, std::uint64_t tank,
+                                  std::uint64_t session, Milliseconds now)
+{
+    return (family == AbilityFamily::Misdirection || family == AbilityFamily::TricksOfTheTrade) &&
+           task.Family == family && task.TargetGuid == tank && task.TargetSessionEpoch == session &&
+           !IsTerminal(task.State) && task.Trigger.IsCurrent() && task.CastWindow.Contains(now);
+}
+}  // namespace PlayerbotPve
+
+#endif

@@ -269,7 +269,7 @@ bool IsPveUkRoomSource(Creature& source, std::uint32_t phase)
     auto* map = source.FindMap();
     auto const* data = source.GetCreatureData();
     auto* group = source.GetFormation();
-    if (!IsPveUkRoomGuard(source.GetEntry(), source.GetSpawnId()) || !map || map->GetId() != 574 ||
+    if (!IsPveUkFirstFloorGuard(source.GetEntry(), source.GetSpawnId()) || !map || map->GetId() != 574 ||
         !map->GetInstanceId() || map->GetDifficulty() != DUNGEON_DIFFICULTY_NORMAL || !data || !data->dbData ||
         data->mapid != 574 || data->id != source.GetEntry() || !(data->spawnMask & 1u) ||
         !(phase & data->phaseMask & source.GetPhaseMask()) ||
@@ -281,7 +281,15 @@ bool IsPveUkRoomSource(Creature& source, std::uint32_t phase)
         !source.AI() || !source.IsAIEnabled || !source.IsStopped() || source.IsCrowdControlled() ||
         source.IsNonMeleeSpellCast(false) || source.HasBreakableByDamageCrowdControlAura() ||
         source.GetExactDist(data->posX, data->posY, data->posZ) > 0.1f || source.HasAura(42740) ||
-        source.HasAura(54965) || !group || group->GetMembers().empty() || group->GetMembers().size() > 4 ||
+        source.HasAura(54965))
+        return false;
+    if (IsPveUkStairGuard(source.GetEntry(), source.GetSpawnId()))
+    {
+        auto range = map->GetCreatureBySpawnIdStore().equal_range(source.GetSpawnId());
+        return !group && range.first != range.second && std::next(range.first) == range.second &&
+               range.first->second == &source;
+    }
+    if (!group || group->GetMembers().empty() || group->GetMembers().size() > 4 ||
         !group->GetMembers().contains(&source))
         return false;
     for (auto const& [unit, info] : group->GetMembers())

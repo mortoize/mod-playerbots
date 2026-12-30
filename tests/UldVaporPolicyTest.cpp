@@ -30,12 +30,56 @@ TEST(UldVaporPolicyTest, ExitsBeforeLosingHealthReserveOrReachingNextHighStack)
 
 TEST(UldVaporPolicyTest, OnlyTheCleanPartnerSwapsOnTheCorrectDebuff)
 {
-    EXPECT_TRUE(UldTank::NeedSwap(32930, 2, 0, true));
-    EXPECT_FALSE(UldTank::NeedSwap(32930, 1, 0, true));
-    EXPECT_TRUE(UldTank::NeedSwap(32865, 1, 0, true));
-    EXPECT_FALSE(UldTank::NeedSwap(32865, 1, 1, true));
-    EXPECT_FALSE(UldTank::NeedSwap(32865, 1, 0, false));
-    EXPECT_FALSE(UldTank::NeedSwap(32845, 2, 0, true));
+    EXPECT_TRUE(UldTank::NeedSwap(32930, 2, 0, true, true));
+    EXPECT_FALSE(UldTank::NeedSwap(32930, 1, 0, true, true));
+    EXPECT_TRUE(UldTank::NeedSwap(32865, 1, 0, true, false));
+    EXPECT_TRUE(UldTank::NeedSwap(32865, 1, 0, true, true));
+    EXPECT_FALSE(UldTank::NeedSwap(32865, 1, 1, true, false));
+    EXPECT_FALSE(UldTank::NeedSwap(32865, 1, 0, false, false));
+    EXPECT_FALSE(UldTank::NeedSwap(32845, 2, 0, true, true));
+}
+
+TEST(UldVaporPolicyTest, KologarnUsesOnlyNativeStackingModeAndCleanRotation)
+{
+    EXPECT_FALSE(UldTank::NeedSwap(32930, 1, 0, true, false));
+    EXPECT_FALSE(UldTank::NeedSwap(32930, 2, 0, true, false));
+    EXPECT_FALSE(UldTank::NeedSwap(32930, 3, 1, true, true));
+    EXPECT_TRUE(UldTank::NeedSwap(32930, 4, 0, true, true));
+    EXPECT_FALSE(UldTank::NeedSwap(32930, 5, 0, true, true));
+    EXPECT_TRUE(UldTank::RotationSlot(32930, true, 2));
+    EXPECT_FALSE(UldTank::RotationSlot(32930, false, 2));
+    EXPECT_FALSE(UldTank::RotationSlot(32865, true, 2));
+    EXPECT_FALSE(UldTank::RotationSlot(32930, true, -1));
+    EXPECT_FALSE(UldTank::RotationSlot(32930, true, 3));
+}
+
+TEST(UldVaporPolicyTest, ColdMovementSpansTwoNativePeriodicSamples)
+{
+    EXPECT_TRUE(UldTank::ColdDistance(7, 1000, 1000) > 14);
+    EXPECT_TRUE(UldTank::ColdDistance(4.5f, 100, 1000) > 4.95f);
+    EXPECT_TRUE(UldTank::ColdDistance(4.5f, 100, 1000) < 6);
+    EXPECT_FALSE(UldTank::ColdDistance(7, 1001, 1000));
+    EXPECT_FALSE(UldTank::ColdDistance(7, -1, 1000));
+    EXPECT_FALSE(UldTank::ColdDistance(0, 100, 1000));
+    EXPECT_FALSE(UldTank::ColdDistance(7, 0, 0));
+}
+
+TEST(UldVaporPolicyTest, FlashFreezeNeedsRealTravelAndOneProtectionPulse)
+{
+    EXPECT_TRUE(UldTank::ReachShelter(14, 7, 3000, 5000, false));
+    EXPECT_FALSE(UldTank::ReachShelter(14, 7, 2999, 5000, false));
+    EXPECT_FALSE(UldTank::ReachShelter(14, 7, 3000, 2500, false));
+    EXPECT_TRUE(UldTank::ReachShelter(0, 7, 500, -1, true));
+    EXPECT_FALSE(UldTank::ReachShelter(0, 7, 500, -1, false));
+    EXPECT_FALSE(UldTank::ReachShelter(0, 0, 500, -1, true));
+}
+
+TEST(UldVaporPolicyTest, AvoidIncomingIciclesButAllowAnEscape)
+{
+    EXPECT_FALSE(UldTank::SafeFromIce(10, 0, -20, 0, 8));
+    EXPECT_FALSE(UldTank::SafeFromIce(3, 0, -10, 0, 5));
+    EXPECT_TRUE(UldTank::SafeFromIce(3, 0, 7, 0, 5));
+    EXPECT_TRUE(UldTank::SafeFromIce(6, 0, 0, 14, 5));
 }
 
 TEST(UldVaporPolicyTest, MovementForColdMustYieldToShelter)

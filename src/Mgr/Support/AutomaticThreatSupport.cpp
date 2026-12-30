@@ -23,6 +23,7 @@
 #include "SpellMgr.h"
 #include "Strategy.h"
 #include "SupportCapability.h"
+#include "SupportEffectObserver.h"
 #include "ThreatManager.h"
 #include "WorldSession.h"
 
@@ -109,11 +110,13 @@ bool IsCurrentThreatOpener(PlayerbotAI& ai, SupportTask const& task, GroupRoster
 
 bool ThreatOpenerAvailable(Player& actor, Player& tank, AbilityFamily family)
 {
-    // Native spell_rogue.cpp applies 57933 on the actual Tricks recipient. An unrelated hunter's
-    // HasRedirects() alone cannot identify its target (ThreatManager.h).
-    return !actor.GetThreatMgr().HasRedirects() &&
-           (family == AbilityFamily::Misdirection ||
-            (family == AbilityFamily::TricksOfTheTrade && !tank.HasAura(57933)));
+    if (actor.GetThreatMgr().HasRedirects() ||
+        (family != AbilityFamily::Misdirection && family != AbilityFamily::TricksOfTheTrade) ||
+        (family == AbilityFamily::TricksOfTheTrade && tank.HasAura(57933)))
+        return false;
+
+    auto observer = GroupSupportMgr::Instance().Observer(actor.GetMap());
+    return !observer || !observer->ActiveRedirect(tank, FindSupportAbility(family)->CanonicalSpell);
 }
 
 void AutomaticThreatSupportPlanner::Update(std::span<Player* const> players, GroupRosterSnapshot const& roster,
