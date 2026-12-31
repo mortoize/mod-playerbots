@@ -6,52 +6,14 @@
 
 #include "NexTriggers.h"
 
+#include "NexCommander.h"
 #include "NexKeristrasza.h"
 #include "NexRift.h"
 #include "NexTelestra.h"
 #include "Playerbots.h"
 #include "ThreatHelpers.h"
 
-bool FactionCommanderWhirlwindTrigger::IsActive()
-{
-    Unit* boss = nullptr;
-    uint8 faction = bot->GetTeamId();
-
-    switch (bot->GetMap()->GetDifficulty())
-    {
-        case DUNGEON_DIFFICULTY_NORMAL:
-            if (faction == TEAM_ALLIANCE)
-            {
-                boss = FindThreatTarget(bot, "horde commander");
-            }
-            else //if (faction == TEAM_HORDE)
-            {
-                boss = FindThreatTarget(bot, "alliance commander");
-            }
-            break;
-        case DUNGEON_DIFFICULTY_HEROIC:
-            if (faction == TEAM_ALLIANCE)
-            {
-                boss = FindThreatTarget(bot, "commander kolurg");
-            }
-            else //if (faction == TEAM_HORDE)
-            {
-                boss = FindThreatTarget(bot, "commander stoutbeard");
-            }
-            break;
-        default:
-            break;
-    }
-
-    if (boss && boss->HasUnitState(UNIT_STATE_CASTING))
-    {
-        if (boss->FindCurrentSpellBySpellId(SPELL_WHIRLWIND))
-        {
-            return true;
-        }
-    }
-    return false;
-}
+bool FactionCommanderWhirlwindTrigger::IsActive() { return NexCommander::Threatened(*botAI); }
 
 bool TelestraFirebombTrigger::IsActive() { return NexTelestra::Firebomb(*botAI); }
 

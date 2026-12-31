@@ -115,6 +115,37 @@ inline Objective ChooseObjective(Stage stage, Assignment role, AddState guard, A
                                      : (whelp != AddState::Absent ? Objective::Whelp : Objective::None);
 }
 
+// boss_onyxia.cpp JustSummoned: a new 36561 attacks the nearest unit.
+// The first assistant may take an already engaged guard from a non-tank.
+// The main tank remains on whelps in flight and on the boss after landing.
+struct GuardPickup
+{
+    Stage Phase;
+    unsigned Difficulty;
+    unsigned Members;
+    int Assistant;
+    bool HasMain;
+    bool MainIsOccupiedByActor;
+    bool TankVictim;
+    bool MatchedThreat;
+    bool Reserved;
+    bool Available;
+};
+
+constexpr bool GuardMayTaunt(GuardPickup const& x)
+{
+    return (x.Phase == Stage::Flight || x.Phase == Stage::Landing || x.Phase == Stage::Resumed) && x.Difficulty <= 1 &&
+           x.Members >= 3 && x.Members <= (x.Difficulty ? 25u : 10u) && x.Assistant == 0 && x.HasMain &&
+           !x.MainIsOccupiedByActor && !x.TankVictim && x.MatchedThreat && !x.Reserved && x.Available;
+}
+
+constexpr bool GuardClaimedByCast(bool pending, bool directTaunt, bool targetsGuard, bool righteousDefense,
+                                  bool targetsVictim)
+{
+    // 31789 uses a friendly recipient, not the mob's GUID.
+    return pending && ((directTaunt && targetsGuard) || (righteousDefense && targetsVictim));
+}
+
 // Paired SpellDifficulty.dbc records 1242 and 1262.
 inline bool Fireball(std::uint32_t spell, std::uint32_t difficulty)
 {

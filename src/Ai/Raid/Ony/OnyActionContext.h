@@ -19,6 +19,7 @@ public:
         creators["ony move to side"] = &RaidOnyxiaActionContext::move_to_side;
         creators["ony spread out"] = &RaidOnyxiaActionContext::spread_out;
         creators["ony move to safe zone"] = &RaidOnyxiaActionContext::move_to_safe_zone;
+        creators["ony guard pickup"] = &RaidOnyxiaActionContext::pickup_guard;
         creators["ony guard disarm"] = &RaidOnyxiaActionContext::disarm_guard;
         creators["ony kill whelps"] = &RaidOnyxiaActionContext::kill_whelps;
         creators["ony avoid eggs move"] = &RaidOnyxiaActionContext::avoid_eggs;
@@ -30,6 +31,7 @@ private:
     static Action* move_to_side(PlayerbotAI* botAI) { return new RaidOnyxiaMoveToSideAction(botAI); }
     static Action* spread_out(PlayerbotAI* botAI) { return new RaidOnyxiaSpreadOutAction(botAI); }
     static Action* move_to_safe_zone(PlayerbotAI* botAI) { return new RaidOnyxiaMoveToSafeZoneAction(botAI); }
+    static Action* pickup_guard(PlayerbotAI* ai) { return new OnyxiaGuardPickupAction(ai); }
     static Action* disarm_guard(PlayerbotAI* ai) { return new OnyxiaGuardDisarmAction(ai); }
     static Action* kill_whelps(PlayerbotAI* botAI) { return new RaidOnyxiaKillWhelpsAction(botAI); }
     static Action* avoid_eggs(PlayerbotAI* botAI) { return new OnyxiaAvoidEggsAction(botAI); }

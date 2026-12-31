@@ -1,8 +1,8 @@
-# Playerbots fejlesztési állapot — 2026-12-31 04:52 UTC
+# Playerbots fejlesztési állapot — 2026-12-31 05:11 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1575 motorteszt, 20 natív LFG-teszt, 100 elkülönített MySQL-teszt, 103 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 39 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1583 motorteszt, 20 natív LFG-teszt, 100 elkülönített MySQL-teszt, 103 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, tizennégy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 39 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -353,6 +353,20 @@ A harcos raidtank legalább 70 százalékos fenyegetésnél a leginkább veszél
 Infest és Pungent Blight előtt a Divine Guardian és az Aura Mastery után a saját alcsoportját védő Divine Sacrifice is kiosztható. Ehhez legalább két érintett társ és a teljes átirányítást további egy másodperccel lefedő saját Divine Shield kell. A főtank kimarad. A próba során az 1000 pontos találatból 700 érte a társat. A pajzs elvesztése megszüntette az automatikus átirányítást, a kézzel megújítottat megőrizte.
 
 A 93. világpróbában a két bejárati őr után kilenc műhelyharcban tizenegy ellenfél esett el. Nyolc harcnál egyezett az előzetes és a tényleges ellenfélcsoport. A kilencedikben a 3. mágus Frost Novája a 15,74 yardra álló második fémmunkást is eltalálta. A területvizsgálat most a szerver mozgás alapján adott hatótávját is beszámítja. A csapat a rámpán akadt el. Mind az öten életben voltak, amikor 533 azonos elutasítás után megszakítottuk a próbát. A napló szerinti pontról a szerver saját útvonalkeresője az új ellenőrzéssel 12,57 yardos járható utat talált. A teljes útvonal és az önálló belépés ellenőrzése még hátravan.
+
+## Folytatási pont a szünet után
+
+A 100. változat ellenőrzött tesztsora 1853 C++- és 39 Python-tesztet tartalmaz. A külön indított 100. teljes világpróbát a kért szünet miatt a bejárati harc közben megszakítottuk. A futtató 137-es kilépést rögzített, az elkülönített szolgáltatások leálltak. Ez a próba nem számít teljesített futásnak.
+
+A folytatás első feladata a normál UK világpróba újraindítása azonos összehasonlító felszereléssel. A 125907-es járőr negyedik megállójánál ellenőrizni kell a 125900-as fémmunkás külön célzását, majd a 125902 és 125901 melletti Frost Novát, a harmadik mágus visszatérését a rámpán és a sárkánytermi felállást. A tesztcsapat 68-as szinten lép be, és bent kapja meg a 80-as összeállítást. Az önálló, 80-as szintű normál és heroic RDF, illetve a teljes 10 és 25 fős raid még igazolásra vár. A 16 dungeon és 9 raid profilja továbbra is Declared.
+
+## Saurfang, Onyxia és a Nexus parancsnoka
+
+A Heroism és a Bloodlust automatikus kiosztásához Saurfangnak ténylegesen harcolnia kell, 31 százalék alatti életerővel és saját Frenzy aurával. A sámánnak a teljes raid több mint felét el kell érnie. Az AI az érintetteket leadás előtt újra ellenőrzi, és figyelembe veszi a kézi kiosztást, az emberi leadást, a Power Infusiont, a Sated és az Exhaustion hatását. Az elkülönített próbák a Frenzy állapotát bemenetként kapták. A 10 és 25 fős tesztek az időzítés, a helyettesítés és a tényleges varázshatás ellenőrzésére szolgálnak.
+
+Onyxiánál a kijelölt melléktank átveheti az elszabadult Lair Guardot, ha az egy nem tank játékost támad. A Nexus parancsnokánál a botok az adott példányban ténylegesen megjelent ellenfelet és annak aktív Whirlwind varázslását követik. A kitéréshez elég idő és járható út kell. A három Nexus- és négy Onyxia-döntési próba után a teljes harc és a mozgás világpróbája még hátravan.
+
+A 98. világpróbában a két bejárati őr után két műhelyharc zajlott le az előre jelzett ellenfelekkel. A következő járőr üldözési útja egy álló fémmunkás mellett haladt el. Mind az öt bot életben volt, de több mint 154 másodpercen át egy helyben álltak, ezért a próbát megszakítottuk. A javítás a járőr távoli megállásakor külön megvizsgálja az álló fémmunkás önálló elérését. Csak az eredeti ellenőrzéseken átment, hat másodpercen keresztül folyamatosan megfigyelt helyzetben indíthat dobást.
 
 ## Ötfős és raidcsapatok
 

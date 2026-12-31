@@ -27,6 +27,8 @@ bool HasPveAutomaticRunHold(PlayerbotAI& ai);
 bool PreservePvePolymorph(Player& observer, Unit const& target, std::uint32_t checkingSpell = 0);
 // Only cancel an existing attack. Never edits threat or starts a replacement.
 bool StopPvePolymorphAttack(Unit& actor);
+// Narrow additional veto for the Onyxia off-tank. No pull or profile authorization.
+bool IsOwnedOnyxiaGuardCombat(PlayerbotAI& ai, Unit const& target, std::uint64_t mainTank, std::uint64_t victim);
 bool AllowPveGuardianAttack(PlayerbotAI& ai, Unit const* target);
 bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action);
 bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target);

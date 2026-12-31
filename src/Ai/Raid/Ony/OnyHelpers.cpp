@@ -12,6 +12,7 @@
 #include <unordered_map>
 
 #include "EncounterHelpers.h"
+#include "EncounterTank.h"
 #include "Group.h"
 #include "InstanceScript.h"
 #include "NativeMapParty.h"
@@ -21,6 +22,9 @@
 #include "PveRunActionGuard.h"
 #include "Spell.h"
 #include "SpellHistory.h"
+#include "SpellMgr.h"
+#include "SupportCapability.h"
+#include "SupportExecutionPolicy.h"
 #include "TemporarySummon.h"
 #include "ThreatHelpers.h"
 #include "ThreatManager.h"
@@ -137,7 +141,7 @@ Stage BossStage(Unit* boss)
                          creature->HasReactState(REACT_AGGRESSIVE), creature->GetHealthPct());
 }
 
-bool CanAssign(PlayerbotAI* ai)
+bool CanAssign(PlayerbotAI* ai, bool guardPickup = false)
 {
     auto* bot = ai ? ai->GetBot() : nullptr;
     if (!bot || !bot->IsInWorld() || !bot->IsAlive() || !bot->IsInCombat() || bot->GetMapId() != 249 ||
@@ -146,7 +150,7 @@ bool CanAssign(PlayerbotAI* ai)
         bot->HasUnitState(UNIT_STATE_STUNNED | UNIT_STATE_FLEEING | UNIT_STATE_CONFUSED) ||
         ai->GetSupportState().IsPaused() || PlayerbotAdmin::IsBlocked(bot->GetGUID()) ||
         PlayerbotAdmin::IsHeld(bot->GetGUID()) || PlayerbotAdmin::IsSaving(bot->GetGUID()) ||
-        PlayerbotPve::HasPveAutomaticRunHold(*ai))
+        (PlayerbotPve::HasPveAutomaticRunHold(*ai) && (!guardPickup || !PlayerbotPve::IsPveRunWaiting(*ai))))
         return false;
     auto* context = ai->GetAiObjectContext();
     for (auto guid : context->GetValue<GuidVector>("prioritized targets")->Get())
@@ -164,12 +168,14 @@ Observation ObserveBoss(Player* bot)
     return stage == Stage::Unknown ? Observation{} : Observation{boss->GetGUID().GetRawValue(), stage};
 }
 
-Unit* SelectCombatTarget(PlayerbotAI* ai)
+static Unit* SelectEncounterTarget(PlayerbotAI* ai, bool guardPickup)
 {
-    if (!CanAssign(ai))
+    if (!CanAssign(ai, guardPickup))
         return nullptr;
     auto* bot = ai->GetBot();
     auto* boss = FindOnyxia(bot);
+    if (guardPickup && (!boss || boss->GetEntry() != Id(OnyNpcs::NPC_ONYXIA)))
+        return nullptr;
     if (boss && boss->GetEntry() == Id(OnyNpcs::NPC_ONYXIA_40) && boss->IsFlying() && !PlayerbotAI::IsHeal(bot))
     {
         // Keep the separate classic encounter's old whelp focus without importing its
@@ -258,6 +264,66 @@ Unit* SelectCombatTarget(PlayerbotAI* ai)
     { return !add ? AddState::Absent : (loose ? AddState::Loose : AddState::Tanked); };
     auto objective = ChooseObjective(stage, role, state(guard, looseGuard), state(whelp, looseWhelp));
     return objective == Objective::Guard ? guard : (objective == Objective::Whelp ? whelp : nullptr);
+}
+
+Unit* SelectCombatTarget(PlayerbotAI* ai) { return SelectEncounterTarget(ai, false); }
+
+Unit* SelectGuardPickup(PlayerbotAI* ai)
+{
+    auto* bot = ai ? ai->GetBot() : nullptr;
+    if (!bot || !bot->IsInWorld() || bot->GetMapId() != 249 || !bot->GetInstanceId() ||
+        bot->GetMap()->GetDifficulty() > RAID_DIFFICULTY_25MAN_NORMAL || !bot->GetGroup() ||
+        !bot->GetGroup()->isRaidGroup() || !bot->GetSession() || bot->GetSession()->IsLoggingOut() ||
+        !ai->HasStrategy("onyxia", BOT_STATE_COMBAT) || !EncounterHelpers::IsFreeEncounterTank(bot) ||
+        bot->IsNonMeleeSpellCast(false) || bot->IsCrowdControlled() || bot->GetCharmGUID() ||
+        !ai->GetAiObjectContext()->GetValue<GuidVector>("prioritized targets")->Get().empty())
+        return nullptr;
+
+    // Reuse the encounter's exact active boss, summon GUID, script name,
+    // map/phase, LOS, attackability and live party threat-source checks.
+    auto* guard = SelectEncounterTarget(ai, true);
+    if (!guard || guard->GetEntry() != 36561 || guard->HasBreakableByDamageCrowdControlAura() ||
+        !guard->IsInCombatWith(bot) || guard->GetThreatMgr().GetFixateTarget())
+        return nullptr;
+    auto* victim = guard->GetVictim() ? guard->GetVictim()->ToPlayer() : nullptr;
+    auto* boss = FindOnyxia(bot);
+    auto team = EncounterHelpers::CurrentNativeTankSource(bot);
+    if (!team || !victim || !boss || victim == bot || !victim->IsAlive() || victim->GetGroup() != bot->GetGroup())
+        return nullptr;
+    bool hasMain = false;
+    bool pending = guard->HasAuraType(SPELL_AURA_MOD_TAUNT);
+    for (auto const& row : team->Members)
+    {
+        auto* member = row.Actor;
+        if (!member->IsAlive())
+            continue;
+        if (member->GetGUID() == team->Main && member->IsInCombat() && PlayerbotAI::IsTank(member))
+            hasMain = true;
+        auto* cast = member->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        if (!cast || cast->GetCaster() != member || !cast->GetSpellInfo())
+            continue;
+        auto* info = cast->GetSpellInfo();
+        auto const guid = cast->m_targets.GetUnitTargetGUID();
+        if (GuardClaimedByCast(cast->getState() != SPELL_STATE_FINISHED, info->HasEffect(SPELL_EFFECT_ATTACK_ME),
+                               guid == guard->GetGUID(), info->Id == 31789, guid == victim->GetGUID()))
+            pending = true;
+    }
+    auto id = EncounterHelpers::EncounterTauntSpell(*bot);
+    auto const* info = id ? sSpellMgr->GetSpellInfo(id) : nullptr;
+    bool available = info && info->HasEffect(SPELL_EFFECT_ATTACK_ME) && bot->HasActiveSpell(id) &&
+                     bot->GetSpellHistory()->IsReady(info) && !bot->GetSpellHistory()->HasGlobalCooldown(info) &&
+                     bot->IsWithinDistInMap(guard, info->GetMaxRange(false)) && !guard->IsImmunedToSpell(info, bot) &&
+                     PlayerbotPve::ForecastAvailableSupportBudget(*bot, id).has_value();
+    if (!GuardMayTaunt({BossStage(boss), static_cast<unsigned>(bot->GetMap()->GetDifficulty()),
+                        static_cast<unsigned>(team->Members.size()), team->AssistIndex(bot),
+                        hasMain && team->ExplicitMain, boss->GetVictim() == bot || team->Main == bot->GetGUID(),
+                        victim->GetGUID() == team->Main || PlayerbotAI::IsTank(victim),
+                        guard->GetThreatMgr().GetLastVictim() == victim, pending, available}))
+        return nullptr;
+    if (PlayerbotPve::HasPveAutomaticRunHold(*ai) &&
+        !PlayerbotPve::IsOwnedOnyxiaGuardCombat(*ai, *guard, team->Main.GetRawValue(), victim->GetGUID().GetRawValue()))
+        return nullptr;
+    return PlayerbotPve::SupportExecutionPolicy::AllowSpell(*ai, id, guard) ? guard : nullptr;
 }
 
 Unit* SelectDisarmTarget(PlayerbotAI* ai)

@@ -1190,6 +1190,15 @@ void SupportEffectObserver::AuraHit(Player* caster, Spell* spell, Unit* recipien
         !CurrentActor(caster, cast.Actor) || now >= cast.Expires)
         return;
     auto const* task = _impl->Task(cast);
+    if ((id == 32182 || id == 2825) && task && task->Family == AbilityFamily::Heroism)
+    {
+        auto* melee = aura->GetEffect(EFFECT_0);
+        auto* casting = aura->GetEffect(EFFECT_2);
+        if (!melee || !casting || melee->GetAuraType() != SPELL_AURA_MOD_MELEE_RANGED_HASTE ||
+            casting->GetAuraType() != SPELL_AURA_MOD_CASTING_SPEED_NOT_STACK || melee->GetAmount() <= 0 ||
+            casting->GetAmount() <= 0 || aura->GetDuration() <= 0)
+            return;
+    }
     if (id == 50720 && task && task->Family == AbilityFamily::Vigilance &&
         (recipient->GetGUID().GetRawValue() != task->TargetGuid || !aura->GetScriptByName("spell_warr_vigilance") ||
          !recipient->GetThreatMgr().HasRedirects()))

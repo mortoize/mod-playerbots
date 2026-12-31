@@ -178,6 +178,17 @@ inline bool CanResumePveForgeWatch(PveRunMapReadiness const& report, std::uint16
            report.Encounter.Goal == 1 && !report.Encounter.InProgress;
 }
 
+// World98: at waypoint 4 the chase of 125907 runs back past 125900.
+// The reverse pull can be isolated during that pause. This selects a probe only.
+inline bool PveFirstForgeWorkerProbe(std::uint16_t goal, std::string_view denial, std::uint32_t patrol,
+                                     std::uint32_t worker, bool stopped, std::array<float, 3> const& at,
+                                     std::array<float, 3> const& home)
+{
+    return goal == 4 && denial == "periodic-assistance" && patrol == 125907 && worker == 125900 && stopped &&
+           std::hypot(at[0] - 281.25f, at[1] + 50.5522f, at[2] - 24.6786f) <= 0.25f &&
+           std::hypot(home[0] - 264.441f, home[1] + 59.6614f, home[2] - 24.7641f) <= 0.1f;
+}
+
 // The route obstruction may be a neighbour of the objective. Resolve the next master from
 // the paired creature.sql homes and DATA_FORGE_* order in PveOrderedPackGoals.cpp. Never infer
 // a kill from distance or use this as permission to approach the alternate target on foot.

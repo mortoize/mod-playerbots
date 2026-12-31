@@ -476,6 +476,31 @@ bool StopPvePolymorphAttack(Unit& actor)
     return stopped;
 }
 
+bool IsOwnedOnyxiaGuardCombat(PlayerbotAI& ai, Unit const& target, std::uint64_t mainTank, std::uint64_t victim)
+{
+    auto* player = ai.GetBot();
+    if (!player || !player->GetGroup() || !mainTank || !victim || player->GetMapId() != 249 ||
+        player->GetMap()->GetDifficulty() > RAID_DIFFICULTY_25MAN_NORMAL || target.GetEntry() != 36561 ||
+        !IsPveRunWaiting(ai) || !IsOwnedPartyCombatTarget(ai, &target))
+        return false;
+    auto owner = PveRunOwnershipStore::Instance().Read(player->GetGroup()->GetGUID().GetRawValue(),
+                                                       CapturePveActor(player, &ai), MonotonicNow());
+    if (!owner || owner->ProfileId != 249 || owner->State != PveRunState::Running ||
+        owner->Instance != player->GetInstanceId() || owner->Difficulty != player->GetMap()->GetDifficulty() ||
+        owner->Members.size() != (owner->Difficulty ? 25u : 10u))
+        return false;
+    auto assigned = [&](std::uint64_t id)
+    {
+        for (auto const& member : owner->Members)
+            if (member.Actor.Guid == id)
+                return member.AssignedRole;
+        return Role::Unknown;
+    };
+    return mainTank != player->GetGUID().GetRawValue() && assigned(mainTank) == Role::Tank &&
+           assigned(player->GetGUID().GetRawValue()) == Role::Tank &&
+           (assigned(victim) == Role::Damage || assigned(victim) == Role::Healer);
+}
+
 bool AllowPveGuardianAttack(PlayerbotAI& ai, Unit const* target)
 {
     if (!HasPveAutomaticRunHold(ai))

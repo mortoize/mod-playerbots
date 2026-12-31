@@ -10,6 +10,7 @@
 #include <set>
 
 #include "AutomaticDefensiveSupport.h"
+#include "AutomaticFrenzyHeroism.h"
 #include "AutomaticHealingChannel.h"
 #include "AutomaticInnervateSupport.h"
 #include "AutomaticManaSupport.h"
@@ -113,7 +114,7 @@ struct GroupSupportMgr::Impl
     std::uint64_t NextIncarnation = 1;
 
     SupportAssignment Schedule(GroupSupportMgr& owner, PlayerbotAI& ai, SupportRequest const& request,
-                               SharedExecutionIntent authority, bool healingDemand, std::uint64_t vigilanceEnemy = 0);
+                               SharedExecutionIntent authority, bool healingDemand, std::uint64_t automaticEnemy = 0);
 
     std::shared_ptr<MapState> Get(Map* map, bool create = true)
     {
@@ -303,6 +304,9 @@ void GroupSupportMgr::UpdateMap(Map* map)
         current.HealingChannels.Update(players, *roster, *current.Reservations, now,
                                        [&](PlayerbotAI& ai, SupportRequest const& request)
                                        { return _impl->Schedule(*this, ai, request, {}, true).Decision.Allowed; });
+        AssignFrenzyHeroism(players, *roster, *current.Reservations, now,
+                            [&](PlayerbotAI& ai, SupportRequest const& request, std::uint64_t enemy)
+                            { return _impl->Schedule(*this, ai, request, {}, false, enemy).Decision.Allowed; });
         current.Infusion.Update(players, *roster, *current.Reservations, now,
                                 [&](PlayerbotAI& ai, SupportRequest const& request)
                                 { return _impl->Schedule(*this, ai, request, {}, true).Decision.Allowed; });
@@ -422,7 +426,7 @@ SupportAssignment GroupSupportMgr::Schedule(PlayerbotAI& ai, SupportRequest cons
 
 SupportAssignment GroupSupportMgr::Impl::Schedule(GroupSupportMgr& owner, PlayerbotAI& ai,
                                                   SupportRequest const& request, SharedExecutionIntent authority,
-                                                  bool healingDemand, std::uint64_t vigilanceEnemy)
+                                                  bool healingDemand, std::uint64_t automaticEnemy)
 {
     auto reject = [](SupportReason reason) { return SupportAssignment{SupportDecision::Reject(reason), {}}; };
     auto* actor = ai.GetBot();
@@ -557,6 +561,13 @@ SupportAssignment GroupSupportMgr::Impl::Schedule(GroupSupportMgr& owner, Player
         if (!roster || roster->Revision != task.Token.Context.WorldRosterRevision ||
             !CanDeliverHeroism(*bot, spellId, *roster, task.Recipients))
             return reject(SupportReason::NativeUnavailable);
+        if (automaticEnemy)
+        {
+            task.Claims.push_back(
+                {{task.Token.Actor.Guid, ResourceKind::TargetAura, 72737, automaticEnemy}, task.CastWindow});
+            if (!RecheckFrenzyHeroism(ai, task, *roster, *reservations, now))
+                return reject(SupportReason::NativeUnavailable);
+        }
         task.Claims.push_back(HeroismOrder(task.Token.Context.GroupGuid, task.CastWindow, now));
     }
     task.RequiredEvidence = EVIDENCE_CAST_EXECUTED;
@@ -597,11 +608,11 @@ SupportAssignment GroupSupportMgr::Impl::Schedule(GroupSupportMgr& owner, Player
     if (request.Family == AbilityFamily::Vigilance)
     {
         task.Claims.push_back({{0, ResourceKind::TargetAura, 50720, task.TargetGuid}, task.EffectWindow});
-        if (vigilanceEnemy)
+        if (automaticEnemy)
         {
             // Only the private planner can bind a redirect to this tank and current enemy.
             task.Claims.push_back(
-                {{task.Token.Actor.Guid, ResourceKind::TargetAura, 59665, vigilanceEnemy}, task.EffectWindow});
+                {{task.Token.Actor.Guid, ResourceKind::TargetAura, 59665, automaticEnemy}, task.EffectWindow});
             if (!RecheckRaidVigilance(ai, task, *reservations, now))
                 return reject(SupportReason::NativeUnavailable);
         }

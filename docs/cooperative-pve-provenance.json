@@ -9333,6 +9333,79 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Use native caster leeway for area selection, preserve target reach in the native predicate, pass the caster for self Divine Sacrifice, and retry a bounded downhill regroup on Detour corners. Coordinates come from the isolated UK run recorded in uk_world_exit_workers_and_ramp."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Onyxia Lair Guard tank pickup",
+      "paths": [
+        "src/server/scripts/Kalimdor/OnyxiasLair/boss_onyxia.cpp",
+        "src/server/scripts/Kalimdor/OnyxiasLair/onyxias_lair.h",
+        "data/sql/base/db_world/creature_template.sql",
+        "src/server/game/Combat/ThreatManager.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Raid/Ony/OnyHelpers.cpp",
+        "src/Ai/Raid/Ony/OnyActions.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp"
+      ],
+      "behavior": "Use native nearest-target summon behavior, live victim and threat. Reserve pickup for the first available assigned off tank without overriding a pending friendly defense cast."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Nexus Commander Whirlwind retreat",
+      "paths": [
+        "src/server/scripts/Northrend/Nexus/Nexus/boss_commander_stoutbeard_kolurg.cpp",
+        "src/server/scripts/Northrend/Nexus/Nexus/instance_nexus.cpp",
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/smart_scripts.sql",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Dungeon/Nex/NexCommander.h",
+        "src/Ai/Dungeon/Nex/NexActions.cpp",
+        "src/Ai/Dungeon/Nex/NexMultipliers.cpp"
+      ],
+      "behavior": "Identify the instance faction swap by spawn and mode. Use the actual 38618 to 38619 windup, hit radius, remaining travel time and loaded hostile neighbors for the retreat."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Frenzy raid Heroism or Bloodlust assignment",
+      "paths": [
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_deathbringer_saurfang.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/instance_icecrown_citadel.cpp",
+        "src/server/scripts/Spells/spell_shaman.cpp",
+        "src/server/game/Spells/SpellInfoCorrections.cpp",
+        "data/sql/base/db_world/spell_script_names.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Support/AutomaticFrenzyHeroism.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Mgr/Support/GroupSupportMgr.cpp"
+      ],
+      "behavior": "Match the native Saurfang Frenzy cast and lockouts. Locally require coverage of a majority, recheck named recipients, and yield to human use, assignments or conflicting haste effects."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "First forge isolated worker alternative",
+      "paths": [
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/waypoint_data.sql",
+        "src/server/game/Entities/Creature/Creature.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "src/Mgr/Pve/PveUkForgeBudget.h",
+        "tests/PveOrderedPackGoalsTest.cpp"
+      ],
+      "behavior": "At waypoint 4 of 1259070 probe the idle worker blocking periodic assistance, reusing the six-second continuous stationary observation, single-target budget and original dispatch guards. See uk_world_first_forge_patrol_crossing."
     }
   ],
   "external_modules_added": [],

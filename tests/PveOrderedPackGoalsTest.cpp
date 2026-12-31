@@ -721,6 +721,21 @@ TEST(PveOrderedPackGoalsTest, ForgeContactTracksNativeMasterOrderAndFrontPatrol)
     EXPECT_FALSE(IsPveForgePullTarget(4, 24080, 125904, false));
 }
 
+TEST(PveOrderedPackGoalsTest, ReverseProbeIsBoundToTheDistantPauseAndTheObstructingWorker)
+{
+    std::array pause{281.25f, -50.5522f, 24.6786f};
+    std::array worker{264.441f, -59.6614f, 24.7641f};
+    EXPECT_TRUE(PveFirstForgeWorkerProbe(4, "periodic-assistance", 125907, 125900, true, pause, worker));
+    EXPECT_FALSE(PveFirstForgeWorkerProbe(5, "periodic-assistance", 125907, 125900, true, pause, worker));
+    EXPECT_FALSE(PveFirstForgeWorkerProbe(4, "stationary-tank", 125907, 125900, true, pause, worker));
+    EXPECT_FALSE(PveFirstForgeWorkerProbe(4, "periodic-assistance", 125907, 125900, false, pause, worker));
+    EXPECT_FALSE(PveFirstForgeWorkerProbe(4, "periodic-assistance", 125907, 125895, true, pause, worker));
+    EXPECT_FALSE(PveFirstForgeWorkerProbe(4, "periodic-assistance", 125907, 125900, true, {267.265f, -61.16f, 24.6786f},
+                                          worker));
+    worker[0] += 1;
+    EXPECT_FALSE(PveFirstForgeWorkerProbe(4, "periodic-assistance", 125907, 125900, true, pause, worker));
+}
+
 TEST(PveOrderedPackGoalsTest, APartyAtTheNextBlockerMayRebuildObservationAfterCombat)
 {
     PveRunMapReadiness report;

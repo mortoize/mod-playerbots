@@ -154,6 +154,77 @@ TEST(AutomaticThreatSupportTest, OnyxiaRejectsForeignInstanceBossAndStaleClock)
     }
 }
 
+TEST(AutomaticThreatSupportTest, OnyxiaGuardPickupIsReservedForFirstOffTankAtBothSizes)
+{
+    using namespace OnyxiaHelpers;
+    for (unsigned difficulty : {0u, 1u})
+    {
+        GuardPickup x{Stage::Flight, difficulty, difficulty ? 25u : 10u, 0, true, false, false, true, false, true};
+        EXPECT_TRUE(GuardMayTaunt(x));
+        x.Assistant = -1;
+        EXPECT_FALSE(GuardMayTaunt(x));
+        x.Assistant = 1;
+        EXPECT_FALSE(GuardMayTaunt(x));
+        x.Assistant = 0;
+        x.HasMain = false;
+        EXPECT_FALSE(GuardMayTaunt(x));
+        x.HasMain = true;
+        ++x.Members;
+        EXPECT_FALSE(GuardMayTaunt(x));
+    }
+}
+
+TEST(AutomaticThreatSupportTest, OnyxiaGuardPickupExcludesEntranceAndLegacyAndProtectsBossHolder)
+{
+    using namespace OnyxiaHelpers;
+    GuardPickup x{Stage::Opening, 0, 10, 0, true, false, false, true, false, true};
+    EXPECT_FALSE(GuardMayTaunt(x));
+    x.Phase = Stage::Unknown;
+    EXPECT_FALSE(GuardMayTaunt(x));
+    for (auto stage : {Stage::Landing, Stage::Resumed})
+    {
+        x.Phase = stage;
+        EXPECT_TRUE(GuardMayTaunt(x));
+        x.MainIsOccupiedByActor = true;
+        EXPECT_FALSE(GuardMayTaunt(x));
+        x.MainIsOccupiedByActor = false;
+    }
+    x.Difficulty = 2;
+    EXPECT_FALSE(GuardMayTaunt(x));
+    x.Difficulty = 1;
+    x.Members = 40;
+    EXPECT_FALSE(GuardMayTaunt(x));
+}
+
+TEST(AutomaticThreatSupportTest, OnyxiaGuardPickupRequiresLooseVictimMatchedThreatAndNativeReadiness)
+{
+    using namespace OnyxiaHelpers;
+    GuardPickup x{Stage::Flight, 1, 25, 0, true, false, false, true, false, true};
+    EXPECT_TRUE(GuardMayTaunt(x));
+    x.TankVictim = true;
+    EXPECT_FALSE(GuardMayTaunt(x));
+    x.TankVictim = false;
+    x.MatchedThreat = false;
+    EXPECT_FALSE(GuardMayTaunt(x));
+    x.MatchedThreat = true;
+    x.Reserved = true;
+    EXPECT_FALSE(GuardMayTaunt(x));
+    x.Reserved = false;
+    x.Available = false;
+    EXPECT_FALSE(GuardMayTaunt(x));
+}
+
+TEST(AutomaticThreatSupportTest, OnyxiaGuardPickupYieldsToDirectAndFriendlyDefenseCasts)
+{
+    using OnyxiaHelpers::GuardClaimedByCast;
+    EXPECT_TRUE(GuardClaimedByCast(true, true, true, false, false));
+    EXPECT_TRUE(GuardClaimedByCast(true, false, false, true, true));
+    EXPECT_FALSE(GuardClaimedByCast(false, true, true, false, false));
+    EXPECT_FALSE(GuardClaimedByCast(true, true, false, false, true));
+    EXPECT_FALSE(GuardClaimedByCast(true, false, true, true, false));
+    EXPECT_FALSE(GuardClaimedByCast(true, false, false, false, true));
+}
+
 TEST(AutomaticThreatSupportTest, OnyxiaSplitsAddsAndReturnsMainTankAtTouchdownInBothRaidSizes)
 {
     using namespace OnyxiaHelpers;

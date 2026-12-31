@@ -804,13 +804,32 @@ void UpdatePveEntranceMuster(Map& map)
                 blocked && !progress.ForgeTarget && !observation && capture.Report
                     ? PveLaterForgeAlternative(*capture.Report, stop.Goal, stop.Reason, stop.Blocker, current)
                     : 0;
+            if (!alternate && blocked && !progress.ForgeTarget && !observation && capture.Report &&
+                frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL && stop.Goal == 4 && board->Actors.empty() &&
+                CanResumePveForgeWatch(*capture.Report, stop.Goal, stop.Reason, stop.Blocker) && progress.Forge &&
+                progress.Forge->Blocker == stop.Blocker && progress.Forge->SecondaryBlocker &&
+                !progress.Forge->FirstPatrolAlive && progress.Forge->Step == "periodic-assistance")
+            {
+                auto* patrol = map.GetCreature(ObjectGuid(stop.Blocker));
+                auto* worker = map.GetCreature(ObjectGuid(progress.Forge->SecondaryBlocker));
+                if (patrol && worker && patrol->GetEntry() == 24080 && worker->GetEntry() == 24078 &&
+                    worker->IsStopped() && patrol->IsAlive() && !patrol->IsInCombat() && !patrol->IsEngaged() &&
+                    PveFirstForgeWorkerProbe(stop.Goal, progress.Forge->Step, patrol->GetSpawnId(),
+                                             worker->GetSpawnId(), patrol->IsStopped(),
+                                             {patrol->GetPositionX(), patrol->GetPositionY(), patrol->GetPositionZ()},
+                                             {worker->GetPositionX(), worker->GetPositionY(), worker->GetPositionZ()}))
+                    alternate = worker->GetGUID().GetRawValue();
+            }
             bool watching = false;
             if (alternate)
             {
                 auto estimate = ObserveForgeContact(map, frame, alternate, capture);
                 auto step = estimate ? ObservePveForgeStep(map, frame, alternate, std::nullopt, *estimate, capture)
                                      : std::nullopt;
-                if (step && step->RouteGoal == stop.Goal && step->OpeningPull && step->PullSpell == PveHeroicThrow &&
+                if (step &&
+                    (stop.Goal != 4 ||
+                     (!estimate->Helpers && !estimate->WorkerHelper && estimate->Spawns.size() == 1)) &&
+                    step->RouteGoal == stop.Goal && step->OpeningPull && step->PullSpell == PveHeroicThrow &&
                     step->Members.size() == 1 && step->Members.front().Path.Length == 0.0f)
                 {
                     watching = true;

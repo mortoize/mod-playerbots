@@ -43,6 +43,7 @@ inline constexpr uint32 HOLD_LIMIT_MS = 10 * IN_MILLISECONDS;
 
 Observation ObserveBoss(Player* bot);
 Unit* SelectCombatTarget(PlayerbotAI* ai);
+Unit* SelectGuardPickup(PlayerbotAI* ai);
 Unit* SelectDisarmTarget(PlayerbotAI* ai);
 bool IsOnyxia(Unit* unit);
 Unit* FindOnyxia(Player* bot);

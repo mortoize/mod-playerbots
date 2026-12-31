@@ -1124,7 +1124,7 @@ public:
             catalogSpells.insert(tocrSpells.begin(), tocrSpells.end());
         }
         if (std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"))
-            catalogSpells.insert({57723, 57724});  // Original Exhaustion and Sated for both spell_sha scripts.
+            catalogSpells.insert({57723, 57724, 72737});  // Original Exhaustion, Sated and Saurfang Frenzy.
         if (std::getenv("PLAYERBOTS_NATIVE_MIMIRON_TEST"))
             catalogSpells.insert({64444, 64436, 64438});
         if (std::getenv("PLAYERBOTS_NATIVE_MIMIRON_LOOT_TEST"))
@@ -1403,8 +1403,13 @@ protected:
         EXPECT_EQ(_map->GetScriptName(), "instance_icecrown_citadel");
         bool fire = element == 70754;
         bool frost = element == 70123;
-        auto selector = fire ? 10u : frost ? 11u : queen ? 8u : festergut ? 4u : 12u;
-        auto entry = fire ? 36791u : frost ? 36853u : queen ? 37955u : festergut ? 36626u : 36597u;
+        auto selector = element == 72737 ? 3u : fire ? 10u : frost ? 11u : queen ? 8u : festergut ? 4u : 12u;
+        auto entry = element == 72737 ? 37813u
+                     : fire           ? 36791u
+                     : frost          ? 36853u
+                     : queen          ? 37955u
+                     : festergut      ? 36626u
+                                      : 36597u;
         _instance->SetBossState(selector, NOT_STARTED);
         ASSERT_TRUE(_instance->SetBossState(selector, IN_PROGRESS));
         _player = CreateTestPlayer(960080 + difficulty);
@@ -17350,10 +17355,27 @@ protected:
             EXPECT_EQ(task->Outcome, TaskOutcome::Success);
     }
 
-    void CheckNativeHeroism(std::uint32_t firstSpell, bool humanFirst)
+    enum class FrenzyCase
+    {
+        Explicit,
+        Ordinary,
+        Bots,
+        NoAura,
+        LostAura,
+        Locked,
+        Partial,
+        Human,
+        Backup,
+        Held,
+        Ended
+    };
+
+    void CheckNativeHeroism(std::uint32_t firstSpell, bool humanFirst, FrenzyCase mode = FrenzyCase::Explicit,
+                            unsigned size = 10)
     {
         ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"));
-        ASSERT_NO_FATAL_FAILURE(CreateEncounter());
+        bool automatic = mode != FrenzyCase::Explicit;
+        ASSERT_NO_FATAL_FAILURE(CreateEncounter(size == 25 ? 1 : 0, false, false, automatic ? 72737 : 0));
         EnableSupport();
         auto const secondSpell = firstSpell == 32182 ? 2825u : 32182u;
         auto const firstLock = firstSpell == 32182 ? 57723u : 57724u;
@@ -17372,11 +17394,11 @@ protected:
                 std::any_of(scripts.first, scripts.second, [&](auto const& row) { return row.second == scriptId; }));
             ASSERT_TRUE(ScriptRegistry<SpellScriptLoader>::GetScriptById(scriptId));
         }
-        // Supplied ten-player formation, one HumanClient and nine headless players.
+        // Supplied raid formation with ten or twenty-five members.
         // Train exactly two shamans. The other faction's spell is an independent
         // shaman's root, sharing a native group and faction in this cross-faction fixture.
         _supportPlayers.push_back(_player);
-        for (std::uint32_t i = 0; i < 10; ++i)
+        for (std::uint32_t i = 0; i < size; ++i)
         {
             auto* player = i ? CreateTestPlayer(974100 + i) : _player;
             auto id = i == 1 ? (humanFirst ? secondSpell : firstSpell)
@@ -17431,11 +17453,37 @@ protected:
             _map->InsertFixtureObject<Player>(*_supportPlayers[i]);
         }
         _map->InsertFixtureObject<Creature>(*_source);
+        if (mode == FrenzyCase::Bots)
+        {
+            _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+            sPlayerbotsMgr.AddPlayerbotData(_player, true);
+            _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(_player));
+            ASSERT_TRUE(_supportAis.back());
+        }
+        if (automatic)
+        {
+            _source->SetMaxHealth(1000000);
+            _source->SetHealth(300000);
+            _source->SetAttackTime(BASE_ATTACK, 2000);
+            _source->SetAttackTime(OFF_ATTACK, 2000);
+            _source->SetAttackTime(RANGED_ATTACK, 2000);
+            // Supply the native self-aura as the observed phase input. Boss AI timing is not under test.
+            if (mode != FrenzyCase::NoAura && mode != FrenzyCase::Held)
+                ASSERT_EQ(_source->CastSpell(_source, 72737, true), SPELL_CAST_OK);
+            if (mode == FrenzyCase::Locked || mode == FrenzyCase::Partial)
+                for (unsigned i = 0; i < (mode == FrenzyCase::Locked ? size / 2 : 1u); ++i)
+                {
+                    auto* member = _supportPlayers[size - i - 1];
+                    ASSERT_TRUE(member->AddAura(secondLock, member));
+                }
+            if (mode == FrenzyCase::Backup)
+                ASSERT_TRUE(_supportPlayers[1]->AddAura(firstLock, _supportPlayers[1]));
+        }
         ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
         GroupSupportMgr::Instance().UpdateMap(_map.get());
         auto roster = GroupRosterStore::Instance().Snapshot(_supportGroup->GetGUID().GetRawValue(), MonotonicNow());
         ASSERT_TRUE(roster && roster->Raid);
-        ASSERT_EQ(roster->Members.size(), 10u);
+        ASSERT_EQ(roster->Members.size(), size);
         auto& ai = *_supportAis.front();
         auto* bot = ai.GetBot();
         auto* backup = _supportPlayers[6];
@@ -17444,6 +17492,105 @@ protected:
         auto const botSpell = humanFirst ? secondSpell : firstSpell;
         auto ledger = ai.GetSupportState().Reservations();
         ASSERT_TRUE(ledger);
+        if (automatic)
+        {
+            auto tasks = ledger->Snapshot();
+            if (mode == FrenzyCase::NoAura || mode == FrenzyCase::Locked || mode == FrenzyCase::Held)
+            {
+                EXPECT_TRUE(tasks.empty());
+                EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, botSpell, bot));
+                EXPECT_FALSE(bot->GetSpellHistory()->HasCooldown(botSpell));
+                if (mode == FrenzyCase::Held)
+                {
+                    auto now = MonotonicNow();
+                    SupportRequest order{AbilityFamily::Heroism,   bot->GetGUID().GetRawValue(), {},
+                                         {now + 2000, now + 3000}, {now, now + 45000},           {}};
+                    auto held = GroupSupportMgr::Instance().Schedule(ai, order);
+                    ASSERT_TRUE(held.Decision.Allowed);
+                    ASSERT_EQ(_source->CastSpell(_source, 72737, true), SPELL_CAST_OK);
+                    std::this_thread::sleep_for(std::chrono::milliseconds(260));
+                    ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+                    GroupSupportMgr::Instance().UpdateMap(_map.get());
+                    auto after = ledger->Snapshot();
+                    ASSERT_EQ(after.size(), 1u);
+                    EXPECT_EQ(after.front().Token, held.Token);
+                }
+                return;
+            }
+
+            ASSERT_EQ(tasks.size(), 1u);
+            auto const& task = tasks.front();
+            auto& chosen = mode == FrenzyCase::Backup ? backupAi : ai;
+            auto* shaman = chosen.GetBot();
+            auto spell = mode == FrenzyCase::Backup ? secondSpell : botSpell;
+            auto lock = spell == 32182 ? 57723u : 57724u;
+            ASSERT_EQ(task.Family, AbilityFamily::Heroism);
+            ASSERT_EQ(task.Token.Actor.Guid, shaman->GetGUID().GetRawValue());
+            ASSERT_EQ(task.TargetGuid, task.Token.Actor.Guid);
+            ASSERT_EQ(task.Recipients.size(),
+                      size - (mode == FrenzyCase::Partial || mode == FrenzyCase::Backup ? 1u : 0u));
+            ASSERT_TRUE(ledger->HasResource(HeroismGroupKey(roster->GroupGuid)));
+            auto due = chosen.GetSupportState().DueIntent();
+            ASSERT_TRUE(due);
+            ASSERT_EQ(due->Token, task.Token);
+            // The same native probe must reject the unscheduled boost and admit the named task.
+            EXPECT_FALSE(chosen.CanCastSpell(spell, shaman));
+            {
+                SupportExecutionScope scope(chosen.GetSupportState(), due);
+                AssignedSupportCastAction probe(&chosen);
+                ASSERT_TRUE(probe.isPossible());
+            }
+            if (mode == FrenzyCase::LostAura)
+                _source->RemoveAurasDueToSpell(72737);
+            if (mode == FrenzyCase::Ended)
+                ASSERT_TRUE(_instance->SetBossState(3, FAIL));
+            if (mode == FrenzyCase::Human)
+                ASSERT_EQ(_player->CastSpell(_player, firstSpell, TRIGGERED_NONE), SPELL_CAST_OK);
+            bool spend = mode != FrenzyCase::LostAura && mode != FrenzyCase::Human && mode != FrenzyCase::Ended;
+            {
+                SupportExecutionScope scope(chosen.GetSupportState(), due);
+                AssignedSupportCastAction cast(&chosen);
+                EXPECT_EQ(cast.Execute(Event{}), spend);
+            }
+            ASSERT_EQ(shaman->GetSpellHistory()->HasCooldown(spell), spend);
+            auto const* observed = ledger->Find(task.Token);
+            ASSERT_TRUE(observed);
+            if (!spend)
+            {
+                EXPECT_FALSE(observed->CastIncarnation);
+                EXPECT_NE(observed->Outcome, TaskOutcome::Success);
+                if (mode == FrenzyCase::Human)
+                    for (auto* p : _supportPlayers)
+                    {
+                        EXPECT_TRUE(p->HasAura(firstSpell, _player->GetGUID()));
+                        EXPECT_TRUE(p->HasAura(firstLock, p->GetGUID()));
+                    }
+                return;
+            }
+            ASSERT_EQ(observed->Outcome, TaskOutcome::Success);
+            EXPECT_TRUE(observed->HasExactCoverage(MonotonicNow()));
+            EXPECT_EQ(observed->ObservedRecipients.size(), task.Recipients.size());
+            for (auto* p : _supportPlayers)
+            {
+                if ((mode == FrenzyCase::Backup && p == bot) ||
+                    (mode == FrenzyCase::Partial && p == _supportPlayers.back()))
+                {
+                    EXPECT_FALSE(p->HasAura(spell));
+                    EXPECT_EQ(ObserveHeroismStatus(*p), HeroismStatus::Locked);
+                    continue;
+                }
+                auto* haste = p->GetAura(spell, shaman->GetGUID());
+                ASSERT_TRUE(haste);
+                EXPECT_TRUE(haste->GetEffect(EFFECT_0));
+                EXPECT_TRUE(haste->GetEffect(EFFECT_2));
+                EXPECT_LT(p->GetFloatValue(UNIT_FIELD_BASEATTACKTIME), 2000.0f);
+                EXPECT_LT(p->GetFloatValue(UNIT_MOD_CAST_SPEED), 1.0f);
+                auto* debuff = p->GetAura(lock, p->GetGUID());
+                ASSERT_TRUE(debuff);
+                EXPECT_EQ(debuff->GetMaxDuration(), 600000);
+            }
+            return;
+        }
         ASSERT_TRUE(SupportExecutionPolicy::AllowSpell(ai, botSpell, bot));
         auto now = MonotonicNow();
         SupportRequest request{
@@ -19168,6 +19315,76 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeDirectAuraAcknowledgesTheCoresScale
     EXPECT_EQ(task->Outcome, TaskOutcome::Success);
     EXPECT_TRUE(task->ObservedEvidence & EVIDENCE_AURA);
     EXPECT_GT(caster->GetSpellHistory()->GetRemainingCooldown(root), 0u);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticFrenzyHeroismCoversTenAcrossBothSubgroups)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"))
+        GTEST_SKIP();
+    CheckNativeHeroism(32182, false, FrenzyCase::Ordinary, 10);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticFrenzyBloodlustCoversTwentyFiveBots)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"))
+        GTEST_SKIP();
+    CheckNativeHeroism(2825, false, FrenzyCase::Bots, 25);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticFrenzySavesHeroismUntilTheNativeAura)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"))
+        GTEST_SKIP();
+    CheckNativeHeroism(32182, false, FrenzyCase::NoAura, 10);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticFrenzyCancelsAfterAuraLoss)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"))
+        GTEST_SKIP();
+    CheckNativeHeroism(2825, false, FrenzyCase::LostAura, 10);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticFrenzyCancelsAfterEncounterEnds)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"))
+        GTEST_SKIP();
+    CheckNativeHeroism(32182, false, FrenzyCase::Ended, 10);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticFrenzyRejectsALockedHalfRaid)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"))
+        GTEST_SKIP();
+    CheckNativeHeroism(32182, false, FrenzyCase::Locked, 10);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticFrenzyExcludesExhaustedFromBloodlust)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"))
+        GTEST_SKIP();
+    CheckNativeHeroism(2825, false, FrenzyCase::Partial, 10);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticFrenzyUsesBackupWhenTheFirstShamanIsSated)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"))
+        GTEST_SKIP();
+    CheckNativeHeroism(2825, false, FrenzyCase::Backup, 10);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticFrenzyYieldsToHumanHeroism)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"))
+        GTEST_SKIP();
+    CheckNativeHeroism(32182, true, FrenzyCase::Human, 10);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticFrenzyRespectsEarlierExplicitOrder)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"))
+        GTEST_SKIP();
+    CheckNativeHeroism(2825, false, FrenzyCase::Held, 10);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeAssignedHeroismSharedLockout)

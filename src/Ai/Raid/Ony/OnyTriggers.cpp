@@ -95,6 +95,8 @@ RaidOnyxiaWhelpsSpawnTrigger::RaidOnyxiaWhelpsSpawnTrigger(PlayerbotAI* botAI) :
 
 bool RaidOnyxiaWhelpsSpawnTrigger::IsActive()
 {
+    if (OnyxiaHelpers::SelectGuardPickup(botAI))
+        return true;
     auto* target = OnyxiaHelpers::SelectCombatTarget(botAI);
     return target && (target != AI_VALUE(Unit*, "current target") || bot->GetVictim() != target ||
                       OnyxiaHelpers::SelectDisarmTarget(botAI));

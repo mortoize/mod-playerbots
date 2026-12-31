@@ -9,6 +9,7 @@
 #include <limits>
 
 #include "InstanceScript.h"
+#include "NexCommander.h"
 #include "NexKeristrasza.h"
 #include "NexRift.h"
 #include "NexTelestra.h"
@@ -1796,6 +1797,56 @@ TEST(PveDungeonGoalsTest, NexusApproachContainsAllNativeSpheresButExcludesUpperF
     EXPECT_TRUE(IsNexusSphereRoute(204));
     EXPECT_TRUE(IsNexusSphereRoute(206));
     EXPECT_FALSE(IsNexusSphereRoute(207));
+}
+
+TEST(PveDungeonGoalsTest, NexusCommanderUsesTheInstanceSwapAndOnlyOriginalModeSpecificSpawns)
+{
+    using NexCommander::Source;
+    for (auto entry : {27949u, 27947u})
+    {
+        EXPECT_TRUE(Source(0, 247105, 27949, entry, true, false, false));
+        EXPECT_FALSE(Source(0, 247105, 27949, entry, false, true, true));
+        EXPECT_FALSE(Source(1, 247105, 27949, entry, true, true, true));
+        EXPECT_FALSE(Source(0, 4764, 27949, entry, true, false, false));
+    }
+    for (auto entry : {26796u, 26798u})
+    {
+        EXPECT_TRUE(Source(1, 4764, 26796, entry, false, true, true));
+        EXPECT_FALSE(Source(1, 4764, 26796, entry, false, true, false));
+        EXPECT_FALSE(Source(1, 4764, 26796, entry, true, false, true));
+        EXPECT_FALSE(Source(1, 4764, 26798, entry, false, true, true));
+        EXPECT_FALSE(Source(2, 4764, 26796, entry, false, true, true));
+    }
+    EXPECT_FALSE(Source(1, 4764, 26796, 26731, false, true, true));
+}
+
+TEST(PveDungeonGoalsTest, NexusCommanderOnlyReactsToLiveWhirlwindInsideTheActualStrike)
+{
+    using namespace NexCommander;
+    EXPECT_TRUE(Windup(38618, 38619, 8, true, 2000));
+    EXPECT_FALSE(Windup(38618, 38619, 8, false, 2000));
+    EXPECT_FALSE(Windup(38618, 38619, 8, true, 0));
+    EXPECT_FALSE(Windup(19134, 29544, 8, true, 2000));
+    EXPECT_FALSE(Windup(38618, 38621, 8, true, 2000));
+    EXPECT_FALSE(Windup(38618, 38619, 12, true, 2000));
+    EXPECT_TRUE(Retreat(8, false, false));
+    EXPECT_FALSE(Retreat(8.01f, false, false));
+    EXPECT_FALSE(Retreat(4, true, false));
+    EXPECT_FALSE(Retreat(4, false, true));
+}
+
+TEST(PveDungeonGoalsTest, NexusCommanderRejectsLateDetoursAndSegmentsCrossingIdleAggro)
+{
+    using namespace NexCommander;
+    EXPECT_TRUE(Timely(7, 7, 1100, 9.5f));
+    EXPECT_FALSE(Timely(7, 7, 1099, 9.5f));
+    EXPECT_FALSE(Timely(7, 7, 1500, 8));
+    EXPECT_FALSE(Timely(7, 0, 1500, 9.5f));
+    EXPECT_FALSE(Timely(13, 14, 1500, 9.5f));
+    EXPECT_FALSE(Clears({0, 0, 1}, {10, 0, 1}, {5, 2, 1}, 2));
+    EXPECT_TRUE(Clears({0, 0, 1}, {10, 0, 1}, {5, 3, 1}, 2));
+    EXPECT_FALSE(Clears({0, 0, 1}, {10, 0, 1}, {11, 0, 1}, 2));
+    EXPECT_FALSE(Clears({0, 0, 1}, {0, 0, 1}, {0, 0, 1}, 2));
 }
 
 TEST(PveDungeonGoalsTest, NexusTelestraSplitExcludesFirebombThroughBothHeroicCycles)

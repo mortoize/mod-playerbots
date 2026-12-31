@@ -10,51 +10,19 @@
 #include "GenericSpellActions.h"
 #include "MovementActions.h"
 #include "NexActions.h"
+#include "NexCommander.h"
 #include "NexRift.h"
 #include "NexTelestra.h"
 #include "NexTriggers.h"
 #include "Playerbots.h"
+#include "ReachTargetActions.h"
 #include "ThreatHelpers.h"
 
 float FactionCommanderMultiplier::GetValue(Action* action)
 {
-    Unit* boss = nullptr;
-    uint8 faction = bot->GetTeamId();
-
-    switch (bot->GetMap()->GetDifficulty())
-    {
-        case DUNGEON_DIFFICULTY_NORMAL:
-            if (faction == TEAM_ALLIANCE)
-            {
-                boss = FindThreatTarget(bot, "horde commander");
-            }
-            else //if (faction == TEAM_HORDE)
-            {
-                boss = FindThreatTarget(bot, "alliance commander");
-            }
-            break;
-        case DUNGEON_DIFFICULTY_HEROIC:
-            if (faction == TEAM_ALLIANCE)
-            {
-                boss = FindThreatTarget(bot, "commander kolurg");
-            }
-            else //if (faction == TEAM_HORDE)
-            {
-                boss = FindThreatTarget(bot, "commander stoutbeard");
-            }
-            break;
-        default:
-            break;
-    }
-    if (boss && boss->HasUnitState(UNIT_STATE_CASTING) &&
-        boss->FindCurrentSpellBySpellId(SPELL_WHIRLWIND))
-    {
-        // Prevent movement actions other than flee during a whirlwind, to prevent running back in early.
-        if (dynamic_cast<MovementAction*>(action) && !dynamic_cast<MoveFromWhirlwindAction*>(action))
-        {
-            return 0.0f;
-        }
-    }
+    // Do not suppress a heal, unrelated movement or a player-directed order.
+    if (dynamic_cast<ReachMeleeAction*>(action) && NexCommander::HoldMelee(*botAI, action->GetTarget()))
+        return 0.0f;
     return 1.0f;
 }
 

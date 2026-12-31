@@ -107,6 +107,18 @@ public:
     bool Execute(Event event) override;
 };
 
+class OnyxiaGuardPickupAction : public Action
+{
+public:
+    explicit OnyxiaGuardPickupAction(PlayerbotAI* ai) : Action(ai, "ony guard pickup") {}
+    uint32 GetSupportSpellId() override;
+    ActionThreatType getThreatType() override { return ActionThreatType::Single; }
+    Unit* GetTarget() override;
+    bool isUseful() override;
+    bool isPossible() override;
+    bool Execute(Event event) override;
+};
+
 class OnyxiaGuardDisarmAction : public Action
 {
 public:

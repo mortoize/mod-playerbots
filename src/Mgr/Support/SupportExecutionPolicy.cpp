@@ -8,6 +8,7 @@
 
 #include "Action.h"
 #include "AutomaticDefensiveSupport.h"
+#include "AutomaticFrenzyHeroism.h"
 #include "AutomaticHealingChannel.h"
 #include "AutomaticManaSupport.h"
 #include "AutomaticPowerInfusion.h"
@@ -342,6 +343,9 @@ bool ConflictingClassHeroism(PlayerbotAI& ai, std::uint32_t spell)
     if (!bot || !bot->GetGroup() || !bot->GetCombatManager().HasPvECombat() || bot->GetCombatManager().HasPvPCombat() ||
         (state.Intent() && state.Intent()->Origin != ExecutionOrigin::Automatic))
         return false;
+    // Hold the class boost trigger during this encounter. Manual and assigned casts have separate authority.
+    if (ReserveHeroismForFrenzy(*bot))
+        return true;
     // Do not race a future assignment or an already active human cast, including
     // when the bot personally missed the original radius. Never issue a human cast.
     if (!ledger || ledger->Context().GroupGuid != bot->GetGroup()->GetGUID().GetRawValue() ||
@@ -715,7 +719,8 @@ SupportDecision SupportExecutionPolicy::CheckNativeContext(PlayerbotAI& ai, Exec
             if (!roster || roster->Revision != context.WorldRosterRevision ||
                 bot->GetSession()->GetSessionEpoch() != intent.Token.Actor.SessionEpoch)
                 return SupportDecision::Reject(SupportReason::StaleContext);
-            if (!CanDeliverHeroism(*bot, KnownSupportSpell(*bot, task->Family), *roster, task->Recipients))
+            if (!RecheckFrenzyHeroism(ai, *task, *roster, *reservations, MonotonicNow()) ||
+                !CanDeliverHeroism(*bot, KnownSupportSpell(*bot, task->Family), *roster, task->Recipients))
                 return SupportDecision::Reject(SupportReason::NativeUnavailable);
         }
         if (intent.Origin == ExecutionOrigin::AssignedTask && task->Family == AbilityFamily::ManaTide)

@@ -5,6 +5,8 @@
  */
 
 #include "OnyActions.h"
+
+#include "EncounterTank.h"
 #include "GenericSpellActions.h"
 #include "LastMovementValue.h"
 #include "MovementActions.h"
@@ -126,6 +128,27 @@ bool RaidOnyxiaKillWhelpsAction::Execute(Event /*event*/)
 {
     auto* target = GetTarget();
     return target && (target != AI_VALUE(Unit*, "current target") || bot->GetVictim() != target) && Attack(target);
+}
+
+Unit* OnyxiaGuardPickupAction::GetTarget() { return OnyxiaHelpers::SelectGuardPickup(botAI); }
+uint32 OnyxiaGuardPickupAction::GetSupportSpellId() { return EncounterHelpers::EncounterTauntSpell(*bot); }
+bool OnyxiaGuardPickupAction::isUseful() { return GetTarget() != nullptr; }
+bool OnyxiaGuardPickupAction::isPossible()
+{
+    auto* guard = GetTarget();
+    return guard && botAI->CanCastSpell(GetSupportSpellId(), guard);
+}
+bool OnyxiaGuardPickupAction::Execute(Event /*event*/)
+{
+    auto* guard = GetTarget();
+    auto id = GetSupportSpellId();
+    if (!guard || !id || !botAI->CanCastSpell(id, guard) || GetTarget() != guard)
+        return false;
+    auto selected = bot->GetTarget();
+    bool cast = botAI->CastSpell(id, guard);
+    if (bot->GetTarget() == guard->GetGUID() && bot->GetTarget() != selected)
+        bot->SetSelection(selected);
+    return cast;
 }
 
 Unit* OnyxiaGuardDisarmAction::GetTarget() { return OnyxiaHelpers::SelectDisarmTarget(botAI); }

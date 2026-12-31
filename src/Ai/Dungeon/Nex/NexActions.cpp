@@ -10,16 +10,19 @@
 #include <array>
 #include <cmath>
 
+#include "CellImpl.h"
 #include "Creature.h"
 #include "Group.h"
 #include "InstanceScript.h"
 #include "Map.h"
 #include "MovementTypedefs.h"
 #include "NativeMapParty.h"
+#include "NexCommander.h"
 #include "NexKeristrasza.h"
 #include "NexRift.h"
 #include "NexTelestra.h"
 #include "NexTriggers.h"
+#include "ObjectMgr.h"
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
 #include "Playerbots.h"
@@ -39,49 +42,9 @@
 #include "ThreatManager.h"
 #include "WorldSession.h"
 
-bool MoveFromWhirlwindAction::Execute(Event /*event*/)
-{
-    Unit* boss = nullptr;
-    uint8 faction = bot->GetTeamId();
-    float targetDist = 10.0f; // Whirlwind has a range of 8, adding a safety buffer
-
-    switch (bot->GetMap()->GetDifficulty())
-    {
-        case DUNGEON_DIFFICULTY_NORMAL:
-            if (faction == TEAM_ALLIANCE)
-                boss = FindThreatTarget(bot, "horde commander");
-
-            else // TEAM_HORDE
-                boss = FindThreatTarget(bot, "alliance commander");
-
-            break;
-        case DUNGEON_DIFFICULTY_HEROIC:
-            if (faction == TEAM_ALLIANCE)
-                boss = FindThreatTarget(bot, "commander kolurg");
-
-            else // TEAM_HORDE
-                boss = FindThreatTarget(bot, "commander stoutbeard");
-
-            break;
-        default:
-            break;
-    }
-
-    if (!boss)
-        return false;
-
-    float bossDistance = bot->GetExactDist2d(boss->GetPosition());
-
-    // Check if the bot is already at a safe distance
-    if (bossDistance > targetDist)
-        return false;
-
-    return MoveAway(boss, targetDist - bossDistance);
-}
-
 namespace
 {
-Creature* CurrentTelestra(PlayerbotAI& ai, bool split)
+Player* AutomaticNexusActor(PlayerbotAI& ai)
 {
     auto* player = ai.GetBot();
     auto* map = player ? player->FindMap() : nullptr;
@@ -98,6 +61,110 @@ Creature* CurrentTelestra(PlayerbotAI& ai, bool split)
     auto const& intent = ai.GetSupportState().Intent();
     if (intent && intent->Origin != PlayerbotPve::ExecutionOrigin::Automatic)
         return nullptr;
+    return player;
+}
+
+Creature* SpinningCommander(PlayerbotAI& ai)
+{
+    auto* player = AutomaticNexusActor(ai);
+    if (!player || !player->GetGroup() || !ai.CanMove() || player->IsRooted() || player->IsFalling() ||
+        player->HasUnitState(UNIT_STATE_NOT_MOVE) || ai.HasStrategy("stay", BOT_STATE_COMBAT) ||
+        ai.HasStrategy("stay", BOT_STATE_NON_COMBAT) || ai.HasStrategy("guard", BOT_STATE_COMBAT) ||
+        ai.HasStrategy("guard", BOT_STATE_NON_COMBAT))
+        return nullptr;
+    auto* map = player->GetMap();
+    auto* instance = player->GetInstanceScript();
+    if (!instance || !map->ToInstanceMap() || map->ToInstanceMap()->GetScriptName() != "instance_nexus")
+        return nullptr;
+    auto mode = map->GetDifficulty();
+    uint32 spawn = mode == 0 ? 247105 : 4764;
+    auto [first, last] = map->GetCreatureBySpawnIdStore().equal_range(spawn);
+    if (first == last)
+        return nullptr;
+    auto* boss = first->second;
+    if (++first != last || !boss || boss->GetMap() != map || !boss->IsInWorld() || !boss->IsAlive() ||
+        !boss->InSamePhase(player) || !player->IsInCombatWith(boss) || boss->IsInEvadeMode() ||
+        boss->GetSpawnId() != spawn || boss->isMoving() || !player->IsValidAttackTarget(boss))
+        return nullptr;
+    auto* spell = boss->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+    auto const* info = spell ? spell->GetSpellInfo() : nullptr;
+    if (!info || info->Id != SPELL_WHIRLWIND || spell->GetCaster() != boss ||
+        info->Effects[EFFECT_0].Effect != SPELL_EFFECT_TRIGGER_SPELL)
+        return nullptr;
+    auto const* data = sObjectMgr->GetCreatureData(spawn);
+    if (!data || !data->dbData || data->mapid != 576 || !(data->spawnMask & (1u << mode)) ||
+        boss->GetCreatureData() != data ||
+        !NexCommander::Source(mode, spawn, data->id, boss->GetEntry(), boss->GetAIName() == "SmartAI",
+                              boss->GetScriptName() == "boss_commander_stoutbeard",
+                              instance->GetBossState(4) == IN_PROGRESS))
+        return nullptr;
+    auto const* hit = sSpellMgr->GetSpellInfo(info->Effects[EFFECT_0].TriggerSpell);
+    return hit && hit->Effects[EFFECT_0].Effect == SPELL_EFFECT_WEAPON_PERCENT_DAMAGE &&
+                   NexCommander::Windup(info->Id, hit->Id, hit->Effects[EFFECT_0].CalcRadius(boss),
+                                        spell->getState() == SPELL_STATE_PREPARING, spell->GetCastTimeRemaining())
+               ? boss
+               : nullptr;
+}
+
+struct CommanderNeighbors
+{
+    Player& Actor;
+    struct Obstacle
+    {
+        NexCommander::Point Position;
+        float Margin;
+    };
+    std::array<Obstacle, 64> Nearby{};
+    unsigned Visited = 0, Count = 0;
+    bool Unknown = false;
+
+    void Visit(CreatureMapType& objects)
+    {
+        for (auto it = objects.begin(); it != objects.end() && !Unknown; ++it)
+        {
+            if (++Visited > 256)
+            {
+                Unknown = true;
+                return;
+            }
+            auto* mob = it->GetSource();
+            if (!mob || !mob->IsAlive() || !mob->InSamePhase(&Actor) || mob->IsInCombatWith(&Actor) ||
+                (!mob->IsHostileTo(&Actor) && !Actor.IsHostileTo(mob)) || Actor.GetExactDist(mob) > 60.0f)
+                continue;
+            float radius = std::max(mob->GetAggroRange(&Actor), mob->GetAttackDistance(&Actor));
+            float margin = radius + mob->GetCombatReach() + Actor.GetCombatReach() + 2.0f;
+            if (Count == Nearby.size() || !std::isfinite(radius) || radius < 0.0f)
+            {
+                Unknown = true;
+                return;
+            }
+            Nearby[Count++] = {{mob->GetPositionX(), mob->GetPositionY(), mob->GetPositionZ()}, margin};
+        }
+    }
+
+    template <class T>
+    void Visit(GridRefMgr<T>&)
+    {
+    }
+
+    bool Clear(PlayerbotPve::PveGroundPathObservation const& path) const
+    {
+        if (Unknown || path.Points.size() < 2 || path.Points.size() > 64)
+            return false;
+        for (unsigned i = 0; i < Count; ++i)
+            for (std::size_t j = 1; j < path.Points.size(); ++j)
+                if (!NexCommander::Clears(path.Points[j - 1], path.Points[j], Nearby[i].Position, Nearby[i].Margin))
+                    return false;
+        return true;
+    }
+};
+
+Creature* CurrentTelestra(PlayerbotAI& ai, bool split)
+{
+    auto* player = AutomaticNexusActor(ai);
+    if (!player)
+        return nullptr;
+    auto* map = player->GetMap();
     auto* instance = player->GetInstanceScript();
     if (!instance || instance->GetBossState(0) != IN_PROGRESS || !player->GetGroup())
         return nullptr;
@@ -114,6 +181,57 @@ Creature* CurrentTelestra(PlayerbotAI& ai, bool split)
     return boss;
 }
 }  // namespace
+
+bool NexCommander::Threatened(PlayerbotAI& ai)
+{
+    auto* boss = SpinningCommander(ai);
+    auto* player = ai.GetBot();
+    return boss &&
+           Retreat(player->GetExactDist(boss), player->IsImmobilizedState(), player->IsNonMeleeSpellCast(false));
+}
+
+bool NexCommander::HoldMelee(PlayerbotAI& ai, Unit* target) { return target && target == SpinningCommander(ai); }
+
+bool MoveFromWhirlwindAction::Execute(Event)
+{
+    auto* boss = SpinningCommander(*botAI);
+    if (!boss ||
+        !NexCommander::Retreat(bot->GetExactDist(boss), bot->IsImmobilizedState(), bot->IsNonMeleeSpellCast(false)) ||
+        !PlayerbotPve::SupportExecutionPolicy::AllowAction(*botAI, *this))
+        return false;
+    auto* map = bot->GetMap();
+    auto* cast = boss->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+    if (!cast)
+        return false;
+
+    // Sample only the loaded combat neighborhood. Check the full path, not just its landing.
+    CommanderNeighbors neighbors{*bot};
+    Cell::VisitObjects(bot->GetPositionX(), bot->GetPositionY(), map, neighbors, 60.0f);
+    if (neighbors.Unknown)
+        return false;
+    float angle = boss->GetAngle(bot);
+    auto speed = bot->GetSpeed(MOVE_RUN);
+    for (float turn : {0.0f, 0.39f, -0.39f, 0.78f, -0.78f})
+    {
+        auto x = boss->GetPositionX() + 9.5f * std::cos(angle + turn);
+        auto y = boss->GetPositionY() + 9.5f * std::sin(angle + turn);
+        auto z = map->GetHeight(bot->GetPhaseMask(), x, y, bot->GetPositionZ() + 1.0f, true, 3.0f);
+        if (!std::isfinite(z) || std::abs(z - bot->GetPositionZ()) > 1.0f ||
+            !NexCommander::Timely(bot->GetExactDist(x, y, z), speed, cast->GetCastTimeRemaining(),
+                                  boss->GetExactDist(x, y, z)))
+            continue;
+        auto path = PlayerbotPve::ObservePveGroundPath(*bot, {x, y, z});
+        if (!path || !neighbors.Clear(*path))
+            continue;
+        auto const& end = path->Points.back();
+        if (std::hypot(end[0] - x, end[1] - y, end[2] - z) > 0.25f ||
+            !NexCommander::Timely(path->Length, speed, cast->GetCastTimeRemaining(),
+                                  boss->GetExactDist(end[0], end[1], end[2])))
+            continue;
+        return MoveTo(map->GetId(), x, y, z, false, false, true, true, MovementPriority::MOVEMENT_COMBAT);
+    }
+    return false;
+}
 
 bool NexTelestra::Firebomb(PlayerbotAI& ai)
 {
