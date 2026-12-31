@@ -467,6 +467,36 @@ TEST_F(PlayerbotSupportEngineTest, HealthyQueuedHealDoesNotAcquireEmergencyPrior
     EXPECT_FALSE(engine.Head()->GetExecutionIntent());
 }
 
+TEST_F(PlayerbotSupportEngineTest, ClientControlledCasterCannotAcquireEmergencyPriority)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareReservedHeal(true));
+    _bot->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    auto& engine = _ai->DirectEngine();
+    engine.Enqueue("native support probe", ACTION_CRITICAL_HEAL);
+    ASSERT_TRUE(engine.Head());
+    EXPECT_EQ(engine.Head()->getRelevance(), ACTION_CRITICAL_HEAL);
+    EXPECT_FALSE(engine.Head()->GetExecutionIntent());
+}
+
+TEST_F(PlayerbotSupportEngineTest, QueuedEmergencyExpiresWhenClientAttachesWithinTheSession)
+{
+    ASSERT_NO_FATAL_FAILURE(PrepareReservedHeal(true));
+    auto& engine = _ai->DirectEngine();
+    engine.Enqueue("native support probe", ACTION_CRITICAL_HEAL);
+    ASSERT_TRUE(engine.Head());
+    auto event = engine.Head()->getEvent();
+    ASSERT_TRUE(event.GetExecutionIntent());
+    ASSERT_EQ(event.GetExecutionIntent()->Origin, ExecutionOrigin::Emergency);
+    auto* session = _bot->GetSession();
+    auto const epoch = session->GetSessionEpoch();
+    session->SetSessionOrigin(SessionOrigin::HumanClient);
+    ASSERT_EQ(session->GetSessionEpoch(), epoch);
+    EXPECT_EQ(engine.ExecuteAction("native support probe", event), ACTION_RESULT_IMPOSSIBLE);
+    EXPECT_EQ(_receipt.Executions, 0u);
+    ASSERT_TRUE(_ledger->Find(_reservation));
+    EXPECT_EQ(_ledger->Find(_reservation)->Outcome, TaskOutcome::Pending);
+}
+
 TEST_F(PlayerbotSupportEngineTest, QueuedEmergencyDoesNotSurviveAHealedTarget)
 {
     ASSERT_NO_FATAL_FAILURE(PrepareReservedHeal(true));

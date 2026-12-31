@@ -54,6 +54,27 @@ class ForgeAttemptTest(unittest.TestCase):
         self.events.append(dict(milliseconds=ms, recipient=1, source=actor, target=target,
                                 spell=42842, kind='spell_damage', amount=800, overkill=overkill))
 
+    def test_sampled_tank_loss_and_return_keep_pet_and_actual_taunt_separate(self):
+        for i, victim in enumerate([1, 3, 3, 0, 1]):
+            self.rows.insert(2 + i, dict(ms=1100 + i * 50, event='source', guid=99, spawn=125904, victim=victim,
+                                         info=f'lastVictim=1,taunted={int(i == 4)},threat1=50,melee1=1,'
+                                              'threat3=70.5,melee3=0,petThreat889=8'))
+        sample = self.measure()[0]['victims']['99']
+        self.assertEqual([x['victim'] for x in sample['changes']], [1, 3, 0, 1])
+        self.assertEqual((sample['samples'], sample['off_tank'], sample['no_victim'], sample['taunt_samples']),
+                         (5, 2, 1, 1))
+        self.assertEqual(sample['changes'][1]['ledger']['threat']['889'], 8)
+        self.assertFalse(sample['changes'][1]['ledger']['melee']['3'])
+        self.assertTrue(sample['changes'][-1]['ledger']['taunted'])
+
+    def test_missing_ledger_is_not_zero_and_invalid_threat_is_rejected(self):
+        self.rows.insert(2, dict(ms=1100, event='source', guid=99, spawn=125904, victim=1, info=''))
+        self.assertIsNone(self.measure()[0]['victims']['99']['taunt_samples'])
+        for bad in ('threat1=nan', 'threat1=1,threat1=2', 'melee2=3', 'threat44=9', 'petThreat1=1'):
+            self.rows[2]['info'] = 'lastVictim=1,taunted=0,' + bad
+            with self.assertRaises(ValueError):
+                self.measure()
+
     def test_effective_frostbolt_window(self):
         self.rows[0]['info'] = self.rows[0]['info'].replace('8000', '1000')
         self.bolt(1049)

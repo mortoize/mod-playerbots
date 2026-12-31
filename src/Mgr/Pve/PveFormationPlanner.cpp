@@ -218,6 +218,7 @@ PveFormationDecision PlanPveRaidEntry(PveFormationRequest const& request,
         std::uint32_t Instance;
         std::uint8_t Team;
         std::uint32_t Trigger;
+        PveOnyxiaRoleInput Warder;
         std::uint64_t DirectBase;
     };
     std::vector<Eligible> eligible;
@@ -248,8 +249,9 @@ PveFormationDecision PlanPveRaidEntry(PveFormationRequest const& request,
             continue;
         std::uint8_t team = allowCrossFaction ? 0 : applicant.Team;
         auto cast = probe ? MeasurePveOnyxiaCasts(actor) : std::nullopt;
-        eligible.push_back(
-            {&candidate, applicant.Instance, team, applicant.EntranceTrigger, cast ? cast->BaseMinimum : 0});
+        eligible.push_back({&candidate, applicant.Instance, team, applicant.EntranceTrigger,
+                            probe ? ObservePveOnyxiaRoleInput(actor) : PveOnyxiaRoleInput::Unknown,
+                            cast ? cast->BaseMinimum : 0});
         if (actor.CandidateRole == Role::Tank)
             destinations[{applicant.Instance, team, actor.MapId, applicant.EntranceTrigger}] |= actor.PhaseMask;
     }
@@ -259,6 +261,8 @@ PveFormationDecision PlanPveRaidEntry(PveFormationRequest const& request,
               {
                   if (left.Candidate->Capacity != right.Candidate->Capacity)
                       return left.Candidate->Capacity == Readiness::Ready;
+                  if (left.Warder != right.Warder)
+                      return left.Warder > right.Warder;
                   if (left.DirectBase != right.DirectBase)
                       return left.DirectBase > right.DirectBase;
                   return left.Candidate->Actor.Ticket.Actor.Guid < right.Candidate->Actor.Ticket.Actor.Guid;

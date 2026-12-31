@@ -153,6 +153,9 @@ std::optional<PveFormationRequest> AssessPveRandomFormation(PveRandomCategory co
                                                             PveRandomAccessProbe const& access, Milliseconds now,
                                                             PveRandomSlotEvaluator evaluate = nullptr);
 
+inline constexpr Milliseconds PveDiscoveryProfileWindow = 10000;
+static_assert(PveDiscoveryProfileWindow <= PveReadinessStore::RequestLifetime);
+
 struct PveDiscoveryBatch
 {
     bool Valid = false;
@@ -165,10 +168,12 @@ struct PveDiscoveryBatch
 // Pointer-free observations for world-filtered random/headless identities. Requests never replace
 // another live profile/owner request. This does not claim actors, assess capacity or submit a run.
 inline PveDiscoveryBatch DiscoverPveFormationCandidates(PveReadinessStore& store, PveReadinessQuery const& query,
-                                                        std::span<PveActorIdentity const> actors, Milliseconds now)
+                                                        std::span<PveActorIdentity const> actors, Milliseconds now,
+                                                        std::optional<Milliseconds> profileEnd = std::nullopt)
 {
     PveDiscoveryBatch result;
-    if (!now || !query.IsValid() || actors.size() > 128)
+    if (!now || !query.IsValid() || actors.size() > 128 ||
+        (profileEnd && (*profileEnd <= now || *profileEnd - now > PveDiscoveryProfileWindow)))
         return result;
     std::set<std::uint64_t> unique;
     for (auto const& actor : actors)
@@ -177,7 +182,7 @@ inline PveDiscoveryBatch DiscoverPveFormationCandidates(PveReadinessStore& store
     result.Valid = true;
     for (auto const& actor : actors)
     {
-        auto generation = store.RequestDiscovery(actor, query, now);
+        auto generation = store.RequestDiscovery(actor, query, now, profileEnd);
         if (!generation)
         {
             ++result.Unavailable;

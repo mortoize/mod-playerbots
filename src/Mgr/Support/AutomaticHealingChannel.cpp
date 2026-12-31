@@ -25,6 +25,45 @@
 
 namespace PlayerbotPve
 {
+std::vector<std::uint64_t> HopeRecipients(std::vector<HopeCandidate> members, std::uint32_t threshold)
+{
+    if (!threshold || threshold >= 100 || members.size() < 2 || members.size() > 25)
+        return {};
+    for (auto const& member : members)
+        if (!member.Guid || !member.Maximum || member.Mana > member.Maximum ||
+            std::count_if(members.begin(), members.end(), [&](auto const& m) { return m.Guid == member.Guid; }) != 1)
+            return {};
+
+    // Use the same float ratios as Acore::PowerPctOrderPred. The core retains grid order on ties.
+    auto ratio = [](HopeCandidate const& m) { return float(m.Mana) / float(m.Maximum); };
+    std::sort(members.begin(), members.end(), [&](auto const& a, auto const& b) { return ratio(a) < ratio(b); });
+    if (members.size() > 3 && ratio(members[2]) == ratio(members[3]))
+        for (auto const& member : members)
+            if (ratio(member) == ratio(members[2]) && member.Covered &&
+                std::uint64_t(member.Mana) * 100 <= std::uint64_t(member.Maximum) * threshold)
+                return {};
+
+    std::vector<std::uint64_t> targets;
+    bool healer = false;
+    for (std::size_t i = 0; i < members.size() && i < 3; ++i)
+    {
+        auto const& m = members[i];
+        if (std::uint64_t(m.Mana) * 100 > std::uint64_t(m.Maximum) * threshold)
+            continue;
+        // Never promote number four past an already covered recipient or invent a winner at the cutoff.
+        if (m.Covered)
+            return {};
+        if (members.size() > 3 && ratio(m) == ratio(members[3]))
+            continue;
+        targets.push_back(m.Guid);
+        healer |= m.Healer;
+    }
+    if (!healer || targets.size() < 2)
+        return {};
+    std::sort(targets.begin(), targets.end());
+    return targets;
+}
+
 namespace
 {
 struct Injury
@@ -45,6 +84,125 @@ SpellInfo const* HealingPulse(SpellInfo const& root, AbilityFamily family)
             SupportResourceForPulse(effect.TriggerSpell) == SupportResourceForSpell(root.Id))
             return sSpellMgr->GetSpellInfo(effect.TriggerSpell);
     return nullptr;
+}
+
+bool HasManaSupport(Player& target, std::span<Player* const> members, std::span<SupportTask const> tasks,
+                    TimeWindow window, TaskToken const* own)
+{
+    if (target.HasAura(29166) || target.HasAura(64904))
+        return true;
+    for (auto* owner : members)
+        if (ObserveExistingManaTideCoverage(*owner, target).value_or(true))
+            return true;
+    auto guid = target.GetGUID().GetRawValue();
+    for (auto const& task : tasks)
+    {
+        if ((own && task.Token == *own) || FailedBeforeSupportCast(task) || !task.EffectWindow.Overlaps(window))
+            continue;
+        auto const* definition = FindSupportAbility(task.Family);
+        if (!definition || !definition->Mana)
+            continue;
+        if (task.Family == AbilityFamily::HymnOfHope || task.TargetGuid == guid ||
+            std::find(task.Recipients.begin(), task.Recipients.end(), guid) != task.Recipients.end())
+            return true;
+        if (task.Family == AbilityFamily::ManaTide)
+            for (auto* member : members)
+                if (member->GetGUID().GetRawValue() == task.Token.Actor.Guid &&
+                    member->GetSubGroup() == target.GetSubGroup())
+                    return true;
+    }
+    return false;
+}
+
+std::vector<std::uint64_t> HopeTargets(Player& caster, GroupRosterSnapshot const& roster, SupportReservations& ledger,
+                                       TimeWindow window, TaskToken const* own)
+{
+    constexpr auto family = AbilityFamily::HymnOfHope;
+    auto const critical = sPlayerbotAIConfig.CriticalHealth;
+    auto const medium = sPlayerbotAIConfig.MediumHealth;
+    auto const mana = sPlayerbotAIConfig.MediumMana;
+    if (!critical || critical >= medium || medium >= 100 || !mana || mana >= 100 || !caster.GetGroup() ||
+        caster.isMoving() || !FindAutomaticManaCaster(caster, roster, ledger) ||
+        !IsAssignedManaHealer(caster, roster) || roster.Members.size() > 25 || !window.IsValid())
+        return {};
+    auto const* root = sSpellMgr->GetSpellInfo(KnownSupportSpell(caster, family));
+    auto const* pulse = root ? HealingPulse(*root, family) : nullptr;
+    if (!pulse || pulse->Id != 64904 || pulse->Effects[0].Effect != SPELL_EFFECT_ENERGIZE_PCT ||
+        pulse->Effects[0].MiscValue != POWER_MANA || pulse->Effects[0].TargetA.GetTarget() != TARGET_SRC_CASTER ||
+        pulse->Effects[0].TargetB.GetTarget() != TARGET_UNIT_SRC_AREA_ALLY)
+        return {};
+    auto radius = ObserveSupportSpellRadius(caster, *pulse, EFFECT_0);
+    if (!radius || !(*radius > 0))
+        return {};
+
+    std::vector<Player*> members;
+    std::vector<Player*> eligible;
+    std::vector<Player*> otherHealers;
+    unsigned wounded = 0;
+    for (auto const& member : roster.Members)
+    {
+        auto* p = ObjectAccessor::GetPlayer(caster, ObjectGuid(member.Guid));
+        if (!p || !p->IsInWorld() || !p->GetSession() || p->GetSession()->IsLoggingOut() ||
+            p->GetSession()->GetSessionEpoch() != member.SessionEpoch || p->IsDuringRemoveFromWorld() ||
+            p->IsBeingTeleported() || p->GetGroup() != caster.GetGroup() || p->GetSubGroup() != member.Subgroup ||
+            p->FindMap() != caster.FindMap() || !caster.InSamePhase(p))
+            return {};
+        // RaidCheck can also admit player-controlled units. Do not promise their slots to players.
+        if (p->m_Controlled.size() > 16)
+            return {};
+        for (auto* unit : p->m_Controlled)
+            if (!unit || (unit->IsAlive() && unit->getPowerType() == POWER_MANA && unit->IsInRaidWith(&caster) &&
+                          unit->IsWithinDistInMap(&caster, *radius)))
+                return {};
+        members.push_back(p);
+        if (!p->IsAlive())
+            continue;
+        if (!caster.IsFriendlyTo(p) || !p->GetMaxHealth() || !p->GetHealth() || p->GetHealth() > p->GetMaxHealth())
+            return {};
+        auto health = std::uint64_t(p->GetHealth()) * 100;
+        auto maximum = std::uint64_t(p->GetMaxHealth());
+        if (health <= maximum * critical || (health <= maximum * medium && ++wounded >= 2))
+            return {};
+        auto distance = caster.GetExactDist(p);
+        if (distance > *radius || !ChannelReach(family, caster.GetSubGroup(), member.Subgroup, distance) ||
+            p->getPowerType() != POWER_MANA || !p->IsInRaidWith(&caster))
+            continue;
+        if (!p->GetMaxPower(POWER_MANA) || (p != &caster && !caster.IsWithinLOSInMap(p)) ||
+            p->HasUnitState(UNIT_STATE_ISOLATED) || p->IsImmunedToSpell(pulse, &caster) ||
+            p->IsImmunedToSpellEffect(pulse, EFFECT_0, &caster))
+            return {};
+
+        eligible.push_back(p);
+        if (p != &caster && IsAssignedManaHealer(*p, roster) && !p->IsCrowdControlled() &&
+            !p->IsNonMeleeSpellCast(false) && !p->GetCharmerGUID() && !p->GetVehicle() &&
+            !p->HasUnitFlag(UNIT_FLAG_SILENCED) &&
+            std::uint64_t(p->GetPower(POWER_MANA)) * 100 > std::uint64_t(p->GetMaxPower(POWER_MANA)) * mana)
+            otherHealers.push_back(p);
+    }
+    if (otherHealers.empty() || eligible.size() < 2)
+        return {};
+
+    auto tasks = ledger.Snapshot();
+    auto available = [&](Player* healer)
+    {
+        if (healer->GetSession()->GetSessionOrigin() == SessionOrigin::Headless &&
+            !FindAutomaticManaCaster(*healer, roster, ledger))
+            return false;
+        return std::none_of(tasks.begin(), tasks.end(),
+                            [&](auto const& task)
+                            {
+                                return task.Token.Actor.Guid == healer->GetGUID().GetRawValue() &&
+                                       !IsTerminal(task.State) && task.CastWindow.Overlaps(window);
+                            });
+    };
+    if (std::none_of(otherHealers.begin(), otherHealers.end(), available))
+        return {};
+
+    std::vector<HopeCandidate> ranked;
+    for (auto* p : eligible)
+        ranked.push_back({p->GetGUID().GetRawValue(), p->GetPower(POWER_MANA), p->GetMaxPower(POWER_MANA),
+                          IsAssignedManaHealer(*p, roster), HasManaSupport(*p, members, tasks, window, own)});
+    return HopeRecipients(std::move(ranked), mana);
 }
 
 std::vector<std::uint64_t> ChannelTargets(Player& caster, GroupRosterSnapshot const& roster, AbilityFamily family)
@@ -112,8 +270,14 @@ std::vector<std::uint64_t> ChannelTargets(Player& caster, GroupRosterSnapshot co
 }
 }  // namespace
 
-bool HealingChannelStillNeeded(Player& actor, GroupRosterSnapshot const& roster, SupportTask const& task)
+bool HealingChannelStillNeeded(Player& actor, GroupRosterSnapshot const& roster, SupportTask const& task,
+                               SupportReservations& ledger, Milliseconds now)
 {
+    if (task.Family == AbilityFamily::HymnOfHope)
+        return task.Recipients.size() >= 2 && !task.AssignmentAuthority && !task.Trigger.Authority &&
+               now < task.EffectWindow.End &&
+               task.Recipients == HopeTargets(actor, roster, ledger, {now, task.EffectWindow.End}, &task.Token);
+
     return task.Recipients.size() >= 2 && !task.AssignmentAuthority && !task.Trigger.Authority &&
            (task.Family == AbilityFamily::DivineHymn || task.Family == AbilityFamily::Tranquility) &&
            task.Recipients == ChannelTargets(actor, roster, task.Family);
@@ -148,7 +312,7 @@ void AutomaticHealingChannel::Update(std::span<Player* const> players, GroupRost
         if (std::any_of(tasks->begin(), tasks->end(),
                         [&](auto const& task) { return task.Token.Actor.Guid == actor && !IsTerminal(task.State); }))
             continue;
-        for (auto family : {AbilityFamily::Tranquility, AbilityFamily::DivineHymn})
+        for (auto family : {AbilityFamily::Tranquility, AbilityFamily::DivineHymn, AbilityFamily::HymnOfHope})
         {
             auto spell = KnownSupportSpell(*player, family);
             auto const* info = spell ? sSpellMgr->GetSpellInfo(spell) : nullptr;
@@ -168,7 +332,9 @@ void AutomaticHealingChannel::Update(std::span<Player* const> players, GroupRost
                                       budget->CastOccupancy);
             if (!claim || ledger.ChannelClaimConflicts(*claim))
                 continue;
-            request.Recipients = ChannelTargets(*player, roster, family);
+            request.Recipients = family == AbilityFamily::HymnOfHope
+                                     ? HopeTargets(*player, roster, ledger, request.EffectWindow, nullptr)
+                                     : ChannelTargets(*player, roster, family);
             if (request.Recipients.empty() || !CanScheduleChannel(*player, roster, *claim, request.Recipients, now) ||
                 !ai->CanCastSpell(spell, player))
                 continue;
@@ -181,6 +347,8 @@ void AutomaticHealingChannel::Update(std::span<Player* const> players, GroupRost
               {
                   auto const& left = a.Request;
                   auto const& right = b.Request;
+                  if ((left.Family == AbilityFamily::HymnOfHope) != (right.Family == AbilityFamily::HymnOfHope))
+                      return right.Family == AbilityFamily::HymnOfHope;
                   if (left.Recipients.size() != right.Recipients.size())
                       return left.Recipients.size() > right.Recipients.size();
                   if (left.Family != right.Family)

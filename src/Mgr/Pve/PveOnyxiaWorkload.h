@@ -12,7 +12,9 @@
 #include <set>
 #include <span>
 
+#include "PveCombatStrategyConstraints.h"
 #include "PveManaWorkload.h"
+#include "PveOnyxiaWarderDecision.h"
 #include "PveRaidAssignments.h"
 #include "SharedDefines.h"
 #include "Util.h"
@@ -58,6 +60,16 @@ struct PveOnyxiaWorkload
 inline constexpr std::array<std::uint32_t, 12> PveOnyxiaRoots{116,  331,  403,  585,  635,  686,
                                                               2060, 2061, 5176, 5185, 8004, 19750};
 
+// Separate from the no-recovery ranged and healing roots checked by ObserveOnyxiaBaseline.
+inline constexpr std::uint32_t PveOnyxiaThrowRoot = 57755;
+
+enum class PveOnyxiaWindow
+{
+    Boss,
+    Warder,
+    SoloHeal
+};
+
 struct PveOnyxiaCastWindow
 {
     std::uint32_t Learned = 0;
@@ -68,13 +80,16 @@ struct PveOnyxiaCastWindow
 
 // Isolated repetition of one spell at the current cast/GCD/cost observations with no mana regen.
 // No projectile travel, movement, procs, hit, mitigation or target bonus credit; not effective output.
-inline std::optional<PveOnyxiaCastWindow> MeasurePveOnyxiaCasts(PveReadinessSnapshot const& actor)
+inline std::optional<PveOnyxiaCastWindow> MeasurePveOnyxiaCasts(PveReadinessSnapshot const& actor,
+                                                                PveOnyxiaWindow kind = PveOnyxiaWindow::Boss)
 {
     bool heal = actor.CandidateRole == Role::Healer;
     if (!actor.Ticket.Query.IsValid() || (!heal && actor.CandidateRole != Role::Damage) || !actor.PendingCastMana ||
         *actor.PendingCastMana > actor.Mana || actor.Spells.size() > SupportAbilityDefinitions.size() + 64)
         return std::nullopt;
     auto window = heal ? PveOnyxiaWorkload::ShortBreathCycleMs : PveOnyxiaWorkload::FirstAirGuardMs;
+    if (kind != PveOnyxiaWindow::Boss)
+        window = OnyxiaWarder::WindowMs;
     std::optional<PveOnyxiaCastWindow> best;
     for (auto const& spell : actor.Spells)
     {
@@ -89,6 +104,19 @@ inline std::optional<PveOnyxiaCastWindow> MeasurePveOnyxiaCasts(PveReadinessSnap
             spell.SchoolAvailability != Readiness::Ready || !spell.CastStartDelay || !spell.CooldownRemaining ||
             !spell.Timing || !spell.Timing->CastOccupancy || spell.Timing->ChannelDuration || !spell.Effects[index])
             continue;
+        // PveRouteApproach::WarderBolt and PlanWarders require these actual
+        // strategy actions. A class-appropriate spellbook alone is not a rotation.
+        if (kind != PveOnyxiaWindow::Boss)
+        {
+            bool correct = heal ? ((actor.Class == CLASS_PRIEST && (root == 2060 || root == 2061)) ||
+                                   (actor.Class == CLASS_PALADIN && (root == 635 || root == 19750)) ||
+                                   (actor.Class == CLASS_SHAMAN && (root == 331 || root == 8004)) ||
+                                   (actor.Class == CLASS_DRUID && root == 5185))
+                                : actor.Class == CLASS_MAGE && root == 116;
+            if (!correct ||
+                (kind == PveOnyxiaWindow::SoloHeal ? !heal : !OnyxiaWarder::Uses(actor.CombatStrategies, root)))
+                continue;
+        }
         auto const& effect = *spell.Effects[index];
         if (effect.Effect != (heal ? SPELL_EFFECT_HEAL : SPELL_EFFECT_SCHOOL_DAMAGE) || effect.Minimum <= 0 ||
             effect.Minimum > effect.Maximum || effect.TriggerSpell || effect.Aura || effect.ComboPoints)
@@ -112,11 +140,72 @@ inline std::optional<PveOnyxiaCastWindow> MeasurePveOnyxiaCasts(PveReadinessSnap
     return best;
 }
 
+// Ranked hints within equal capacity. No target, flight time, threat, assignment,
+// healing recipient, hit or action authority exists before instance staging.
+enum class PveOnyxiaRoleInput
+{
+    Unknown,
+    SoloHeal,
+    Observed
+};
+
+inline PveOnyxiaRoleInput ObservePveOnyxiaRoleInput(PveReadinessSnapshot const& actor)
+{
+    auto const& query = actor.Ticket.Query;
+    if (!query.IsValid() || query.ProfileId != 249 || query.ProfileVersion != 1 || actor.GroupGuid ||
+        actor.InstanceId || actor.Ticket.Actor.Human || actor.Spells.size() > SupportAbilityDefinitions.size() + 64 ||
+        EvaluatePveCombatStrategyConstraints(actor) != Readiness::Ready)
+        return PveOnyxiaRoleInput::Unknown;
+    if (actor.CandidateRole == Role::Tank)
+    {
+        if (actor.Class != CLASS_WARRIOR || !OnyxiaWarder::Uses(actor.CombatStrategies, PveOnyxiaThrowRoot) ||
+            !std::binary_search(query.Spells.begin(), query.Spells.end(), PveOnyxiaThrowRoot))
+            return PveOnyxiaRoleInput::Unknown;
+        PveSpellFact const* throwFact = nullptr;
+        for (auto const& spell : actor.Spells)
+            if (spell.Family == AbilityFamily::Unknown && spell.RequestedSpell == PveOnyxiaThrowRoot)
+            {
+                if (throwFact)
+                    return PveOnyxiaRoleInput::Unknown;
+                throwFact = &spell;
+            }
+        return throwFact && throwFact->Knowledge == Readiness::Ready && throwFact->LearnedSpell == PveOnyxiaThrowRoot
+                   ? PveOnyxiaRoleInput::Observed
+                   : PveOnyxiaRoleInput::Unknown;
+    }
+    if (MeasurePveOnyxiaCasts(actor, PveOnyxiaWindow::Warder))
+        return PveOnyxiaRoleInput::Observed;
+    // Solo healers may have a DPS strategy until group assembly. Keep a distinct
+    // cost-only observation, never mark the future group strategy as active.
+    if (actor.CandidateRole == Role::Healer && MeasurePveOnyxiaCasts(actor, PveOnyxiaWindow::SoloHeal))
+        return PveOnyxiaRoleInput::SoloHeal;
+    return PveOnyxiaRoleInput::Unknown;
+}
+
+struct PveOnyxiaWarderInputs
+{
+    std::uint64_t Primary = 0;
+    bool PrimaryThrowKnown = false;
+    unsigned ThrowUsers = 0;
+    unsigned ActiveHeals = 0;
+    unsigned SoloHeals = 0;
+    unsigned FrostCasters = 0;
+
+    // This is only the subset for the first warder. Conditional second tank,
+    // target-specific stages and actual grouped strategies are checked on-map.
+    bool HasOpeningInputs(unsigned mode) const
+    {
+        return mode < 2 && Primary && PrimaryThrowKnown && ActiveHeals + SoloHeals == (mode ? 6u : 3u) &&
+               FrostCasters == (mode ? 17u : 5u);
+    }
+};
+
 struct PveOnyxiaRosterWork
 {
     std::vector<std::pair<PveActorIdentity, std::int64_t>> TankBreathMargins;
     std::vector<std::pair<PveActorIdentity, PveOnyxiaCastWindow>> DirectHeals;
     std::vector<std::pair<PveActorIdentity, PveOnyxiaCastWindow>> AirCasts;
+    PveOnyxiaWarderInputs Warder;
     std::uint64_t HealingBase = 0;
     std::uint64_t AirBase = 0;
 };
@@ -148,10 +237,23 @@ inline std::optional<PveOnyxiaRosterWork> MeasurePveOnyxiaRoster(PveOnyxiaWorklo
             actor.Ghost || actor.Paused || actor.NativeBlocked || actor.InCombat || !actor.Health ||
             actor.Health > actor.MaximumHealth || actor.FormationAvailability != Readiness::Ready)
             return std::nullopt;
+        auto input = ObservePveOnyxiaRoleInput(actor);
+        auto& warder = result.Warder;
         if (actor.CandidateRole == Role::Tank)
+        {
+            // PveNativeRunBridge::PrimaryTank and OnyxiaWarder::Tanks use the lowest tank GUID.
+            if (!warder.Primary || ticket.Actor.Guid < warder.Primary)
+            {
+                warder.Primary = ticket.Actor.Guid;
+                warder.PrimaryThrowKnown = input == PveOnyxiaRoleInput::Observed;
+            }
+            warder.ThrowUsers += input == PveOnyxiaRoleInput::Observed;
             result.TankBreathMargins.emplace_back(ticket.Actor, std::int64_t(actor.Health) - work.BreathBaseMaximum);
+        }
         else if (actor.CandidateRole == Role::Healer)
         {
+            warder.ActiveHeals += input == PveOnyxiaRoleInput::Observed;
+            warder.SoloHeals += input == PveOnyxiaRoleInput::SoloHeal;
             ++healers;
             if (auto cast = MeasurePveOnyxiaCasts(actor))
             {
@@ -163,6 +265,7 @@ inline std::optional<PveOnyxiaRosterWork> MeasurePveOnyxiaRoster(PveOnyxiaWorklo
         {
             if (auto cast = MeasurePveOnyxiaCasts(actor))
             {
+                warder.FrostCasters += input == PveOnyxiaRoleInput::Observed;
                 result.AirCasts.emplace_back(ticket.Actor, *cast);
                 result.AirBase += cast->BaseMinimum;
             }

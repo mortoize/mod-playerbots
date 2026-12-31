@@ -11,6 +11,7 @@
 #include "MovementActions.h"
 #include "NexActions.h"
 #include "NexRift.h"
+#include "NexTelestra.h"
 #include "NexTriggers.h"
 #include "Playerbots.h"
 #include "ThreatHelpers.h"
@@ -59,15 +60,8 @@ float FactionCommanderMultiplier::GetValue(Action* action)
 
 float TelestraMultiplier::GetValue(Action* action)
 {
-    Unit* boss = FindThreatTarget(bot, "grand magus telestra");
-    if (boss && boss->GetEntry() != NPC_TELESTRA)
-    {
-        // boss is split into clones, do not auto acquire target
-        if (dynamic_cast<DpsAssistAction*>(action))
-        {
-            return 0.0f;
-        }
-    }
+    if (dynamic_cast<DpsAssistAction*>(action) && NexTelestra::Select(*botAI))
+        return 0.0f;
     return 1.0f;
 }
 

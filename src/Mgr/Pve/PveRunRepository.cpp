@@ -155,7 +155,7 @@ bool BinaryId(Field const& field, PveId& output)
 
 PveSnapshotRead DecodeSnapshot(PreparedQueryResult result, std::uint32_t realm, PveId const& id)
 {
-    if (!result || result->GetFieldCount() != 32 || !result->GetRowCount() || result->GetRowCount() > 25)
+    if (!result || result->GetFieldCount() != 34 || !result->GetRowCount() || result->GetRowCount() > 25)
         return {};
     auto fields = result->Fetch();
     if (fields[0].IsNull())
@@ -187,6 +187,14 @@ PveSnapshotRead DecodeSnapshot(PreparedQueryResult result, std::uint32_t realm, 
         if (!BinaryId(fields[30], operation))
             return {};
         stored.InitialReservationOperation = operation;
+    }
+    if (!fields[32].IsNull() && !fields[33].IsNull() && stored.InitialReservationOperation)
+    {
+        PveStoredCreateIntent intent;
+        intent.LeaderGuid = fields[33].Get<std::uint64_t>();
+        if (intent.LeaderGuid && BinaryId(fields[32], intent.Operation) &&
+            intent.Operation != *stored.InitialReservationOperation)
+            stored.CreateIntent = intent;
     }
     if (!Identifier(run.Profile, 64) || !run.ProfileVersion || !run.Revision || state < 1 || state > 14 || mode < 1 ||
         mode > 3 || stored.Outcome > 5 || !run.LeaseCount || run.LeaseCount > 25 ||

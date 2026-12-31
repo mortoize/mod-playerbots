@@ -1019,6 +1019,54 @@ std::vector<PveFormationCandidate> RandomPartyFixture(bool heroic)
 }
 }  // namespace
 
+TEST(PveFormationPlannerTest, NormalAndHeroicCanAlternateOnTheSameFiveWithoutOwnerOrCapacityLeakage)
+{
+    PveReadinessStore store;
+    std::array<std::uint64_t, 5> last{};
+    PlayerbotPve::Milliseconds now = 1000;
+    for (bool heroic : {false, true, false, true})
+    {
+        auto party = RandomPartyFixture(heroic);
+        auto const& query = party.front().Actor.Ticket.Query;
+        std::vector<PveActorIdentity> actors;
+        for (auto const& member : party)
+            actors.push_back(member.Actor.Ticket.Actor);
+        auto end = now + PveDiscoveryProfileWindow;
+        ASSERT_FALSE(DiscoverPveFormationCandidates(store, query, actors, now, now).Valid);
+        ASSERT_FALSE(DiscoverPveFormationCandidates(store, query, actors, now, end + 1).Valid);
+        for (unsigned tick = 0; now < end; now += 1000, ++tick)
+        {
+            auto batch = DiscoverPveFormationCandidates(store, query, actors, now, end);
+            ASSERT_TRUE(batch.Valid);
+            EXPECT_EQ(batch.Unavailable, 0u);
+            EXPECT_EQ(batch.Requested, actors.size());
+            if (!tick)
+                EXPECT_EQ(batch.Pending, actors.size());
+            for (std::size_t i = 0; i < actors.size(); ++i)
+            {
+                auto ticket = store.Begin(actors[i], now);
+                ASSERT_TRUE(ticket);
+                EXPECT_EQ(ticket->Query, query);
+                if (tick)
+                    EXPECT_EQ(ticket->Generation, last[i]);
+                else
+                    EXPECT_NE(ticket->Generation, last[i]);
+                last[i] = ticket->Generation;
+                auto sample = party[i].Actor;
+                sample.Ticket = *ticket;
+                ASSERT_TRUE(store.Publish(std::move(sample), now));
+            }
+            auto observed = DiscoverPveFormationCandidates(store, query, actors, now + 1, end);
+            ASSERT_EQ(observed.Candidates.size(), actors.size());
+            for (auto const& member : observed.Candidates)
+            {
+                EXPECT_EQ(member.Actor.Ticket.Query, query);
+                EXPECT_EQ(member.Capacity, Readiness::Unknown);
+            }
+        }
+    }
+}
+
 TEST(PveFormationPlannerTest, RandomNormalUkTankRequiresBothActiveActionsAtEightyOnly)
 {
     auto party = RandomPartyFixture(false);
@@ -2160,6 +2208,134 @@ TEST(PveFormationPlannerTest, OnyxiaRefusesWrongRoleDuplicateOrExpiredActorAndDo
     roster.front().CandidateRole = Role::Tank;
     roster.back().Ticket.Actor = roster.front().Ticket.Actor;
     EXPECT_FALSE(MeasurePveOnyxiaRoster(work, roster, 1000));
+}
+
+namespace
+{
+std::vector<PveReadinessSnapshot> OnyxiaOpeningActors(bool large)
+{
+    auto roster = OnyxiaRoster(large);
+    for (auto& actor : roster)
+    {
+        actor.Ticket.Query.Spells.push_back(PveOnyxiaThrowRoot);
+        if (actor.CandidateRole == Role::Tank)
+        {
+            actor.CombatStrategies = {"prot"};
+            auto& action = actor.Spells.emplace_back();
+            action.RequestedSpell = action.LearnedSpell = PveOnyxiaThrowRoot;
+            action.Knowledge = Readiness::Ready;
+            action.CooldownRemaining = 45000;  // Entry knowledge, not a throw grant.
+        }
+        else if (actor.CandidateRole == Role::Damage)
+            actor.CombatStrategies = {"frost"};
+    }
+    return roster;
+}
+}  // namespace
+
+TEST(PveFormationPlannerTest, OnyxiaWarderMeasuresAllSlotsAndKeepsSoloHealsSeparate)
+{
+    for (bool large : {false, true})
+    {
+        auto roster = OnyxiaOpeningActors(large);
+        auto work = OnyxiaFixture(large);
+        auto inspect = [&]() { return MeasurePveOnyxiaRoster(work, roster, 1000); };
+        auto report = inspect();
+        ASSERT_TRUE(report);
+        EXPECT_TRUE(report->Warder.HasOpeningInputs(work.Mode));
+        EXPECT_EQ(report->Warder.ThrowUsers, 2u);
+        EXPECT_EQ(report->Warder.ActiveHeals, large ? 6u : 3u);
+        EXPECT_EQ(report->Warder.FrostCasters, large ? 17u : 5u);
+        auto& priest = roster[2];
+        priest.CombatStrategies = {"holy dps"};
+        report = inspect();
+        ASSERT_TRUE(report);
+        EXPECT_EQ(report->Warder.ActiveHeals, large ? 5u : 2u);
+        EXPECT_EQ(report->Warder.SoloHeals, 1u);
+        priest.PendingCastMana = priest.Mana;
+        report = inspect();
+        ASSERT_TRUE(report);
+        EXPECT_FALSE(report->Warder.HasOpeningInputs(work.Mode));
+        priest.PendingCastMana = 0;
+        auto& mage = roster.back();
+        mage.CombatStrategies = {"fire"};
+        report = inspect();
+        ASSERT_TRUE(report);
+        EXPECT_FALSE(report->Warder.HasOpeningInputs(work.Mode));
+        EXPECT_EQ(report->AirCasts.size(), large ? 17u : 5u);
+        mage.CombatStrategies = {"frost"};
+        mage.Spells.front().CastStartDelay = 10001;
+        EXPECT_TRUE(MeasurePveOnyxiaCasts(mage));
+        EXPECT_EQ(ObservePveOnyxiaRoleInput(mage), PveOnyxiaRoleInput::Unknown);
+        mage.Spells.front().CastStartDelay = 10000;
+        EXPECT_EQ(ObservePveOnyxiaRoleInput(mage), PveOnyxiaRoleInput::Observed);
+    }
+}
+
+TEST(PveFormationPlannerTest, OnyxiaSecondaryDoesNotSupplyMissingOrAmbiguousMainThrow)
+{
+    auto actors = OnyxiaOpeningActors(false);
+    std::swap(actors[0], actors[1]);
+    auto& main = actors[1];
+    main.Ticket.Query.Spells.pop_back();
+    auto report = MeasurePveOnyxiaRoster(OnyxiaFixture(false), actors, 1000);
+    ASSERT_TRUE(report);
+    EXPECT_EQ(report->Warder.Primary, main.Ticket.Actor.Guid);
+    EXPECT_EQ(report->Warder.ThrowUsers, 1u);
+    EXPECT_FALSE(report->Warder.HasOpeningInputs(0));
+    main.Ticket.Query.Spells.push_back(PveOnyxiaThrowRoot);
+    main.Spells.push_back(main.Spells.front());
+    EXPECT_EQ(ObservePveOnyxiaRoleInput(main), PveOnyxiaRoleInput::Unknown);
+    main.Spells.pop_back();
+    main.Spells.front().Knowledge = Readiness::NotReady;
+    main.Spells.front().LearnedSpell = 0;
+    EXPECT_EQ(ObservePveOnyxiaRoleInput(main), PveOnyxiaRoleInput::Unknown);
+}
+
+TEST(PveFormationPlannerTest, OnyxiaSurveyPrefersWarderActionsWithoutGrantingUnknownCapacity)
+{
+    for (bool large : {false, true})
+    {
+        auto actors = OnyxiaOpeningActors(large);
+        auto request = Request(actors.size());
+        request.Map = request.ProfileId = 249;
+        request.Profile = "ONY";
+        auto candidates = LevelCandidates(request);
+        for (std::size_t i = 0; i < actors.size(); ++i)
+        {
+            candidates[i].Actor = actors[i];
+            candidates[i].Capacity = Readiness::Unknown;
+        }
+        for (auto i : {std::size_t{0}, std::size_t{2}, actors.size() - 1})
+        {
+            auto replacement = candidates[i];
+            replacement.Actor.Ticket.Actor.Guid += 1000;
+            candidates.push_back(replacement);
+        }
+        candidates[0].Actor.CombatStrategies = {"tank assist"};
+        candidates[2].Actor.CombatStrategies = {"holy dps"};
+        candidates[actors.size() - 1].Actor.CombatStrategies = {"fire"};
+        auto applicants = RaidApplicants(candidates, request.Difficulty);
+        PveRaidEntryWindow window{249, request.Difficulty, static_cast<std::uint32_t>(actors.size()), 2};
+        unsigned probes = 0;
+        auto inspect = [&](std::span<PveReadinessSnapshot const> selected)
+        {
+            ++probes;
+            auto work = MeasurePveOnyxiaRoster(OnyxiaFixture(large), selected, 1000);
+            EXPECT_TRUE(work && work->Warder.HasOpeningInputs(request.Difficulty));
+            if (work)
+            {
+                EXPECT_EQ(work->Warder.ThrowUsers, 2u);
+                EXPECT_EQ(work->Warder.SoloHeals, 0u);
+            }
+            return true;
+        };
+        auto decision = PlanPveRaidEntry(request, candidates, window, applicants, 1000, false, inspect);
+        EXPECT_FALSE(decision.Proposal);
+        EXPECT_EQ(probes, 1u);
+        for (auto const& candidate : candidates)
+            EXPECT_EQ(candidate.Capacity, Readiness::Unknown);
+    }
 }
 
 TEST(PveFormationPlannerTest, OnyxiaSurveysUnknownCapacityOnlyWithinOneNativeDestination)

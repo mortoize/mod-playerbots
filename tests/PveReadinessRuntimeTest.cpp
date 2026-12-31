@@ -202,6 +202,31 @@ TEST_F(PveReadinessRuntimeTest, DefenseObservationIncludesTheActualNativeRatingC
     EXPECT_EQ(observed.DefenseSkill, 400u);
 }
 
+TEST_F(PveReadinessRuntimeTest, FreeBotPoolRequiresAHeadlessSessionBetweenWorldports)
+{
+    EXPECT_FALSE(IsPvePoolSessionAvailable(nullptr));
+    auto* player = CreateTestPlayer();
+    auto* session = player->GetSession();
+    session->SetSessionOrigin(SessionOrigin::Headless);
+    ASSERT_TRUE(IsPvePoolSessionAvailable(player));
+    player->SetSemaphoreTeleportNear(1);
+    EXPECT_FALSE(IsPvePoolSessionAvailable(player));
+    player->SetSemaphoreTeleportFar(1);
+    player->SetSemaphoreTeleportNear(0);
+    EXPECT_FALSE(IsPvePoolSessionAvailable(player));
+    player->SetSemaphoreTeleportFar(0);
+    EXPECT_TRUE(IsPvePoolSessionAvailable(player));
+    session->SetSessionOrigin(SessionOrigin::HumanClient);
+    EXPECT_FALSE(IsPvePoolSessionAvailable(player));
+    session->SetSessionOrigin(SessionOrigin::Unknown);
+    EXPECT_FALSE(IsPvePoolSessionAvailable(player));
+    session->SetSessionOrigin(SessionOrigin::Headless);
+    player->RemoveFromWorld();
+    EXPECT_FALSE(IsPvePoolSessionAvailable(player));
+    player->AddToWorld();
+    EXPECT_TRUE(IsPvePoolSessionAvailable(player));
+}
+
 TEST_F(PveReadinessRuntimeTest, WorldMaintenanceRetiresExpiredRequestsWhileAutonomousRunsAreDisabled)
 {
     ReadinessRuntimeConfig config;

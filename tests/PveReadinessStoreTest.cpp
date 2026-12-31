@@ -176,6 +176,62 @@ TEST(PveReadinessStoreTest, ActorLimitIsBoundedAndExpiredWorkCanBeReplaced)
     EXPECT_TRUE(store.MaySample(extra.Guid, 30100));
 }
 
+TEST(PveReadinessStoreTest, RotatingDiscoveryExpiresEvenIfPolledDirtyOrPublishingLate)
+{
+    PveReadinessStore store;
+    auto first = store.RequestDiscovery(Bot, Query, 100, 10100);
+    ASSERT_NE(first, 0u);
+    EXPECT_EQ(store.RequestDiscovery(Bot, Query, 9100, 10100), first);
+    store.MarkDirty(Bot.Guid);
+    auto pending = store.Begin(Bot, 10099);
+    ASSERT_TRUE(pending);
+    auto other = Query;
+    other.ProfileId = 575;
+    EXPECT_EQ(store.RequestDiscovery(Bot, other, 10099, 20100), 0u);
+    auto second = store.RequestDiscovery(Bot, other, 10100, 20100);
+    ASSERT_NE(second, 0u);
+    EXPECT_NE(pending->Generation, second);
+    EXPECT_FALSE(store.Publish(Sample(*pending), 10100));
+    auto next = store.Begin(Bot, 10100);
+    ASSERT_TRUE(next);
+    EXPECT_EQ(next->Query, other);
+    EXPECT_EQ(next->Generation, second);
+    EXPECT_TRUE(store.Publish(Sample(*next), 10100));
+}
+
+TEST(PveReadinessStoreTest, OwnerAdoptsDiscoveryTicketAndKeepsItsOwnExpiry)
+{
+    PveReadinessStore store;
+    auto first = store.RequestDiscovery(Bot, Query, 100, 10100);
+    auto ticket = store.Begin(Bot, 10000);
+    ASSERT_TRUE(ticket);
+    ASSERT_TRUE(store.Publish(Sample(*ticket), 10000));
+    ASSERT_EQ(store.Request(Bot, Query, 10001), first);
+    EXPECT_EQ(store.RequestDiscovery(Bot, Query, 10002, 10100), first);
+    store.Prune(10100);
+    EXPECT_TRUE(store.Read(Bot, first, 10100));
+    auto alternate = Query;
+    alternate.ProfileId = 575;
+    EXPECT_EQ(store.RequestDiscovery(Bot, alternate, 10100, 20100), 0u);
+    EXPECT_EQ(store.RequestDiscovery(Bot, Query, 40000, 50000), first);
+    EXPECT_EQ(store.RequestDiscovery(Bot, alternate, 40000, 50000), 0u);
+    EXPECT_NE(store.RequestDiscovery(Bot, alternate, 40001, 50000), 0u);
+}
+
+TEST(PveReadinessStoreTest, BadDiscoveryDeadlineCannotCreateOrCancelWork)
+{
+    PveReadinessStore store;
+    for (auto end : {0u, 99u, 100u, 30101u})
+        EXPECT_EQ(store.RequestDiscovery(Bot, Query, 100, end), 0u);
+    EXPECT_FALSE(store.HasRequests());
+    auto owner = store.Request(Bot, Query, 100);
+    ASSERT_NE(owner, 0u);
+    EXPECT_EQ(store.RequestDiscovery(Bot, Query, 101, 100), 0u);
+    auto ticket = store.Begin(Bot, 200);
+    ASSERT_TRUE(ticket);
+    EXPECT_EQ(ticket->Generation, owner);
+}
+
 TEST(PveReadinessStoreTest, DiscoveryCannotReplaceOrInvalidateAnotherLiveProfileRequest)
 {
     PveReadinessStore store;

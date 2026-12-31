@@ -28,6 +28,7 @@ class TelestraSplitTargetAction : public AttackAction
 {
 public:
     TelestraSplitTargetAction(PlayerbotAI* botAI) : AttackAction(botAI, "telestra split target") {}
+    Unit* GetTarget() override;
     bool Execute(Event event) override;
     bool isUseful() override;
 };

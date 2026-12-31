@@ -33,6 +33,8 @@ struct PveRecoveryStatistics
     std::uint64_t Deferred = 0;
     std::uint64_t UnknownCommits = 0;
     std::uint64_t Unresolved = 0;
+    // Subset of Unresolved in the last complete pass. Never cumulative across retries.
+    std::uint64_t UnacknowledgedCreates = 0;
     bool StartupScanComplete = false;
     bool Stopped = false;
 };

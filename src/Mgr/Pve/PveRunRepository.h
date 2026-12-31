@@ -177,6 +177,12 @@ struct PveStoredMember
     std::optional<PveLeaseCandidate> Lease;
 };
 
+struct PveStoredCreateIntent
+{
+    PveId Operation;
+    std::uint64_t LeaderGuid = 0;
+};
+
 struct PveStoredRun
 {
     // DB state does not grant current native authority. Both RAM epochs are zero.
@@ -190,6 +196,8 @@ struct PveStoredRun
     // Current stopped RAM owner only; never reconstructed by the database snapshot parser.
     PveId NativeCleanupOperation;
     PveAuthorityWitness NativeCleanupAuthority;
+    // Journal only. The native group GUID is generated inside Group::Create, after this intent.
+    std::optional<PveStoredCreateIntent> CreateIntent;
 };
 
 struct PveSnapshotRead

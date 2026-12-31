@@ -9,8 +9,12 @@
 
 #include "PveRunController.h"
 
+class Player;
+
 namespace PlayerbotPve
 {
+// World owner only. Existing claims count separately while transferring maps.
+bool IsPvePoolSessionAvailable(Player const* player);
 PveId GeneratePveId();
 std::optional<PveId> ProposeAutonomousPveRun(PveRunProposal proposal);
 std::optional<PveAdmissionProgress> InspectAutonomousPveRun(PveId const& run);

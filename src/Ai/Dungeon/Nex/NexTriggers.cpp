@@ -8,6 +8,7 @@
 
 #include "NexKeristrasza.h"
 #include "NexRift.h"
+#include "NexTelestra.h"
 #include "Playerbots.h"
 #include "ThreatHelpers.h"
 
@@ -52,21 +53,9 @@ bool FactionCommanderWhirlwindTrigger::IsActive()
     return false;
 }
 
-bool TelestraFirebombTrigger::IsActive()
-{
-    if (PlayerbotAI::IsMelee(bot)) { return false; }
+bool TelestraFirebombTrigger::IsActive() { return NexTelestra::Firebomb(*botAI); }
 
-    Unit* boss = FindThreatTarget(bot, "grand magus telestra");
-    // Avoid split phase with the fake Telestra units, only match the true boss id
-    return boss && boss->GetEntry() == NPC_TELESTRA;
-}
-
-bool TelestraSplitPhaseTrigger::IsActive()
-{
-    Unit* boss = FindThreatTarget(bot, "grand magus telestra");
-    // Only match split phase with the fake Telestra units
-    return boss && boss->GetEntry() != NPC_TELESTRA;
-}
+bool TelestraSplitPhaseTrigger::IsActive() { return NexTelestra::Select(*botAI) != nullptr; }
 
 bool ChaoticRiftTrigger::IsActive() { return NexRift::Select(*botAI) != nullptr; }
 

@@ -11,6 +11,7 @@
 #include <atomic>
 #include <limits>
 #include <mutex>
+#include <optional>
 #include <shared_mutex>
 #include <string>
 #include <unordered_map>
@@ -239,15 +240,21 @@ public:
     }
 
     // Background discovery may share an identical request, but cannot replace live owner work.
-    std::uint64_t RequestDiscovery(PveActorIdentity actor, PveReadinessQuery query, Milliseconds now)
+    // A rotating scheduler supplies its absolute deadline. Repeated polls must
+    // neither extend the old profile into the next slice nor shorten an owner's
+    // identical request. Unbounded callers keep the original request policy.
+    std::uint64_t RequestDiscovery(PveActorIdentity actor, PveReadinessQuery query, Milliseconds now,
+                                   std::optional<Milliseconds> profileEnd = std::nullopt)
     {
-        return RequestInternal(actor, std::move(query), now, false);
+        return RequestInternal(actor, std::move(query), now, false, profileEnd);
     }
 
 private:
-    std::uint64_t RequestInternal(PveActorIdentity actor, PveReadinessQuery query, Milliseconds now, bool replace)
+    std::uint64_t RequestInternal(PveActorIdentity actor, PveReadinessQuery query, Milliseconds now, bool replace,
+                                  std::optional<Milliseconds> profileEnd = std::nullopt)
     {
         if (!actor.IsValid() || !query.IsValid() || !now ||
+            (profileEnd && (*profileEnd <= now || *profileEnd - now > RequestLifetime)) ||
             now > std::numeric_limits<Milliseconds>::max() - RequestLifetime)
             return 0;
         std::unique_lock lock(_mutex);
@@ -258,7 +265,10 @@ private:
         if (found != _entries.end() && found->second.Actor == actor && found->second.Query == query &&
             now < found->second.ExpiresAt)
         {
-            found->second.ExpiresAt = now + RequestLifetime;
+            // NativeRunBridge::Validate takes ownership with Request before
+            // submission. Keep its generation and restore the full owner TTL.
+            if (!profileEnd)
+                found->second.ExpiresAt = now + RequestLifetime;
             return found->second.Generation;
         }
         if (found == _entries.end() && _entries.size() >= MaximumActors)
@@ -274,7 +284,7 @@ private:
         entry.Actor = actor;
         entry.Query = std::move(query);
         entry.Generation = generation;
-        entry.ExpiresAt = now + RequestLifetime;
+        entry.ExpiresAt = profileEnd.value_or(now + RequestLifetime);
         _entries.insert_or_assign(actor.Guid, std::move(entry));
         _count.store(_entries.size(), std::memory_order_relaxed);
         return generation;

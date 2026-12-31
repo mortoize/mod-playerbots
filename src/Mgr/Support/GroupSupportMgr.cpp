@@ -587,9 +587,9 @@ SupportAssignment GroupSupportMgr::Impl::Schedule(GroupSupportMgr& owner, Player
     }
     if (healingDemand)
     {
-        if (!roster || !HealingChannelStillNeeded(*bot, *roster, task))
+        if (!roster || !HealingChannelStillNeeded(*bot, *roster, task, *reservations, now))
             return reject(SupportReason::NativeUnavailable);
-        // Only this private path requires two independently witnessed effective heals.
+        // Only this private path requires distinct heal hits or named eligible mana pulses.
         task.MinimumRecipients = 2;
     }
     auto decision = reservations->Reserve(task, now);

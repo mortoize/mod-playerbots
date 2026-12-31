@@ -9,6 +9,7 @@
 
 #include <functional>
 #include <span>
+#include <vector>
 
 #include "SupportCasterRotation.h"
 
@@ -32,7 +33,18 @@ private:
     SupportCasterRotation _rotation;
 };
 
-bool HealingChannelStillNeeded(Player& actor, GroupRosterSnapshot const& roster, SupportTask const& task);
+struct HopeCandidate
+{
+    std::uint64_t Guid;
+    std::uint32_t Mana;
+    std::uint32_t Maximum;
+    bool Healer;
+    bool Covered;
+};
+
+std::vector<std::uint64_t> HopeRecipients(std::vector<HopeCandidate> members, std::uint32_t threshold);
+bool HealingChannelStillNeeded(Player& actor, GroupRosterSnapshot const& roster, SupportTask const& task,
+                               SupportReservations& ledger, Milliseconds now);
 }  // namespace PlayerbotPve
 
 #endif

@@ -1,10 +1,10 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2026-12-31 02:12 UTC
+Frissítve 2026-12-31 02:47 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1470 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 55 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 34 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1503 motorteszt, 20 natív LFG-teszt, 100 elkülönített MySQL-teszt, 58 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 36 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -287,6 +287,30 @@ Az RDF nyitóharcának külön erőforrás-mérése a tank képességeit, a köz
 A szerveres próbában a Power Word: Shield kezdetben 2230 pontnyi sebzést tudott elnyelni. Az első százpontos találat után 2130 maradt. A lejáratot és a felhasználást a napló külön kezeli, jövőbeli újrapajzsozást nem számít. A normál műhelyben kizárólag a fegyverkovácsok és fémmunkások ellen hagyható figyelmen kívül a tisztán félelem elleni védelem lejárata. A Commanding Shout és a többi hatás továbbra is korlátozza az előrejelzést.
 
 A felszerelt próbatanknál azonos, előre megadott mágussorozattal 84 782 a becsült terhelés, ha a sárkány esik ki elsőnek, és 72 549, ha az idomár. A második ellenfél végig aktív, az időben már felkerült vérzés a halál után is számít. Az idomár elsőként történő legyőzésekor hat hátralökéssel kell számolni. A mérés egyik sorrendet sem engedélyezi önmagában.
+
+## A Hymn of Hope, Telestra és a helyreállítás
+
+A papok közös ütemezője a natív manaarány szerinti első három helyből legalább két rászoruló játékost keres, köztük gyógyítót. Harmadik helyen kialakult holtversenyt nem dönt el a szerver helyett. Figyelembe veszi a kritikus életerőt, az elérhető másik gyógyítót, az alakváltást, az emberi varázslást és a már meglévő manaforrásokat. Az automatikus megbízás legalább két címzett visszaigazolását várja. A külön kért egycélú feladat megmarad. A gyógyító elérhetősége önmagában nem igazolja a teljes csapat gyógyítási kapacitását.
+
+A Nexusban a boss eredeti példánya, a 47710-es aura és a kijelölhetőség együtt jelzi a klónfázist. A célpontválasztás ellenőrzi az idézőt, a harci kapcsolatot, az emberi utasítást és a tömegkontrollt. A teljes normál és heroic klónfázis világpróbája még hiányzik.
+
+Az újraindítási ellenőrzés az első két naplóbejegyzést ugyanabban az adatbázis-olvasásban nézi. A későbbi létrehozási szándék kizárja a téves korai feloldást. A visszaigazolatlan csoportalakítást külön számolja. A natív csoportazonosító tartós bizonyítéka nélkül nem szabadítja fel a bizonytalan foglalást.
+
+## Váltakozó RDF-keresés, Onyxia és az emberi irányítás visszaadása
+
+A háttérben végzett 10 másodperces megfigyelés ugyanazon botok ismételt lekérdezésekor is véget ér. Az öt azonos botot használó teszt 40 lépésen át vált a normál és heroic keresés között. A futam saját igénye megtartja az azonosítóját és a 30 másodperces élettartamot. A szabad keretből kimarad a teleportáló és a világból kilépő bot. A futam által már lefoglalt bot pályaváltás közben is foglalja a helyét. Ez a jelöltkeresést igazolja. A teljes kategóriára érvényes alkalmasság és az önálló sorba állás még nyitott.
+
+Az Onyxia 10/25 felmérése külön jelzi a kijelölt főtank Heroic Throw képességét, az 5/17 Frost mágust, a 3/6 gyógyítót és a csak egyéni módban megfigyelt gyógyítási költséget. Azonos alkalmasságnál a kezdő őrharcra használható szereplő kap elsőbbséget. A teljes raid alkalmassága ebből még nem következik.
+
+Emberi átvételkor a bot sorban álló és már előkészített vészgyógyítása elveszti a jogosultságát változatlan munkamenet-azonosító mellett is. A játékos saját varázslata végrehajtható. A Halls of Reflection üldözésénél ugyanezt a váltást a pet is követi. A Hymn of Hope ellenőrzi a jelenlegi manahasználatot, a csoporttagságot és spontán használatkor a fennálló manaigényt.
+
+## Utgarde Keep, a sárkányterem első párosa
+
+A 63. világpróbában a két bejárati őr után mind az öt bot túlélte a 11 műhelyharcot, köztük a három kovácsmestert. A 125953 és 1971381 páros előtt több mint 150 másodpercig ugyanott álltak. A 145 útvonalmintában nem indult dobás. A modell 40,08 másodpercre 85 552 bejövő sebzést és a tartalékon felül 31 902 életerőnyi hiányt jelzett. A futtató izolált konténerét leállítottuk, a 137-es kilépés megszakított mérés. A hercegig és a teljes végigjátszásig nem jutottunk el.
+
+Az új teszt a hátulról érkező ütések lehetséges értékeit kitérés, hárítás és blokkolás nélkül összesíti. A 99. percentilis azonos statok és független dobások mellett, a többi hatás maximumával együtt a két feltételes fókuszsorrendre 83 468 és 70 797. Ez csak diagnosztika. A világpróba új naplója támadónként és petenként követi a fenyegetést.
+
+Az eredeti idomáron végrehajtott két külön Polymorph-próbában az előkészítés 1500 ms volt, a természetes időtartam 50 s, a másik alkalommal 100 sebzés megszakította az átváltozást. A teszt adott holdjelölést és támadólistát használ. A közvetlen támadás és a pet védelme az aktív hatás alatt működött. A 113 pozíciós helyi rács, az 1822 pontú gyűrű és az 1568 pontos finomítás sem adott megfelelő falhelyet hat ellökéshez. A három vizsgálat részben átfed. A támadás indítását a mérés nem engedélyezi.
 
 ## Ötfős és raidcsapatok
 

@@ -43,6 +43,13 @@
 
 namespace PlayerbotPve
 {
+bool IsPvePoolSessionAvailable(Player const* player)
+{
+    auto* session = player ? player->GetSession() : nullptr;
+    return session && session->GetSessionOrigin() == SessionOrigin::Headless && !session->IsLoggingOut() &&
+           player->IsInWorld() && !player->IsDuringRemoveFromWorld() && !player->IsBeingTeleported();
+}
+
 namespace
 {
 struct Runtime
@@ -153,6 +160,8 @@ bool Ensure(std::uint64_t now)
     }
     if (!State->Active && !State->Repository.Pending() && (!State->Controller || !State->Controller->Runs()))
     {
+        // A stopped scheduler may still have the previous limit's query cached.
+        State->NextDiscoveryProfile = 0;
         State->Limits = limits;
         State->CurrentRecovery.reset();
         State->Controller =
@@ -163,31 +172,9 @@ bool Ensure(std::uint64_t now)
     return State->Active;
 }
 
-std::size_t EligiblePool()
-{
-    std::size_t count = 0;
-    for (auto const& [guid, player] : sRandomPlayerbotMgr.GetAllBots())
-    {
-        if (!player || !player->GetSession() || player->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
-            !sRandomPlayerbotMgr.IsRandomBot(player))
-            continue;
-        if (State->Controller->Holds(guid.GetRawValue()))
-        {
-            ++count;
-            continue;
-        }
-        if (!player->GetSession()->IsLoggingOut() && !player->GetGroup() && !player->GetGroupInvite() &&
-            sPlayerbotsMgr.GetLifecycleAI(player) && !PlayerbotAdmin::IsBlocked(guid) &&
-            !PlayerbotAdmin::IsHeld(guid) && !PlayerbotAdmin::IsSaving(guid) &&
-            sLFGMgr->GetState(guid) == lfg::LFG_STATE_NONE)
-            ++count;
-    }
-    return count;
-}
 PveActorIdentity DiscoverableActor(Player* player)
 {
-    if (!player || !player->GetSession() || player->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
-        player->GetSession()->IsLoggingOut() || !sRandomPlayerbotMgr.IsRandomBot(player) || player->GetGroup() ||
+    if (!IsPvePoolSessionAvailable(player) || !sRandomPlayerbotMgr.IsRandomBot(player) || player->GetGroup() ||
         player->GetGroupInvite() || PlayerbotAdmin::IsBlocked(player->GetGUID()) ||
         PlayerbotAdmin::IsHeld(player->GetGUID()) || PlayerbotAdmin::IsSaving(player->GetGUID()) ||
         SharedPveActorClaims()->Contains(player->GetGUID().GetRawValue()) ||
@@ -196,6 +183,22 @@ PveActorIdentity DiscoverableActor(Player* player)
     return CapturePveActor(player, sPlayerbotsMgr.GetLifecycleAI(player));
 }
 
+std::size_t EligiblePool()
+{
+    std::size_t count = 0;
+    for (auto const& [guid, player] : sRandomPlayerbotMgr.GetAllBots())
+    {
+        if (!player || !player->GetSession() || player->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
+            !sRandomPlayerbotMgr.IsRandomBot(player))
+            continue;
+        // Count each claimed bot once, including during a native worldport.
+        // For free bots use exactly the discovery predicate, including claims
+        // made outside this controller. An unavailable bot cannot inflate the cap.
+        if (State->Controller->Holds(guid.GetRawValue()) || DiscoverableActor(player).IsValid())
+            ++count;
+    }
+    return count;
+}
 // World owner, read-only paired templates. Creature::SelectLevel, _GetHealthMod and
 // CreatureBaseStats::GenerateHealth define this baseline, before spawn hooks or instance scaling.
 // World thread. Paired db_world.creature, creature_template, smart_scripts and Creature::SelectLevel.
@@ -382,7 +385,13 @@ bool ObserveOnyxiaBaseline(PveOnyxiaWorkload const& workload, std::span<PveReadi
               report->HealingBase, report->AirCasts.size(), report->AirBase);
     // This profile needs a measured direct-heal response and a measured ranged response. Unknown
     // rotations cannot substitute. This is additive to the existing full capacity and content gates.
-    return !report->DirectHeals.empty() && !report->AirCasts.empty();
+    auto const& warder = report->Warder;
+    LOG_DEBUG("playerbots",
+              "Onyxia {} normal warder main={} main-knows-throw={} throw-users={} active-healers={} "
+              "solo-heal-cost-only={} frost-casters={} target-stages-unmeasured",
+              actors.size(), warder.Primary, warder.PrimaryThrowKnown, warder.ThrowUsers, warder.ActiveHeals,
+              warder.SoloHeals, warder.FrostCasters);
+    return !report->DirectHeals.empty() && !report->AirCasts.empty() && warder.HasOpeningInputs(workload.Mode);
 }
 
 bool ObserveOnyxiaProposal(PveRunProposal const& proposal, Milliseconds now)
@@ -413,12 +422,13 @@ bool ObserveOnyxiaProposal(PveRunProposal const& proposal, Milliseconds now)
 
 void DiscoverCandidates(Milliseconds now)
 {
-    if (!State || !State->Active || now < State->NextDiscoveryScan || !IsPveContentCoreCurrent())
+    if (!State || !State->Active || !State->Limits.PoolPercent || now < State->NextDiscoveryScan ||
+        !IsPveContentCoreCurrent())
         return;
     State->NextDiscoveryScan = now + 1000;
     if (now >= State->NextDiscoveryProfile)
     {
-        State->NextDiscoveryProfile = now + 10000;
+        State->NextDiscoveryProfile = now + PveDiscoveryProfileWindow;
         State->DiscoveryQuery.reset();
         State->DiscoveryRequest.reset();
         State->DiscoveryActors.clear();
@@ -432,34 +442,31 @@ void DiscoverCandidates(Milliseconds now)
             if (target < PveContentProfiles.size())
             {
                 auto const& profile = PveContentProfiles[target];
-                if (profile.Status != PveContentStatus::Ready)
+                // Individual dungeon profiles are covered by the complete native
+                // categories below. They have no standalone formation request.
+                if (!profile.Raid || !State->Limits.Raids || profile.Status != PveContentStatus::Ready)
                     continue;
-                if (profile.Raid)
-                {
-                    if (!State->Limits.Raids)
-                        continue;
-                    auto request =
-                        NextPveRaidFormationRequest(profile.Id, profile.Version, State->NextRaidDifficulty[target]);
-                    if (!request || request->Content != Readiness::Ready)
-                        continue;
-                    State->DiscoveryRequest = std::move(request);
-                }
+                auto request =
+                    NextPveRaidFormationRequest(profile.Id, profile.Version, State->NextRaidDifficulty[target]);
+                if (!request || request->Content != Readiness::Ready)
+                    continue;
+                State->DiscoveryRequest = std::move(request);
                 State->DiscoveryQuery = PveReadinessQuery{profile.Id, profile.Version, {}, {}};
-                if (profile.Raid)
+                State->DiscoveryQuery->Spells = RaidRequiredSpells(State->DiscoveryRequest->Roles);
+                State->DiscoveryQuery->Items = {PveRaidHearthstone};
+                if (profile.Id == 249)
                 {
-                    State->DiscoveryQuery->Spells = RaidRequiredSpells(State->DiscoveryRequest->Roles);
-                    State->DiscoveryQuery->Items = {PveRaidHearthstone};
-                    if (profile.Id == 249)
-                    {
-                        auto& roots = State->DiscoveryQuery->Spells;
-                        roots.insert(roots.end(), PveOnyxiaRoots.begin(), PveOnyxiaRoots.end());
-                        std::sort(roots.begin(), roots.end());
-                        roots.erase(std::unique(roots.begin(), roots.end()), roots.end());
-                    }
+                    auto& roots = State->DiscoveryQuery->Spells;
+                    roots.push_back(PveOnyxiaThrowRoot);
+                    roots.insert(roots.end(), PveOnyxiaRoots.begin(), PveOnyxiaRoots.end());
+                    std::sort(roots.begin(), roots.end());
+                    roots.erase(std::unique(roots.begin(), roots.end()), roots.end());
                 }
             }
             else
             {
+                if (!State->Limits.Dungeons)
+                    continue;
                 auto category = CapturePveRandomCategory(RandomCategories[target - PveContentProfiles.size()]);
                 auto request = category ? BuildPveRandomFormationRequest(std::move(*category)) : std::nullopt;
                 if (!request || request->Content != Readiness::Ready)
@@ -528,7 +535,7 @@ void DiscoverCandidates(Milliseconds now)
     std::erase_if(State->DiscoveryActors,
                   [&](auto const& actor) { return discover(bots.GetPlayerBot(ObjectGuid(actor.Guid))) != actor; });
     State->Discovery = DiscoverPveFormationCandidates(PveReadinessStore::Instance(), *State->DiscoveryQuery,
-                                                      State->DiscoveryActors, now);
+                                                      State->DiscoveryActors, now, State->NextDiscoveryProfile);
     if (!State->DiscoveryRequest || !State->Discovery.Valid)
         return;
     auto const& request = *State->DiscoveryRequest;

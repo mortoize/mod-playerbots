@@ -6,7 +6,10 @@
 
 #include "PveRunRecovery.h"
 
+#include <algorithm>
 #include <limits>
+
+#include "Log.h"
 
 namespace PlayerbotPve
 {
@@ -23,6 +26,7 @@ struct PveRunRecovery::State
     std::optional<TransactionExecutionResult> Write;
     bool More = true;
     std::uint64_t ScanUnresolved = 0;
+    std::uint64_t ScanUnacknowledgedCreates = 0;
     bool Waiting = false;
     bool Stopped = false;
 };
@@ -148,6 +152,11 @@ void PveRunRecovery::Update(std::uint64_t now)
     {
         state.Statistics.StartupScanComplete = true;
         state.Statistics.Unresolved = state.ScanUnresolved;
+        if (state.Statistics.UnacknowledgedCreates != state.ScanUnacknowledgedCreates)
+            LOG_INFO("playerbots", "PvE recovery realm={} unresolved={} unacknowledged group creations={}", _realm,
+                     state.ScanUnresolved, state.ScanUnacknowledgedCreates);
+        state.Statistics.UnacknowledgedCreates = state.ScanUnacknowledgedCreates;
+        state.ScanUnacknowledgedCreates = 0;
         state.ScanUnresolved = 0;
         state.Cursor = {};
         state.Hints.clear();
@@ -229,8 +238,19 @@ void PveRunRecovery::ProcessSnapshot()
         auto native = _probe(stored);
         if (state.Stopped)
             return;
-        if (native.State != PveRecoveryNativeState::Cleared || !native.Authority || !native.Authority->load())
+        // An absence probe without a persisted native identity cannot prove which group it checked.
+        // Keep even an apparently valid Cleared witness from releasing an unidentified incarnation.
+        if (!run.GroupGuid || native.State != PveRecoveryNativeState::Cleared || !native.Authority ||
+            !native.Authority->load())
         {
+            if (stored.CreateIntent && !run.GroupGuid && !run.Instance && run.State == PveRunState::Assembling &&
+                run.Mode == PveControlMode::Autonomous && !run.HumanControlSeen && !stored.Outcome &&
+                stored.LastConfirmedStep.empty() &&
+                std::none_of(members.begin(), members.end(),
+                             [](auto const& member) { return member.ControllerGuid; }) &&
+                std::any_of(members.begin(), members.end(),
+                            [&](auto const& member) { return member.Guid == stored.CreateIntent->LeaderGuid; }))
+                ++state.ScanUnacknowledgedCreates;
             DeferCurrent();
             return;
         }

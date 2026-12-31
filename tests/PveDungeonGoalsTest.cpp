@@ -11,6 +11,7 @@
 #include "InstanceScript.h"
 #include "NexKeristrasza.h"
 #include "NexRift.h"
+#include "NexTelestra.h"
 #include "PveDungeonGoals.h"
 #include "PveNexusOpening.h"
 #include "PveNexusSpheres.h"
@@ -23,6 +24,7 @@
 #include "PveUkPrince.h"
 #include "PveUkRoomGuard.h"
 #include "PveUkShield.h"
+#include "PveUkWhiteTail.h"
 #include "UKDrakeHall.h"
 #include "UKDuoMinions.h"
 
@@ -344,6 +346,64 @@ TEST(PveDungeonGoalsTest, RepeatedDrakeWallStopsCannotAccumulateToleranceOrSwapW
     for (unsigned n = 1; n < waves.size(); ++n)
         waves[n][2].Repeat += 0.015f * n;
     EXPECT_FALSE(PveUkDrakeWallSeriesAligned(waves, knocks));
+}
+
+TEST(PveDungeonGoalsTest, DrakeRearForecastRestoresCritSlotsSuppressedByFrontalBlock)
+{
+    auto front = PreviewPveUkWhiteTable(5, 10, 15, 80, 5, 0, 0, 0, 1, true, 100, 100, 1);
+    ASSERT_TRUE(front);
+    ASSERT_EQ(front->Crit, 0u);
+    auto rear = PreviewUkRearSeries(*front, 5, 1, 100);
+    ASSERT_TRUE(rear);
+    EXPECT_EQ(rear->Miss, 500u);
+    EXPECT_EQ(rear->Crit, 500u);
+    auto tail = PreviewUkRearTail(std::array{*rear});
+    ASSERT_TRUE(tail);
+    EXPECT_DOUBLE_EQ(tail->Mean, 100);
+    EXPECT_EQ(tail->P95, 100u);
+    EXPECT_EQ(tail->P99, 200u);
+    auto facingAway = PreviewPveUkWhiteTable(5, 10, 15, 80, 5, 0, 0, 0, 1, false, 100, 100, 1);
+    ASSERT_TRUE(facingAway);
+    EXPECT_DOUBLE_EQ(tail->Mean, facingAway->WeightedWhite);
+    EXPECT_GT(tail->Mean, front->WeightedWhite);
+    EXPECT_FALSE(PreviewUkRearSeries(*front, 5, 2, 100));
+    EXPECT_FALSE(PreviewUkRearSeries(*front, std::numeric_limits<float>::quiet_NaN(), 1, 100));
+}
+
+TEST(PveDungeonGoalsTest, DrakeRearForecastUsesJointInclusiveRollMassAndUnequalDamage)
+{
+    // Both crit: 1000^2 / 10001^2 is just below 1%. Adding one slot crosses the threshold.
+    std::array pair{UkRearSeries{0, 1000, 1, 100}, UkRearSeries{0, 1000, 1, 70}};
+    auto tail = PreviewUkRearTail(pair);
+    ASSERT_TRUE(tail);
+    EXPECT_EQ(tail->P95, 270u);
+    EXPECT_EQ(tail->P99, 270u);
+    ++pair[0].Crit;
+    auto crossed = PreviewUkRearTail(pair);
+    ASSERT_TRUE(crossed);
+    EXPECT_EQ(crossed->P95, 270u);
+    EXPECT_EQ(crossed->P99, 340u);
+    std::swap(pair[0], pair[1]);
+    auto reversed = PreviewUkRearTail(pair);
+    ASSERT_TRUE(reversed);
+    EXPECT_EQ(reversed->P99, crossed->P99);
+    auto repeated = PreviewUkRearTail(std::array{UkRearSeries{0, 1000, 2, 100}});
+    ASSERT_TRUE(repeated);
+    EXPECT_EQ(repeated->P99, 300u);
+}
+
+TEST(PveDungeonGoalsTest, DrakeRearForecastBoundsWorkAndRejectsBrokenDistributions)
+{
+    UkRearSeries row{0, 0, 128, 1000000000};
+    auto valid = PreviewUkRearTail(std::array{row});
+    ASSERT_TRUE(valid);
+    EXPECT_EQ(valid->P95, 128000000000ULL);
+    EXPECT_EQ(valid->P99, valid->P95);
+    EXPECT_FALSE(PreviewUkRearTail({}));
+    EXPECT_FALSE(PreviewUkRearTail(std::array{row, row, row}));
+    for (auto invalid : {UkRearSeries{5000, 5002, 1, 1}, UkRearSeries{10002, 0, 1, 1}, UkRearSeries{0, 0, 129, 1},
+                         UkRearSeries{0, 0, 0, 1}, UkRearSeries{0, 0, 1, 0}})
+        EXPECT_FALSE(PreviewUkRearTail(std::array{row, invalid}));
 }
 
 TEST(PveDungeonGoalsTest, DrakeWhiteTablePreservesInclusiveRollAndPartialBlock)
@@ -1521,6 +1581,53 @@ TEST(PveDungeonGoalsTest, NexusApproachContainsAllNativeSpheresButExcludesUpperF
     EXPECT_TRUE(IsNexusSphereRoute(204));
     EXPECT_TRUE(IsNexusSphereRoute(206));
     EXPECT_FALSE(IsNexusSphereRoute(207));
+}
+
+TEST(PveDungeonGoalsTest, NexusTelestraSplitExcludesFirebombThroughBothHeroicCycles)
+{
+    for (unsigned cycle = 0; cycle != 2; ++cycle)
+    {
+        EXPECT_TRUE(NexTelestra::Phase(false, false, false));
+        EXPECT_FALSE(NexTelestra::Phase(true, false, false));
+        EXPECT_FALSE(NexTelestra::Phase(true, true, false));
+        EXPECT_FALSE(NexTelestra::Phase(false, true, false));
+        EXPECT_TRUE(NexTelestra::Phase(true, true, true));
+        EXPECT_FALSE(NexTelestra::Phase(false, true, true));
+        EXPECT_FALSE(NexTelestra::Phase(false, false, true));
+        EXPECT_FALSE(NexTelestra::Phase(true, false, true));
+    }
+}
+
+TEST(PveDungeonGoalsTest, NexusTelestraTargetsOwnWildSummonsAcrossDeathsRegardlessOfThreatOrder)
+{
+    using namespace NexTelestra;
+    std::array clones{Clone{31, 77, 26928, 0, false}, Clone{32, 77, 26929, 0, false}, Clone{33, 77, 26930, 0, false}};
+    EXPECT_EQ(Choose(clones, 77, 0, false), 32u);
+    std::swap(clones[0], clones[1]);
+    EXPECT_EQ(Choose(clones, 77, 0, false), 32u);
+    EXPECT_EQ(Choose(std::span{clones}.subspan(1), 77, 0, false), 33u);
+    EXPECT_EQ(Choose(std::span{clones}.subspan(1, 1), 77, 0, false), 31u);
+    EXPECT_EQ(Choose({}, 77, 0, false), 0u);
+    clones[0].Summoner = 88;
+    EXPECT_EQ(Choose(clones, 77, 0, false), 33u);
+    clones[2].Spell = 47709;
+    EXPECT_EQ(Choose(clones, 77, 0, false), 31u);
+    clones[1].Entry = 26731;
+    EXPECT_EQ(Choose(clones, 77, 0, false), 0u);
+}
+
+TEST(PveDungeonGoalsTest, NexusTelestraHonorsHumanFocusCrowdControlAndManualCommand)
+{
+    using namespace NexTelestra;
+    std::array clones{Clone{31, 77, 26928, 0, false}, Clone{32, 77, 26929, 0, false}, Clone{33, 77, 26930, 0, false}};
+    EXPECT_EQ(Choose(clones, 77, 31, false), 31u);
+    EXPECT_EQ(Choose(clones, 77, 31, true), 0u);
+    EXPECT_EQ(Choose(clones, 77, 99, false), 0u);
+    clones[1].Protected = true;
+    EXPECT_EQ(Choose(clones, 77, 32, false), 0u);
+    EXPECT_EQ(Choose(clones, 77, 0, false), 33u);
+    clones[2].Entry = 26929;
+    EXPECT_EQ(Choose(clones, 77, 0, false), 0u);
 }
 
 TEST(PveDungeonGoalsTest, NexusColdRequiresReleasedOriginalBossAndTwoMobileStacks)

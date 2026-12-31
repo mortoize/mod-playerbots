@@ -96,6 +96,7 @@
 #include "PveUkDrakeDamage.h"
 #include "PveUkPrince.h"
 #include "PveUkShield.h"
+#include "PveUkWhiteTail.h"
 #include "PveWaterPreparation.h"
 #include "QueryCallback.h"
 #include "QuestDef.h"
@@ -2338,6 +2339,20 @@ protected:
                     else if (sample && npc->IsAlive())
                     {
                         record("source", *npc);
+                        auto const& ledger = npc->GetThreatMgr();
+                        auto* last = ledger.GetLastVictim();
+                        trace << "lastVictim=" << (last ? last->GetGUID().GetRawValue() : 0)
+                              << ",taunted=" << npc->HasAuraType(SPELL_AURA_MOD_TAUNT);
+                        for (auto actorGuid : _characters)
+                        {
+                            auto* actor = ObjectAccessor::FindConnectedPlayer(actorGuid);
+                            if (!actor || actor->FindMap() != map)
+                                continue;
+                            trace << ",threat" << actorGuid.GetRawValue() << '=' << ledger.GetThreat(actor) << ",melee"
+                                  << actorGuid.GetRawValue() << '=' << npc->IsWithinMeleeRange(actor);
+                            if (auto* pet = actor->GetGuardianPet(); pet && pet->FindMap() == map)
+                                trace << ",petThreat" << pet->GetGUID().GetRawValue() << '=' << ledger.GetThreat(pet);
+                        }
                         trace << '\n';
                     }
                 }
@@ -2732,6 +2747,7 @@ protected:
                                 if (pull->IncomingTotal && pull->Stages.size() == drake.Blockers.size() &&
                                     !pull->Stages.empty() && pull->Stages.size() <= 2)
                                 {
+                                    std::vector<UkRearSeries> rear;
                                     double white = 0, weighted = 0;
                                     std::set<std::uint64_t> sampled;
                                     for (auto const& stage : pull->Stages)
@@ -2746,6 +2762,8 @@ protected:
                                         if (!table)
                                             break;
                                         sampled.insert(stage.Guid);
+                                        if (auto row = ObserveUkRearSeries(*enemy, *tank, stage))
+                                            rear.push_back(*row);
                                         white += table->AdjustedWhite;
                                         weighted += table->WeightedWhite;
                                         trace << ",white" << stage.Source.Spawn << '=' << table->Miss << ':'
@@ -2757,6 +2775,17 @@ protected:
                                     if (sampled.size() == pull->Stages.size() && *pull->IncomingTotal >= white)
                                         trace << ",adjustedWhite=" << white << ",weightedWhite=" << weighted
                                               << ",weightedDamage=" << (*pull->IncomingTotal - white + weighted);
+                                    if (rear.size() == pull->Stages.size() && *pull->IncomingTotal >= white)
+                                    {
+                                        auto tail = PreviewUkRearTail(rear);
+                                        if (tail)
+                                        {
+                                            auto nonWhite = *pull->IncomingTotal - white;
+                                            trace << ",rearMean=" << nonWhite + tail->Mean
+                                                  << ",rearP95=" << nonWhite + tail->P95
+                                                  << ",rearP99=" << nonWhite + tail->P99;
+                                        }
+                                    }
                                 }
                                 if (pull->HealthBeforeHeal && pull->HealthAfterReserve)
                                     trace << ",beforeHealHp=" << *pull->HealthBeforeHeal

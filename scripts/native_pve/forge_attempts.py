@@ -9,6 +9,7 @@ import csv
 import hashlib
 import io
 import json
+import math
 from pathlib import Path
 
 from combat_packets import read_packet_stream
@@ -188,6 +189,52 @@ def healing_window(rows, plan, priest_events, caster, tank, hit, death):
     return dict(forecast=forecast, tank_samples=bands, sampled_casts=casts, priest_view=view)
 
 
+def victim_samples(rows, enemies, roles, tank, begin, end):
+    """Report observed changes only. A sampled return does not prove a successful taunt."""
+    result = {}
+    for row in rows:
+        if row['event'] != 'source' or not begin <= int(row['ms']) <= end:
+            continue
+        enemy, spawn = int(row['guid']), int(row['spawn'])
+        if enemy not in enemies:
+            continue
+        require(enemies[enemy] == spawn, 'changed threat source')
+        victim = int(row['victim'])
+        sample = result.setdefault(str(enemy), dict(spawn=spawn, samples=0, off_tank=0, no_victim=0,
+                                                   taunt_samples=None, changes=[]))
+        sample['samples'] += 1
+        sample['off_tank'] += victim not in (0, tank)
+        sample['no_victim'] += victim == 0
+        info = properties(row)
+        ledger = None
+        if info:
+            require(info.get('taunted') in ('0', '1') and 'lastVictim' in info and
+                    len(info) == len(row['info'].split(',')), 'invalid threat trace')
+            amounts = {}
+            melee = {}
+            for key, raw in info.items():
+                if key in ('taunted', 'lastVictim'):
+                    continue
+                prefix = next((p for p in ('threat', 'petThreat', 'melee') if key.startswith(p)), None)
+                require(prefix is not None, 'unknown threat field')
+                actor = int(key[len(prefix):])
+                require(actor > 0 and ((actor in roles) != (prefix == 'petThreat')), 'foreign threat actor')
+                if prefix == 'melee':
+                    require(raw in ('0', '1'), 'invalid melee flag')
+                    melee[str(actor)] = bool(int(raw))
+                else:
+                    value = float(raw)
+                    require(math.isfinite(value) and value >= 0, 'invalid threat')
+                    amounts[str(actor)] = value
+            taunted = bool(int(info['taunted']))
+            sample['taunt_samples'] = (sample['taunt_samples'] or 0) + int(taunted)
+            ledger = dict(last_victim=int(info['lastVictim']), taunted=taunted, threat=amounts, melee=melee)
+        changes = sample['changes']
+        if not changes or changes[-1]['victim'] != victim:
+            changes.append(dict(ms=int(row['ms']), victim=victim, role=roles.get(victim), ledger=ledger))
+    return result
+
+
 def match(rows, events, roles, tank, priest_events=None):
     caster, = [a for a in roles if roles[a] == 2]
     if priest_events is not None:
@@ -278,6 +325,7 @@ def match(rows, events, roles, tank, priest_events=None):
                            frostbolt_window=frostbolt_window(plan, packets, roles, enemies, deaths,
                                                              hit['milliseconds']),
                            healing=healing_window(part, plan, priest_events, caster, tank, hit, death),
+                           victims=victim_samples(part, enemies, roles, tank, begin, death),
                            planned_heals=int(plan['heals']), actors=players))
     return dict(matched=result, unmatched=omitted,
                 unfinished_contacts=any(row['event'] == 'engaged' for row in rows[offset:]), limits=LIMITS)

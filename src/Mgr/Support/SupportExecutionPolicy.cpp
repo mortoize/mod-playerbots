@@ -58,6 +58,13 @@ bool CurrentChannelMember(Player& player, GroupRosterMember const& member, Group
            player.IsAlive() && player.IsInWorld() && !player.IsDuringRemoveFromWorld() && !player.IsBeingTeleported();
 }
 
+// The native 64904 pulse checks the current power type. A shifted player can retain a mana pool.
+// The actual three recipients are selected again on every pulse by spell_pri_hymn_of_hope.
+bool EligibleHopeRecipient(Player const& caster, Player const& player)
+{
+    return player.getPowerType() == POWER_MANA && player.GetMaxPower(POWER_MANA) && player.IsInRaidWith(&caster);
+}
+
 // Observe the exact live native channel, never a pulse, leftover aura, queued action or predicted cooldown.
 std::optional<ResourceClaim> LiveChannel(Player& player, Milliseconds now)
 {
@@ -95,6 +102,7 @@ bool CanScheduleChannel(Player& actor, GroupRosterSnapshot const& roster, Resour
                           : order.Resource.Value == 255 ? AbilityFamily::DivineHymn
                                                         : AbilityFamily::Tranquility;
             if (order.Resource != ChannelCoverageKey(roster.GroupGuid, family, actor.GetSubGroup()) ||
+                (family == AbilityFamily::HymnOfHope && !EligibleHopeRecipient(actor, *player)) ||
                 !ChannelReach(family, actor.GetSubGroup(), member.Subgroup, actor.GetExactDist(player)) ||
                 (player != &actor && (!actor.IsFriendlyTo(player) || !actor.IsWithinLOSInMap(player))))
                 return false;
@@ -194,13 +202,22 @@ bool CanDeliverHeroism(Player& caster, std::uint32_t spell, GroupRosterSnapshot 
 
 namespace
 {
+bool HasHeadlessSupportSession(Player const* actor)
+{
+    auto* session = actor ? actor->GetSession() : nullptr;
+    return session && !session->IsLoggingOut() && session->GetSessionOrigin() == SessionOrigin::Headless;
+}
+
 // A client can attach between roster publication and a queued class action.
 // The assigned path has its own live checks. A stale automatic action must not run on the client session.
 bool LostAutomaticCaster(PlayerbotAI& ai, std::uint32_t spell)
 {
-    if ((spell != 16190 && spell != 34477 && spell != 57934 && spell != 64205 && !IsHeroismSpell(spell) &&
-         !IsSharedChannel(SupportChannelFamily(spell))) ||
-        !sPlayerbotAIConfig.GroupSupportEnabled)
+    if (!sPlayerbotAIConfig.GroupSupportEnabled)
+        return false;
+    auto const resource = SupportResourceForSpell(spell);
+    if (spell != 16190 && spell != 34477 && spell != 57934 && spell != 64205 && !IsHeroismSpell(spell) &&
+        !IsSharedChannel(SupportChannelFamily(spell)) && resource != 33206 && resource != 47788 && resource != 6940 &&
+        resource != 48788 && resource != 48477)
         return false;
 
     auto const& state = ai.GetSupportState();
@@ -208,8 +225,7 @@ bool LostAutomaticCaster(PlayerbotAI& ai, std::uint32_t spell)
         return false;
 
     auto* bot = ai.GetBot();
-    return !bot || !bot->GetSession() || bot->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
-           bot->GetSession()->GetSessionEpoch() != state.Identity().SessionEpoch;
+    return !HasHeadlessSupportSession(bot) || bot->GetSession()->GetSessionEpoch() != state.Identity().SessionEpoch;
 }
 
 bool ConflictingClassGuardian(PlayerbotAI& ai, std::uint32_t spell)
@@ -263,6 +279,7 @@ bool ConflictingClassGuardian(PlayerbotAI& ai, std::uint32_t spell)
 // subgroup. Count only live, visible members inside this pulse's actual scope.
 bool ClassChannelUseful(Player& caster, AbilityFamily family, GroupRosterSnapshot const& roster)
 {
+    bool needsMana = false;
     ChannelDemand need;
     for (auto const& member : roster.Members)
     {
@@ -273,10 +290,17 @@ bool ClassChannelUseful(Player& caster, AbilityFamily family, GroupRosterSnapsho
             (p != &caster && !caster.IsWithinLOSInMap(p)))
             continue;
         auto atMost = [&](uint32 limit) { return uint64(p->GetHealth()) * 100 <= uint64(p->GetMaxHealth()) * limit; };
+        if (family == AbilityFamily::HymnOfHope && EligibleHopeRecipient(caster, *p) &&
+            p->GetPower(POWER_MANA) < p->GetMaxPower(POWER_MANA) &&
+            uint64(p->GetPower(POWER_MANA)) * 100 <= uint64(p->GetMaxPower(POWER_MANA)) * sPlayerbotAIConfig.MediumMana)
+            needsMana = true;
         need.Wounded += atMost(sPlayerbotAIConfig.MediumHealth) && p->GetHealth() < p->GetMaxHealth();
         need.Low += atMost(sPlayerbotAIConfig.LowHealth);
         need.Critical += atMost(sPlayerbotAIConfig.CriticalHealth);
     }
+    // The low mana trigger may be stale by the time the action runs.
+    if (family == AbilityFamily::HymnOfHope && !needsMana)
+        return false;
     return need.Allows(family, IsAssignedManaHealer(caster, roster));
 }
 
@@ -361,7 +385,7 @@ SupportReason EmergencyReason(PlayerbotAI& ai, std::uint32_t spell, Unit* target
 {
     Player* bot = ai.GetBot();
     auto const* info = sSpellMgr->GetSpellInfo(spell);
-    if (!bot || !bot->IsInWorld() || !bot->IsAlive() || !target || !target->IsPlayer() ||
+    if (!HasHeadlessSupportSession(bot) || !bot->IsInWorld() || !bot->IsAlive() || !target || !target->IsPlayer() ||
         !target->ToPlayer()->GetSession() || !target->IsAlive() || target->GetMap() != bot->GetMap() ||
         !bot->InSamePhase(target) || !bot->IsFriendlyTo(target) || (!bot->IsInCombat() && !target->IsInCombat()) ||
         !target->GetMaxHealth() || !sPlayerbotAIConfig.CriticalHealth ||
@@ -647,8 +671,7 @@ SupportDecision SupportExecutionPolicy::CheckNativeContext(PlayerbotAI& ai, Exec
             auto usage = ChannelOrder(context.GroupGuid, task->Family, bot->GetSubGroup(), {now, now + 1},
                                       budget->CastOccupancy);
             if (task->MinimumRecipients == 2 && !task->AssignmentAuthority && !task->Trigger.Authority &&
-                (task->Family == AbilityFamily::DivineHymn || task->Family == AbilityFamily::Tranquility) &&
-                !HealingChannelStillNeeded(*bot, *roster, *task))
+                !HealingChannelStillNeeded(*bot, *roster, *task, *reservations, now))
                 return SupportDecision::Reject(SupportReason::NativeUnavailable);
             if (!usage || !CanScheduleChannel(*bot, *roster, *usage, task->Recipients, now) ||
                 std::none_of(task->Claims.begin(), task->Claims.end(),
@@ -740,8 +763,9 @@ bool SupportExecutionPolicy::AllowPreparedEmergency(PlayerbotAI& ai, SharedExecu
     Refresh(ai);
     auto& state = ai.GetSupportState();
     Player* bot = ai.GetBot();
-    if (!intent || intent->Origin != ExecutionOrigin::Emergency || !intent->Emergency || !bot || !bot->IsInWorld() ||
-        !bot->IsAlive() || !target || !target->IsPlayer() || !target->ToPlayer()->GetSession())
+    if (!intent || intent->Origin != ExecutionOrigin::Emergency || !intent->Emergency ||
+        !HasHeadlessSupportSession(bot) || !bot->IsInWorld() || !bot->IsAlive() || !target || !target->IsPlayer() ||
+        !target->ToPlayer()->GetSession())
         return false;
     auto const& authorization = *intent->Emergency;
     SupportExecutionScope scope(state, intent);

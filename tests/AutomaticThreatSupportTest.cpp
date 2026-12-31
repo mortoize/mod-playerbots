@@ -8,6 +8,7 @@
 #include <thread>
 
 #include "AiObjectContext.h"
+#include "AutomaticHealingChannel.h"
 #include "AutomaticManaSupport.h"
 #include "AutomaticRebirth.h"
 #include "AutomaticThreatSupport.h"
@@ -1085,6 +1086,32 @@ TEST_F(AutomaticRebirthNativeTest, WhenOnlyOneCasterRemainsTheTankPrecedesADamag
     EXPECT_EQ(tasks.front().TargetGuid, _players.back()->GetGUID().GetRawValue());
 }
 
+TEST(AutomaticThreatSupportTest, HopeRanksByFractionAndCannotPromoteAFourthHealer)
+{
+    std::vector<HopeCandidate> members{{10, 40, 100, true, false},
+                                       {20, 50, 200, false, false},
+                                       {30, 30, 100, false, false},
+                                       {40, 10, 100, false, false}};
+    EXPECT_TRUE(HopeRecipients(members, 50).empty());
+    members[1].Healer = true;
+    EXPECT_EQ(HopeRecipients(members, 50), (std::vector<std::uint64_t>{20, 30, 40}));
+    members[2].Covered = true;
+    EXPECT_TRUE(HopeRecipients(members, 50).empty());
+}
+
+TEST(AutomaticThreatSupportTest, HopeDoesNotGuessGridOrderAtTheThirdPlaceTie)
+{
+    std::vector<HopeCandidate> members{{10, 20, 100, true, false},
+                                       {20, 50, 100, false, false},
+                                       {30, 10, 100, false, false},
+                                       {40, 100, 200, true, false}};
+    EXPECT_EQ(HopeRecipients(members, 50), (std::vector<std::uint64_t>{10, 30}));
+    members[0].Mana = 50;
+    EXPECT_TRUE(HopeRecipients(members, 50).empty());
+    members[0].Maximum = 0;
+    EXPECT_TRUE(HopeRecipients(members, 50).empty());
+}
+
 class AutomaticHealingChannelNativeTest : public AutomaticThreatSupportNativeTest
 {
 protected:
@@ -1159,6 +1186,150 @@ protected:
     uint32 _root = 0;
     uint32 _pulse = 0;
 };
+
+class AutomaticHopeNativeTest : public AutomaticHealingChannelNativeTest
+{
+protected:
+    void SetUp() override
+    {
+        _mana = sPlayerbotAIConfig.MediumMana;
+        ASSERT_NO_FATAL_FAILURE(AutomaticHealingChannelNativeTest::SetUp());
+        sPlayerbotAIConfig.MediumMana = 45;
+        for (auto* p : _players)
+            p->SetFullHealth();
+        _players.front()->SetPower(POWER_MANA, 30);
+        _players.back()->SetPower(POWER_MANA, 20);
+        ASSERT_NO_FATAL_FAILURE(Teach(64901, 64904));
+        auto* pulse = const_cast<SpellInfo*>(sSpellMgr->GetSpellInfo(64904));
+        pulse->Effects[0].Effect = SPELL_EFFECT_ENERGIZE_PCT;
+        pulse->Effects[0].MiscValue = POWER_MANA;
+        pulse->Effects[0].TargetA = SpellImplicitTargetInfo(TARGET_SRC_CASTER);
+        pulse->Effects[0].TargetB = SpellImplicitTargetInfo(TARGET_UNIT_SRC_AREA_ALLY);
+        _radius.RadiusMin = _radius.RadiusMax = 40.0f;
+    }
+
+    void TearDown() override
+    {
+        sPlayerbotAIConfig.MediumMana = _mana;
+        if (_innervate)
+            _players.front()->RemoveAurasDueToSpell(29166);
+        AutomaticHealingChannelNativeTest::TearDown();
+        if (_innervate)
+            sSpellMgr->SetSpellInfoForTest(29166, nullptr);
+    }
+
+    void RefusesStaleOrder()
+    {
+        auto& ai = *_ais.front();
+        auto due = ai.GetSupportState().DueIntent();
+        ASSERT_TRUE(due);
+        SupportExecutionScope scope(ai.GetSupportState(), due);
+        AssignedSupportCastAction cast(&ai);
+        EXPECT_FALSE(cast.Execute(Event{}));
+        EXPECT_EQ(ai.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(64901)), 0u);
+        EXPECT_EQ(ai.GetBot()->GetCurrentSpell(CURRENT_CHANNELED_SPELL), nullptr);
+    }
+
+    bool _innervate = false;
+    uint32 _mana = 0;
+};
+
+TEST_F(AutomaticHopeNativeTest, OnePriestNamesTheHealerAndHumanAndRechecksRecovery)
+{
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    auto const& task = tasks.front();
+    EXPECT_EQ(task.Family, AbilityFamily::HymnOfHope);
+    EXPECT_EQ(task.Token.Actor.Guid, _players.front()->GetGUID().GetRawValue());
+    EXPECT_EQ(task.MinimumRecipients, 2u);
+    EXPECT_EQ(task.MinimumPulses, 1u);
+    EXPECT_EQ(task.RecipientEvidence, EVIDENCE_ELIGIBLE_COVERAGE | EVIDENCE_RECIPIENTS);
+    EXPECT_EQ(task.Recipients, (std::vector<std::uint64_t>{_players.front()->GetGUID().GetRawValue(),
+                                                           _players.back()->GetGUID().GetRawValue()}));
+    EXPECT_FALSE(_ais.back()->GetSupportState().DueIntent());
+    ASSERT_TRUE(_ais.front()->GetSupportState().DueIntent());
+    {
+        auto& ai = *_ais.front();
+        SupportExecutionScope scope(ai.GetSupportState(), ai.GetSupportState().DueIntent());
+        EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 64901, ai.GetBot()));
+    }
+    _players.back()->SetPower(POWER_MANA, 100);
+    RefusesStaleOrder();
+}
+
+TEST_F(AutomaticHopeNativeTest, AHumanInnervateAfterPlanningSupersedesThePendingChannel)
+{
+    ASSERT_EQ(UpdateAndTasks().size(), 1u);
+    ASSERT_FALSE(sSpellMgr->GetSpellInfo(29166));
+    auto* buff = SpellInfoBuilder().WithId(29166).WithEffect(0, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_DUMMY).Build();
+    buff->DurationEntry = &_duration;
+    sSpellMgr->SetSpellInfoForTest(29166, buff);
+    _innervate = true;
+    ASSERT_TRUE(_players.back()->AddAura(29166, _players.front()));
+    RefusesStaleOrder();
+}
+
+TEST_F(AutomaticHopeNativeTest, ASecondPriestCanChannelForTheHumanHealer)
+{
+    _players.front()->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    _group->SetLfgRoles(_players.back()->GetGUID(), lfg::PLAYER_ROLE_HEALER);
+    _players.back()->SetPower(POWER_MANA, 100);
+    _players[1]->SetPower(POWER_MANA, 20);
+    ASSERT_TRUE(PublishWorldGroupRoster(_group.get(), MonotonicNow()));
+    GroupSupportMgr::Instance().UpdateMap(GetTestMap());
+    auto ledger = _ais[1]->GetSupportState().Reservations();
+    ASSERT_TRUE(ledger);
+    auto tasks = ledger->Snapshot();
+    ASSERT_EQ(tasks.size(), 1u);
+    EXPECT_EQ(tasks.front().Token.Actor.Guid, _players[1]->GetGUID().GetRawValue());
+    EXPECT_EQ(tasks.front().Family, AbilityFamily::HymnOfHope);
+    EXPECT_FALSE(_ais.front()->GetSupportState().DueIntent());
+}
+
+TEST_F(AutomaticHopeNativeTest, CriticalHealthOverridesQueuedManaPressure)
+{
+    ASSERT_EQ(UpdateAndTasks().size(), 1u);
+    _players[1]->SetHealth(250);
+    RefusesStaleOrder();
+}
+
+TEST_F(AutomaticHopeNativeTest, CannotLeaveTheGroupWithoutAnotherAvailableHealer)
+{
+    _players[1]->SetPower(POWER_MANA, 45);
+    EXPECT_TRUE(UpdateAndTasks().empty());
+}
+
+TEST_F(AutomaticHopeNativeTest, NonRaidPulseCannotAuthorizeTheChannel)
+{
+    auto* pulse = const_cast<SpellInfo*>(sSpellMgr->GetSpellInfo(64904));
+    pulse->Effects[0].TargetB = SpellImplicitTargetInfo(TARGET_UNIT_TARGET_ALLY);
+    EXPECT_TRUE(UpdateAndTasks().empty());
+}
+
+TEST_F(AutomaticHopeNativeTest, AHumanChangingPowerTypeInvalidatesTheOrder)
+{
+    ASSERT_EQ(UpdateAndTasks().size(), 1u);
+    _players.back()->setPowerType(POWER_ENERGY);
+    RefusesStaleOrder();
+}
+
+TEST_F(AutomaticHopeNativeTest, PublicScheduleIsStillAnExplicitSingleRecipientRequest)
+{
+    _players.back()->SetPower(POWER_MANA, 100);
+    ASSERT_TRUE(UpdateAndTasks().empty());
+    SupportRequest request;
+    auto now = MonotonicNow();
+    request.Family = AbilityFamily::HymnOfHope;
+    request.TargetGuid = _players.front()->GetGUID().GetRawValue();
+    request.Recipients = {request.TargetGuid};
+    request.CastWindow = {now, now + 1500};
+    request.EffectWindow = {now, now + 13000};
+    auto result = GroupSupportMgr::Instance().Schedule(*_ais.front(), request);
+    ASSERT_TRUE(result.Decision.Allowed);
+    auto const* stored = _ais.front()->GetSupportState().Reservations()->Find(result.Token);
+    ASSERT_TRUE(stored);
+    EXPECT_EQ(stored->MinimumRecipients, 1u);
+}
 
 TEST_F(AutomaticHealingChannelNativeTest, NamesTheHumanAndBotOnceAndRechecksRecoveryBeforeCast)
 {

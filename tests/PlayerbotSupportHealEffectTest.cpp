@@ -12,6 +12,7 @@
 #include <thread>
 #include <vector>
 
+#include "Action.h"
 #include "AiObjectContext.h"
 #include "AutomaticDefensiveSupport.h"
 #include "BotActivityRuntime.h"
@@ -569,6 +570,122 @@ protected:
     std::vector<std::unique_ptr<PlayerbotAI>> _capacityActors;
     static constexpr uint32 PreparationCapacity = 4096;
 };
+
+TEST_F(PlayerbotNativeSupportGuardTest, AutomaticDefensesAndRebirthYieldToTheAttachedClient)
+{
+    ASSERT_TRUE(_ai->GetSupportState().Reservations());
+    ASSERT_FALSE(_ai->GetSupportState().HasReservations());
+    ASSERT_TRUE(SupportExecutionPolicy::AllowSpell(*_ai, HealSpell, _bot));
+    _bot->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    for (uint32 spell : {33206u, 47788u, 6940u, 633u, 48788u, 20484u, 48477u})
+        EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*_ai, spell, _bot)) << spell;
+
+    EXPECT_EQ(_bot->GetHealth(), 100u);
+    EXPECT_EQ(_bot->GetPower(POWER_MANA), 100u);
+    ASSERT_EQ(_bot->CastSpell(_bot, HealSpell, false), SPELL_CAST_OK);
+    EXPECT_EQ(_bot->GetHealth(), 1000u);
+    EXPECT_EQ(_bot->GetPower(POWER_MANA), 90u);
+}
+
+class PlayerbotEmergencyHealGuardTest : public PlayerbotNativeSupportGuardTest
+{
+protected:
+    void SetUp() override
+    {
+        _criticalHealth = sPlayerbotAIConfig.CriticalHealth;
+        ASSERT_NO_FATAL_FAILURE(PlayerbotNativeSupportGuardTest::SetUp());
+        sPlayerbotAIConfig.CriticalHealth = 20;
+        _bot->SetInCombatWith(CreateTestCreature(920105, 1, TEST_FACTION_HOSTILE_TO_ALL));
+        ASSERT_TRUE(_bot->IsInCombat());
+        ASSERT_FALSE(sSpellMgr->GetSpellInfo(DirectHeal));
+        ASSERT_EQ(SupportResourceForSpell(DirectHeal), 0u);
+        auto* info = SpellInfoBuilder()
+                         .WithId(DirectHeal)
+                         .WithEffect(0, SPELL_EFFECT_HEAL_MAX_HEALTH)
+                         .WithEffectImplicitTargets(0, TARGET_UNIT_TARGET_ALLY)
+                         .Build();
+        info->ExplicitTargetMask = TARGET_FLAG_UNIT_ALLY;
+        info->RangeEntry = &_range;
+        info->ManaCost = 10;
+        _preparedTiming.CastTime = 100;
+        info->CastTimeEntry = &_preparedTiming;
+        sSpellMgr->SetSpellInfoForTest(DirectHeal, info);
+        _registeredDirect = true;
+        ASSERT_TRUE(_bot->addSpell(DirectHeal, SPEC_MASK_ALL, true));
+        ASSERT_NO_FATAL_FAILURE(ReserveNativeHeal());
+    }
+
+    void TearDown() override
+    {
+        PlayerbotNativeSupportGuardTest::TearDown();
+        if (_registeredDirect)
+            sSpellMgr->SetSpellInfoForTest(DirectHeal, nullptr);
+        sPlayerbotAIConfig.CriticalHealth = _criticalHealth;
+    }
+
+    SharedExecutionIntent QueueEmergencyHeal()
+    {
+        struct EmergencyAction : public ::Action
+        {
+            explicit EmergencyAction(PlayerbotAI* ai) : ::Action(ai, "native emergency heal") {}
+            uint32 GetSupportSpellId() override { return DirectHeal; }
+            Unit* GetTarget() override { return botAI->GetBot(); }
+        } action(_ai);
+        return SupportExecutionPolicy::QueuedEmergency(*_ai, action, {});
+    }
+
+    void BeginEmergencyHeal()
+    {
+        auto intent = QueueEmergencyHeal();
+        ASSERT_TRUE(intent);
+        SupportExecutionScope scope(_ai->GetSupportState(), intent);
+        ASSERT_EQ(_bot->CastSpell(_bot, DirectHeal, false), SPELL_CAST_OK);
+        ASSERT_NE(_bot->GetCurrentSpell(CURRENT_GENERIC_SPELL), nullptr);
+        ASSERT_EQ(_bot->GetHealth(), 100u);
+        ASSERT_EQ(_bot->GetPower(POWER_MANA), 100u);
+    }
+
+    void FinishHeal()
+    {
+        _bot->m_Events.Update(200);
+        ChannelEffectUnitAccess::UpdateSpells(*_bot, 200);
+        _observer->Update(GetTestMap());
+        EXPECT_EQ(_bot->GetCurrentSpell(CURRENT_GENERIC_SPELL), nullptr);
+        ASSERT_TRUE(_ledger->FindObservation(_token));
+        EXPECT_EQ(_ledger->FindObservation(_token)->CastIncarnation, 0u);
+    }
+
+    static constexpr uint32 DirectHeal = 920112;
+    uint32 _criticalHealth = 0;
+    bool _registeredDirect = false;
+};
+
+TEST_F(PlayerbotEmergencyHealGuardTest, PreparedDirectHealCompletesUnderBotControl)
+{
+    ASSERT_NO_FATAL_FAILURE(BeginEmergencyHeal());
+    ASSERT_NO_FATAL_FAILURE(FinishHeal());
+    EXPECT_EQ(_bot->GetHealth(), 1000u);
+    EXPECT_EQ(_bot->GetPower(POWER_MANA), 90u);
+}
+
+TEST_F(PlayerbotEmergencyHealGuardTest, AttachedClientDoesNotInheritAnInFlightBotHeal)
+{
+    ASSERT_NO_FATAL_FAILURE(BeginEmergencyHeal());
+    _bot->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    ASSERT_NO_FATAL_FAILURE(FinishHeal());
+    EXPECT_EQ(_bot->GetHealth(), 100u);
+    EXPECT_EQ(_bot->GetPower(POWER_MANA), 100u);
+}
+
+TEST_F(PlayerbotEmergencyHealGuardTest, ClientMayBeginItsOwnHealWithoutBotEmergencyAuthority)
+{
+    _bot->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    EXPECT_FALSE(QueueEmergencyHeal());
+    ASSERT_EQ(_bot->CastSpell(_bot, DirectHeal, false), SPELL_CAST_OK);
+    ASSERT_NO_FATAL_FAILURE(FinishHeal());
+    EXPECT_EQ(_bot->GetHealth(), 1000u);
+    EXPECT_EQ(_bot->GetPower(POWER_MANA), 90u);
+}
 
 TEST_F(PlayerbotNativeSupportGuardTest, AssignedHealUsesTheRegisteredPreparationCastAndEffectHooks)
 {
@@ -1162,6 +1279,8 @@ protected:
         _bot->SetPhaseMask(1, false);
         _recipient->SetLevel(80);
         _recipient->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+        if (planned == AbilityFamily::HymnOfHope)
+            _bot->setPowerType(POWER_MANA);
         if (spell != Root)
         {
             // Only exercise the native channel lifetime. No simulated heal or mana delivery.
@@ -1776,6 +1895,68 @@ protected:
     SpellDurationEntry _duration{};
     std::vector<std::uint32_t> _registeredSpells;
 };
+
+TEST_F(PlayerbotSupportManaChannelTest, NamedHopeRecipientMustRemainEligibleAfterShapeshifting)
+{
+    ASSERT_NO_FATAL_FAILURE(AddRecipient(false, 1));
+    _recipient->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    _recipient->SetPhaseMask(1, false);
+    _bot->SetPhaseMask(1, false);
+    _bot->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+    _recipient->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+    _bot->Relocate(0.0f, 0.0f, 0.0f);
+    _recipient->Relocate(2.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(_bot->IsFriendlyTo(_recipient));
+    ASSERT_TRUE(_bot->IsWithinLOSInMap(_recipient));
+    ASSERT_TRUE(_recipient->IsInRaidWith(_bot));
+    ASSERT_EQ(_recipient->getPowerType(), POWER_MANA);
+    auto now = MonotonicNow();
+    auto roster = GroupRosterStore::Instance().Snapshot(_ledger->Context().GroupGuid, now);
+    ASSERT_TRUE(roster);
+    auto order = ChannelOrder(roster->GroupGuid, AbilityFamily::HymnOfHope, _bot->GetSubGroup(), {now, now + 1}, 200);
+    auto heal = ChannelOrder(roster->GroupGuid, AbilityFamily::DivineHymn, _bot->GetSubGroup(), {now, now + 1}, 200);
+    ASSERT_TRUE(order);
+    ASSERT_TRUE(heal);
+    std::array<std::uint64_t, 1> targets{_recipient->GetGUID().GetRawValue()};
+    ASSERT_TRUE(CanScheduleChannel(*_bot, *roster, *order, targets, now));
+    _recipient->setPowerType(POWER_ENERGY);
+    ASSERT_GT(_recipient->GetMaxPower(POWER_MANA), 0u);
+    EXPECT_FALSE(CanScheduleChannel(*_bot, *roster, *order, targets, now));
+    EXPECT_TRUE(CanScheduleChannel(*_bot, *roster, *heal, targets, now));
+    _recipient->setPowerType(POWER_MANA);
+    EXPECT_TRUE(CanScheduleChannel(*_bot, *roster, *order, targets, now));
+    _recipient->SetMaxPower(POWER_MANA, 0);
+    EXPECT_FALSE(CanScheduleChannel(*_bot, *roster, *order, targets, now));
+}
+
+TEST_F(PlayerbotSupportManaChannelTest, SpontaneousHopeRechecksRaidManaAfterTheOriginalTrigger)
+{
+    ASSERT_NO_FATAL_FAILURE(AddRecipient(false, 1));
+    _recipient->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    _recipient->SetPhaseMask(1, false);
+    _bot->SetPhaseMask(1, false);
+    _bot->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+    _recipient->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+    _bot->Relocate(0.0f, 0.0f, 0.0f);
+    _recipient->Relocate(2.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(_bot->IsFriendlyTo(_recipient));
+    ASSERT_TRUE(_bot->IsWithinLOSInMap(_recipient));
+    ASSERT_TRUE(_recipient->IsInRaidWith(_bot));
+    ASSERT_EQ(_recipient->getPowerType(), POWER_MANA);
+    _bot->SetFullHealth();
+    _recipient->SetFullHealth();
+    _bot->SetInCombatWith(CreateTestCreature(920106, 1, TEST_FACTION_HOSTILE_TO_ALL));
+    ASSERT_TRUE(_bot->GetCombatManager().HasPvECombat());
+    _bot->SetPower(POWER_MANA, 100);
+    _recipient->SetPower(POWER_MANA, 100);
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*_ai, 64901, _bot));
+    _recipient->SetPower(POWER_MANA, 0);
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*_ai, 64901, _bot));
+    _recipient->setPowerType(POWER_RAGE);
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*_ai, 64901, _bot));
+    _bot->SetPower(POWER_MANA, 0);
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(*_ai, 64901, _bot));
+}
 
 TEST_F(PlayerbotSupportManaChannelTest, ActualNativeSourcePulsesCompleteTheManaChannelWithoutInventingGain)
 {

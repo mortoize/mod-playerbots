@@ -104,6 +104,14 @@ bool WarderDamageReady(Player& actor, Unit const& target)
                                          ledger.GetThreat(tank), ledger.GetThreat(&actor));
 }
 
+// A live Polymorph is still an engaged enemy. Neither the party
+// fallback nor the actor's own threat reference authorizes breaking it.
+// Roots (including Frost Nova) do not imply this single-target hold.
+bool PreservePolymorph(Unit const& target)
+{
+    return target.IsPolymorphed() && target.HasBreakableByDamageCrowdControlAura();
+}
+
 bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit const* target)
 {
     auto* player = ai.GetBot();
@@ -113,7 +121,7 @@ bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit const* target)
     if (!player || !target || !target->IsCreature() || (target->IsControlledByPlayer() && !rescue) || !map ||
         !map->GetInstanceId() || !player->GetGroup() || !player->IsAlive() || !IsPveRunWaiting(ai) ||
         !target->IsAlive() || !target->IsInWorld() || target->FindMap() != map || !target->InSamePhase(player) ||
-        !target->isTargetableForAttack() || !player->IsValidAttackTarget(target))
+        PreservePolymorph(*target) || !target->isTargetableForAttack() || !player->IsValidAttackTarget(target))
         return false;
     auto now = MonotonicNow();
     auto owner = PveRunOwnershipStore::Instance().Read(player->GetGroup()->GetGUID().GetRawValue(),
@@ -184,7 +192,7 @@ bool CanContinueInstanceNpcCombat(PlayerbotAI& ai, Unit const* target)
     if (!target->IsCreature() || target->IsControlledByPlayer() || !target->IsAlive())
         return true;  // Preserve the existing player/pet/corpse policies.
     if (!target->IsInWorld() || target->FindMap() != player->FindMap() || !target->InSamePhase(player) ||
-        !target->isTargetableForAttack() || !player->IsValidAttackTarget(target))
+        PreservePolymorph(*target) || !target->isTargetableForAttack() || !player->IsValidAttackTarget(target))
         return false;
     if (!WarderDamageReady(*player, *target))
         return false;

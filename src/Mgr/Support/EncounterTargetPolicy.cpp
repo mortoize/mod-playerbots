@@ -19,6 +19,7 @@
 #include "PveRunActionGuard.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
+#include "WorldSession.h"
 
 namespace PlayerbotPve
 {
@@ -140,7 +141,10 @@ bool IsBotEncounterProtectedTarget(Unit const* actor, Unit const* target)
     if (!IsEncounterProtectedTarget(actor, target))
         return false;
     auto* owner = actor->GetCharmerOrOwnerPlayerOrPlayerItself();
-    return owner && owner->GetMap() == actor->GetMap() && sPlayerbotsMgr.GetLifecycleAI(owner);
+    // A client can take over before the lifecycle AI and its pet policy are unbound.
+    auto* session = owner ? owner->GetSession() : nullptr;
+    return session && session->GetSessionOrigin() == SessionOrigin::Headless && owner->GetMap() == actor->GetMap() &&
+           sPlayerbotsMgr.GetLifecycleAI(owner);
 }
 
 bool EnsureEncounterPetPolicy(Creature* pet)
@@ -149,7 +153,8 @@ bool EnsureEncounterPetPolicy(Creature* pet)
         !pet->IsAIEnabled || !pet->AI() || (!pet->IsPet() && !pet->HasUnitTypeMask(UNIT_MASK_CONTROLLABLE_GUARDIAN)))
         return false;
     auto* owner = pet->GetCharmerOrOwnerPlayerOrPlayerItself();
-    if (!owner || owner->GetMap() != pet->GetMap() || !sPlayerbotsMgr.GetLifecycleAI(owner))
+    if (!owner || !owner->GetSession() || owner->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
+        owner->GetMap() != pet->GetMap() || !sPlayerbotsMgr.GetLifecycleAI(owner))
         return false;
     auto* currentAI = pet->AI();
     if (dynamic_cast<EncounterPetAI*>(currentAI))

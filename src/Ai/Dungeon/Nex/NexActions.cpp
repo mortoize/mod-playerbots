@@ -7,6 +7,7 @@
 #include "NexActions.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 #include "Creature.h"
@@ -17,6 +18,7 @@
 #include "NativeMapParty.h"
 #include "NexKeristrasza.h"
 #include "NexRift.h"
+#include "NexTelestra.h"
 #include "NexTriggers.h"
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
@@ -25,6 +27,7 @@
 #include "PveGroundPath.h"
 #include "PveNexusSpheres.h"
 #include "PveRunActionGuard.h"
+#include "RtiTargetValue.h"
 #include "Spell.h"
 #include "SpellAuras.h"
 #include "SpellHistory.h"
@@ -33,6 +36,7 @@
 #include "SupportExecutionPolicy.h"
 #include "TemporarySummon.h"
 #include "ThreatHelpers.h"
+#include "ThreatManager.h"
 #include "WorldSession.h"
 
 bool MoveFromWhirlwindAction::Execute(Event /*event*/)
@@ -75,9 +79,53 @@ bool MoveFromWhirlwindAction::Execute(Event /*event*/)
     return MoveAway(boss, targetDist - bossDistance);
 }
 
+namespace
+{
+Creature* CurrentTelestra(PlayerbotAI& ai, bool split)
+{
+    auto* player = ai.GetBot();
+    auto* map = player ? player->FindMap() : nullptr;
+    if (!map || map->GetId() != 576 || !map->GetInstanceId() || map->GetDifficulty() > 1 || !player->IsInWorld() ||
+        player->IsDuringRemoveFromWorld() || !player->IsAlive() || player->IsBeingTeleported() ||
+        !player->IsInCombat() || player->GetCombatManager().HasPvPCombat() || !player->GetSession() ||
+        player->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
+        sPlayerbotsMgr.GetLifecycleAI(player) != &ai || player->GetSession()->IsLoggingOut() ||
+        player->GetCharmerGUID() || player->GetVehicle() || player->GetTransport() || player->m_mover != player ||
+        player->HasUnitState(UNIT_STATE_LOST_CONTROL) || ai.GetSupportState().IsPaused() ||
+        ai.GetSupportState().DueIntent() || PlayerbotAdmin::IsBlocked(player->GetGUID()) ||
+        PlayerbotAdmin::IsHeld(player->GetGUID()) || PlayerbotAdmin::IsSaving(player->GetGUID()))
+        return nullptr;
+    auto const& intent = ai.GetSupportState().Intent();
+    if (intent && intent->Origin != PlayerbotPve::ExecutionOrigin::Automatic)
+        return nullptr;
+    auto* instance = player->GetInstanceScript();
+    if (!instance || instance->GetBossState(0) != IN_PROGRESS || !player->GetGroup())
+        return nullptr;
+    // PveDungeonGoals: Nexus goal 1 is spawn 126480. The summoner remains
+    // in combat but is deliberately not selectable until the clones merge.
+    auto anchors = PlayerbotPve::ObservePveDungeonGoalAnchors(*map, 1, 1, player->GetPhaseMask());
+    if (!anchors || anchors->size() != 1)
+        return nullptr;
+    auto* boss = map->GetCreature(ObjectGuid(anchors->front().Guid));
+    if (!boss || boss->GetEntry() != NPC_TELESTRA || boss->GetScriptName() != "boss_magus_telestra" ||
+        !boss->IsAlive() || boss->IsInEvadeMode() || !player->IsInCombatWith(boss) ||
+        !NexTelestra::Phase(split, boss->HasAura(47710), boss->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE)))
+        return nullptr;
+    return boss;
+}
+}  // namespace
+
+bool NexTelestra::Firebomb(PlayerbotAI& ai)
+{
+    return CurrentTelestra(ai, false) && !PlayerbotAI::IsMelee(ai.GetBot()) &&
+           !ai.HasStrategy("stay", BOT_STATE_COMBAT) && !ai.HasStrategy("stay", BOT_STATE_NON_COMBAT) &&
+           !ai.HasStrategy("guard", BOT_STATE_COMBAT) && !ai.HasStrategy("guard", BOT_STATE_NON_COMBAT) && ai.CanMove();
+}
+
 bool FirebombSpreadAction::Execute(Event /*event*/)
 {
-    if (!FindThreatTarget(bot, "grand magus telestra")) { return false; }
+    if (!NexTelestra::Firebomb(*botAI) || !PlayerbotPve::AllowPveRunWaitingAction(*botAI, *this))
+        return false;
 
     float radius = 5.0f;
     float targetDist = radius + 1.0f;
@@ -95,50 +143,107 @@ bool FirebombSpreadAction::Execute(Event /*event*/)
     return false;
 }
 
-bool TelestraSplitTargetAction::isUseful() { return !PlayerbotAI::IsHeal(bot); }
-bool TelestraSplitTargetAction::Execute(Event /*event*/)
+Unit* NexTelestra::Select(PlayerbotAI& ai)
 {
-    GuidVector attackers = AI_VALUE(GuidVector, "attackers");
-    Unit* splitTargets[3] = {nullptr, nullptr, nullptr};
+    auto* boss = CurrentTelestra(ai, true);
+    auto* player = ai.GetBot();
+    if (!boss || PlayerbotAI::IsHeal(player))
+        return nullptr;
+    auto* group = player->GetGroup();
+    auto* context = ai.GetAiObjectContext();
+    auto party = EncounterHelpers::ObserveCurrentMapParty(player, 5);
+    if (!party || party->size() != group->GetMembersCount())
+        return nullptr;
 
-    for (auto& attacker : attackers)
+    // Read orders only. If a human leader and master disagree, leave the original assist path in control.
+    ObjectGuid order;
+    auto mark = RtiTargetValue::GetRtiIndex(context->GetValue<std::string>("rti")->Get());
+    if (mark >= 0 && mark < 8)
+        order = group->GetTargetIcon(mark);
+    if (!order)
+        order = group->GetTargetIcon(RtiTargetValue::skullIndex);
+    if (order == boss->GetGUID())
+        order = ObjectGuid::Empty;  // A pre-split skull cannot identify a clone.
+    bool leaderSeen = false, masterSeen = !ai.GetMaster();
+    std::array<ObjectGuid, 7> protectedMarks{};
+    protectedMarks[0] = group->GetTargetIcon(RtiTargetValue::moonIndex);
+    protectedMarks[1] = group->GetTargetIcon(RtiTargetValue::squareIndex);
+    std::size_t next = 2;
+    for (auto* member : *party)
     {
-        Unit* unit = botAI->GetUnit(attacker);
-        if (!unit) { continue; }
-
-        switch (unit->GetEntry())
+        if (!member->GetSession() || member->GetSession()->IsLoggingOut() ||
+            member->GetSession()->GetSessionOrigin() == SessionOrigin::Unknown)
+            return nullptr;
+        bool leader = group->IsLeader(member->GetGUID()), master = member == ai.GetMaster();
+        leaderSeen |= leader;
+        masterSeen |= master;
+        if ((leader || master) && member->GetSession()->GetSessionOrigin() == SessionOrigin::HumanClient &&
+            member->IsAlive())
         {
-            // Focus arcane clone first
-            case NPC_ARCANE_MAGUS:
-                splitTargets[0] = unit;
-                break;
-            // Then the frost clone
-            case NPC_FROST_MAGUS:
-                splitTargets[1] = unit;
-                break;
-            // Fire clone last
-            case NPC_FIRE_MAGUS:
-                splitTargets[2] = unit;
-                break;
+            auto* victim = member->GetVictim();
+            if (!victim)
+                victim = member->GetSelectedUnit();
+            if (victim && victim != boss && victim->IsAlive() && member->IsValidAttackTarget(victim))
+            {
+                if (order && order != victim->GetGUID())
+                    return nullptr;
+                order = victim->GetGUID();
+            }
+        }
+        if (auto* peer = sPlayerbotsMgr.GetLifecycleAI(member))
+        {
+            auto icon = RtiTargetValue::GetRtiIndex(peer->GetAiObjectContext()->GetValue<std::string>("rti cc")->Get());
+            if (icon >= 0 && icon < 8)
+                protectedMarks[next++] = group->GetTargetIcon(icon);
         }
     }
+    if (!leaderSeen || !masterSeen)
+        return nullptr;
 
-    for (Unit* target : splitTargets)
+    // JustSummoned sets zone combat. Use live native threat, not a cached name or nearest spawn.
+    auto const& threats = player->GetThreatMgr().GetThreatenedByMeList();
+    if (threats.size() > 32)
+        return nullptr;
+    std::array<Clone, 3> clones{};
+    std::size_t count = 0;
+    for (auto const& [guid, ref] : threats)
     {
-        // Attack the first valid split target in the priority list
-        if (target)
-        {
-            if (AI_VALUE(Unit*, "current target") != target)
-                return Attack(target);
-
-            // Don't continue loop here, the target exists so we don't
-            // want to move down the prio list. We just don't need to send attack
-            // command again, just return false and exit the loop that way
-            return false;
-        }
+        auto* unit = ref ? ref->GetOwner() : nullptr;
+        auto* clone = unit ? unit->ToCreature() : nullptr;
+        auto* summon = clone ? clone->ToTempSummon() : nullptr;
+        if (!summon || summon->GetSummonerGUID() != boss->GetGUID() || clone->GetGUID() != guid ||
+            !clone->IsInWorld() || clone->IsDuringRemoveFromWorld() || clone->FindMap() != player->FindMap() ||
+            !clone->InSamePhase(player) || !clone->IsAlive() || clone->IsInEvadeMode() ||
+            clone->IsControlledByPlayer() || clone->GetCharmerGUID() || !player->IsInCombatWith(clone) ||
+            !clone->isTargetableForAttack() || !player->IsValidAttackTarget(clone) ||
+            !player->IsWithinLOSInMap(clone) || !player->IsWithinDistInMap(clone, 80.0f))
+            continue;
+        auto spell = clone->GetUInt32Value(UNIT_CREATED_BY_SPELL);
+        if (!Priority(clone->GetEntry(), spell))
+            continue;
+        if (count == clones.size())
+            return nullptr;
+        bool held = clone->HasBreakableByDamageCrowdControlAura() || clone->HasFearAura() ||
+                    clone->HasUnitState(UNIT_STATE_CONFUSED) ||
+                    std::find(protectedMarks.begin(), protectedMarks.end(), guid) != protectedMarks.end();
+        clones[count++] = {guid.GetRawValue(), summon->GetSummonerGUID().GetRawValue(), clone->GetEntry(), spell, held};
     }
+    auto selected = Choose(std::span{clones}.first(count), boss->GetGUID().GetRawValue(), order.GetRawValue(),
+                           !context->GetValue<GuidVector>("prioritized targets")->Get().empty());
+    return selected ? player->FindMap()->GetCreature(ObjectGuid(selected)) : nullptr;
+}
 
-    return false;
+Unit* TelestraSplitTargetAction::GetTarget() { return NexTelestra::Select(*botAI); }
+bool TelestraSplitTargetAction::isUseful()
+{
+    auto* target = GetTarget();
+    return target && AI_VALUE(Unit*, "current target") != target;
+}
+
+bool TelestraSplitTargetAction::Execute(Event)
+{
+    auto* target = GetTarget();
+    return target && AI_VALUE(Unit*, "current target") != target && Attack(target);
 }
 
 Unit* NexRift::Select(PlayerbotAI& ai)

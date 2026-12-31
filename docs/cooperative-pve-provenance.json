@@ -8797,6 +8797,90 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Only omit pure Fear Ward expiry for normal weaponsmith and metalworker pulls. Preserve stat buffs and the general cohort observation."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Polymorph duration and native UK wall and threat sampling",
+      "paths": [
+        "data/sql/base/db_world/spell_ranks.sql",
+        "data/sql/base/db_world/creature_template.sql",
+        "data/sql/base/db_world/creature_template_model.sql",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Combat/ThreatManager.cpp",
+        "src/server/game/Maps/Map.cpp",
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Respect existing breakable Polymorph for direct attacks and guardians. Exercise native CC, sample nearby knockback corridors, and log per-attacker threat alongside actual victims."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Session handover and role inputs for the first Onyxia warder",
+      "paths": [
+        "src/server/game/Server/WorldSession.h",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "data/sql/base/db_world/spell_ranks.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Mgr/Pve/PveOnyxiaWorkload.h",
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "tests/PveUkWhiteTail.h"
+      ],
+      "behavior": "Recheck live session origin when control changes without rotating the session epoch. Rank Onyxia candidates using the existing warder strategy and spell roots. Model rear attack roll thresholds in isolated tests only."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Power type for Hymn of Hope and native transfer boundaries",
+      "paths": [
+        "src/server/scripts/Spells/spell_priest.cpp",
+        "src/server/game/Grids/Notifiers/GridNotifiers.h",
+        "src/server/game/Entities/Player/Player.h",
+        "src/server/game/Server/WorldSession.h"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Mgr/Support/EncounterTargetPolicy.cpp",
+        "src/Mgr/Pve/PveReadinessStore.h",
+        "src/Mgr/Pve/PveRunRuntime.cpp"
+      ],
+      "behavior": "Use current mana power and raid membership in channel selection, release chase targeting restrictions at client handover, and distinguish free candidates from existing claims during world transfers. The discovery deadline is local scheduling logic."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Named Hymn of Hope demand and Telestra split identities",
+      "paths": [
+        "src/server/scripts/Northrend/Nexus/Nexus/boss_magus_telestra.cpp",
+        "data/sql/base/db_world/smart_scripts.sql",
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Entities/Object/Object.cpp",
+        "src/server/scripts/Spells/spell_priest.cpp",
+        "src/server/game/Grids/Notifiers/GridNotifiers.h",
+        "src/server/game/Groups/Group.cpp",
+        "src/server/game/Groups/GroupMgr.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/AutomaticHealingChannel.cpp",
+        "src/Ai/Dungeon/Nex/NexTelestra.h",
+        "src/Ai/Dungeon/Nex/NexActions.cpp",
+        "src/Mgr/Pve/PveRunRecovery.cpp",
+        "src/Db/PveRunStatements.h"
+      ],
+      "behavior": "Select Hope candidates by current mana fraction. Match Telestra by the original boss and active summons instead of localized names. Report an unacknowledged group creation without inferring the identity of an absent group."
     }
   ],
   "external_modules_added": [],

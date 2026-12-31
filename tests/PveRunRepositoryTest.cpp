@@ -3288,6 +3288,109 @@ TEST_F(PveRunRepositoryTest, PreviousBootCreateIntentWithoutGroupGuidStillNeedsN
     pool.Close();
 }
 
+TEST_F(PveRunRepositoryTest, RecoveryCannotTreatAnUnidentifiedCreationAsAClearedNativeGroup)
+{
+    for (std::uint8_t index = 1; index <= 3; ++index)
+    {
+        auto request = Request(index, index * 10);
+        ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
+        PveTransitionRequest intent;
+        intent.Expected = Committed(request);
+        intent.Event.Operation = Id(220 + index);
+        intent.Event.Step = index == 3 ? "join-member" : "create-group";
+        intent.Event.ActorGuid = index == 2 ? 123 : request.Participants.back().Guid;
+        intent.Participants = Owned(request);
+        intent.NextState = PveRunState::Assembling;
+        intent.NextMode = PveControlMode::Autonomous;
+        ASSERT_EQ(Execute(PveRunRepository::Advance(intent, Permit)).Outcome, TransactionOutcome::Committed);
+    }
+    ASSERT_TRUE(
+        Observer->Execute("UPDATE playerbots_pve_leases SET expires_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 1 SECOND)"));
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    PveAuthoritySource native;
+    unsigned probes = 0;
+    PveRunRecovery recovery(
+        repository, 42, Id(200),
+        [&](PveStoredRun const& stored)
+        {
+            ++probes;
+            EXPECT_EQ(stored.Run.GroupGuid, 0u);
+            if (stored.Run.Control.Run == Id(1))
+            {
+                EXPECT_TRUE(stored.CreateIntent);
+                if (stored.CreateIntent)
+                {
+                    EXPECT_EQ(stored.CreateIntent->Operation, Id(221));
+                    EXPECT_EQ(stored.CreateIntent->LeaderGuid, Request(1, 10).Participants.back().Guid);
+                }
+            }
+            if (stored.Run.Control.Run == Id(3))
+                EXPECT_FALSE(stored.CreateIntent);
+            return PveRecoveryNativeProof{PveRecoveryNativeState::Cleared, native.Capture(), true};
+        },
+        [] { return Id(240); });
+    for (unsigned pass = 1; pass <= 2; ++pass)
+    {
+        ASSERT_TRUE(Pump(recovery, 1000 + (pass - 1) * PveRunRecovery::RetryInterval,
+                         [&] { return recovery.Statistics().Deferred == 3 * pass; }));
+        // Finish the page before checking per-scan counters.
+        recovery.Update(1000 + (pass - 1) * PveRunRecovery::RetryInterval);
+        EXPECT_TRUE(recovery.Statistics().StartupScanComplete);
+        EXPECT_EQ(recovery.Statistics().Unresolved, 3u);
+        EXPECT_EQ(recovery.Statistics().UnacknowledgedCreates, 1u);
+        EXPECT_EQ(recovery.Statistics().Released, 0u);
+        EXPECT_EQ(probes, 3 * pass);
+    }
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE generation=1 AND run_id IS NOT NULL"), 15u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_events WHERE event_kind=6"), 0u);
+    pool.Close();
+}
+
+TEST_F(PveRunRepositoryTest, RecoveryCannotUseStaleReservationHeaderToHideLaterCreateIntent)
+{
+    auto request = Request();
+    ASSERT_EQ(Execute(PveRunRepository::Reserve(request, Permit)).Outcome, TransactionOutcome::Committed);
+    PveTransitionRequest intent;
+    intent.Expected = Committed(request);
+    intent.Event.Operation = Id(220);
+    intent.Event.Step = "create-group";
+    intent.Event.ActorGuid = request.Participants.front().Guid;
+    intent.Participants = Owned(request);
+    intent.NextState = PveRunState::Assembling;
+    intent.NextMode = PveControlMode::Autonomous;
+    ASSERT_EQ(Execute(PveRunRepository::Advance(intent, Permit)).Outcome, TransactionOutcome::Committed);
+    // Deliberate inconsistent journal in the private schema only.
+    ASSERT_TRUE(Observer->Execute("UPDATE playerbots_pve_runs SET state=2,revision=1,event_seq=1"));
+    ASSERT_TRUE(
+        Observer->Execute("UPDATE playerbots_pve_leases SET expires_at=DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 1 SECOND)"));
+    PveTestPool pool;
+    pool.SetConnectionInfo(std::getenv("PLAYERBOTS_PVE_TEST_DB"), 2, 1);
+    ASSERT_EQ(pool.Open(), 0u);
+    ASSERT_TRUE(pool.PrepareStatements());
+    PveRunRepository repository(pool);
+    unsigned probes = 0;
+    PveRunRecovery recovery(
+        repository, 42, Id(200),
+        [&](PveStoredRun const& stored)
+        {
+            ++probes;
+            EXPECT_FALSE(stored.InitialReservationOperation);
+            return PveRecoveryNativeProof{};
+        },
+        [] { return Id(240); });
+    ASSERT_TRUE(Pump(recovery, 1000, [&] { return recovery.Statistics().StartupScanComplete; }));
+    EXPECT_EQ(probes, 1u);
+    EXPECT_EQ(recovery.Statistics().Unresolved, 1u);
+    EXPECT_EQ(recovery.Statistics().UnacknowledgedCreates, 0u);
+    EXPECT_EQ(recovery.Statistics().Released, 0u);
+    EXPECT_EQ(Scalar("SELECT COUNT(*) FROM playerbots_pve_leases WHERE generation=1 AND run_id IS NOT NULL"), 5u);
+    pool.Close();
+}
+
 TEST_F(PveRunRepositoryTest, PreviousBootInitialReservationNeedsItsUnambiguousOriginalJournal)
 {
     for (unsigned scenario = 0; scenario < 3; ++scenario)

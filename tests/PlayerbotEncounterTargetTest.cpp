@@ -368,6 +368,25 @@ TEST_F(PlayerbotEncounterTargetTest, AHumanWithoutBotAIKeepsControlOfTheirOwnCas
     EXPECT_EQ(human->GetPower(POWER_MANA), 90u);
 }
 
+TEST_F(PlayerbotEncounterTargetTest, ClientTakeoverReleasesChaseRestrictionsBeforeLifecycleCleanup)
+{
+    ASSERT_TRUE(EnsureEncounterPetPolicy(_pet.get()));
+    ASSERT_TRUE(IsBotEncounterProtectedTarget(_bot, _lichKing));
+    ASSERT_TRUE(IsBotEncounterProtectedTarget(_pet.get(), _lichKing));
+    auto* session = _bot->GetSession();
+    auto const epoch = session->GetSessionEpoch();
+    session->SetSessionOrigin(SessionOrigin::HumanClient);
+    ASSERT_EQ(session->GetSessionEpoch(), epoch);
+    ASSERT_EQ(sPlayerbotsMgr.GetLifecycleAI(_bot), _ai);
+    EXPECT_FALSE(IsBotEncounterProtectedTarget(_bot, _lichKing));
+    EXPECT_FALSE(IsBotEncounterProtectedTarget(_pet.get(), _lichKing));
+    EXPECT_FALSE(EnsureEncounterPetPolicy(_pet.get()));
+    EXPECT_EQ(_bot->CastSpell(_lichKing, Ability, TRIGGERED_NONE), SPELL_CAST_OK);
+    EXPECT_EQ(_bot->GetPower(POWER_MANA), 90u);
+    session->SetSessionOrigin(SessionOrigin::Headless);
+    EXPECT_TRUE(IsBotEncounterProtectedTarget(_pet.get(), _lichKing));
+}
+
 class PlayerbotOwnedGuardianTest : public PlayerbotEncounterTargetTest
 {
 protected:
