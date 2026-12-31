@@ -1565,6 +1565,48 @@ TEST(PveFormationPlannerTest, UkCycleUpgradePreservesAccessRoleCadenceAndUnknown
     }
 }
 
+TEST(PveFormationPlannerTest, UkCycleRepairsTwoMagesTogetherOnlyWithDistinctAccessibleReplacements)
+{
+    for (bool heroic : {false, true})
+    {
+        auto request = BuildPveRandomFormationRequest(RandomFormationCategory(heroic));
+        ASSERT_TRUE(request);
+        auto party = RandomPartyFixture(heroic);
+        for (auto& actor : party)
+            actor.Capacity = Readiness::Unknown;
+        auto replacement = party[2];
+        party[4].Actor.Spells.front().CastStartDelay = 2000;
+        for (auto i : {2, 3})
+            party[i].Actor.Spells.front().PowerWithoutDiscounts->CostUpperBound = 3000;
+        for (auto guid : {6u, 7u, 8u})
+        {
+            replacement.Actor.Ticket.Actor.Guid = guid;
+            replacement.Applicant->Actor = replacement.Actor.Ticket.Actor;
+            party.push_back(replacement);
+        }
+        auto access = [](PveRandomDungeonSlot const&, PveFormationCandidate const& actor)
+        { return actor.Actor.Ticket.Actor.Guid == 7 ? Readiness::NotReady : Readiness::Ready; };
+        auto selected = SelectPveRandomLevelCohort(*request, party, LevelWindows, 1000, false, access);
+        ASSERT_EQ(selected.size(), 5u);
+        EXPECT_EQ(selected[2].Actor.Ticket.Actor.Guid, 6u);
+        EXPECT_EQ(selected[3].Actor.Ticket.Actor.Guid, 8u);
+        EXPECT_EQ(selected[4].Actor.Ticket.Actor.Guid, 5u);
+        auto work = MeasurePveRandomParty(request->Random->Category.Slots.front(), selected, 1000);
+        ASSERT_TRUE(work && work->UkManaWindow && work->UkManaWindow->FirstCycle);
+        EXPECT_TRUE(work->UkManaWindow->FirstCycle->Funded());
+        EXPECT_FALSE(PlanPveFormation(*request, selected, 1000).Proposal);
+        // One accessible replacement cannot be reused or committed alone.
+        party.back().Actor.Spells.front().CastStartDelay = 1;
+        selected = SelectPveRandomLevelCohort(*request, party, LevelWindows, 1000, false, access);
+        ASSERT_EQ(selected.size(), 5u);
+        EXPECT_EQ(selected[2].Actor.Ticket.Actor.Guid, 3u);
+        EXPECT_EQ(selected[3].Actor.Ticket.Actor.Guid, 4u);
+        work = MeasurePveRandomParty(request->Random->Category.Slots.front(), selected, 1000);
+        ASSERT_TRUE(work && work->UkManaWindow && work->UkManaWindow->FirstCycle);
+        EXPECT_FALSE(work->UkManaWindow->FirstCycle->Funded());
+    }
+}
+
 TEST(PveFormationPlannerTest, RandomUkUsesBothHeroicLevelsAndOnlyCastsCompletedBeforeSlap)
 {
     for (bool heroic : {false, true})

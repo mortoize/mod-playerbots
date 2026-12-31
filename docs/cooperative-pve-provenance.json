@@ -8573,6 +8573,23 @@
         "tests/PveOrderedPackGoalsTest.cpp"
       ],
       "behavior": "Restrict the second arch repair to its observed region and next ordered objective. Use original Pain Suppression links and a fresh threat test before the actual raid mage bolt."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Whole opening cycle caster substitutes and sealed capture hashes",
+      "paths": [
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "tests/PveFormationPlannerTest.cpp",
+        "scripts/native_pve/forge_attempts.py",
+        "scripts/native_pve/tests/test_forge_attempts.py"
+      ],
+      "behavior": "Select distinct substitutes preserving rank, timing and native access. Hash only the exact packet and trace bytes used by each closed measurement."
     }
   ],
   "external_modules_added": [],

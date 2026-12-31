@@ -1,10 +1,37 @@
 """Observer contract tests only; synthetic records are never gameplay evidence."""
 from pathlib import Path
+import hashlib
+import tempfile
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
-from forge_attempts import match
+from forge_attempts import checked_stream, match, snapshot
+
+
+class SnapshotTest(unittest.TestCase):
+    def test_hash_covers_only_the_sealed_lines(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'capture.tsv'
+            record = b'first' + bytes([10])
+            path.write_bytes(record + b'pending')
+            hashes = {}
+            with checked_stream(path, len(record), hashes) as reader:
+                self.assertEqual(reader.read(), record.decode())
+            self.assertEqual(hashes[path.name], hashlib.sha256(record).hexdigest())
+            path.write_bytes(record + b'longer tail')
+            self.assertEqual(snapshot(path, hashes, len(record)), record)
+            self.assertEqual(hashes[path.name], hashlib.sha256(record).hexdigest())
+            self.assertEqual(snapshot(path, hashes), path.read_bytes())
+            self.assertEqual(hashes[path.name], hashlib.sha256(path.read_bytes()).hexdigest())
+
+    def test_reject_incomplete_or_oversized_boundary(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'capture.tsv'
+            path.write_bytes(b'pending')
+            for size in (0, True, 7, 8):
+                with self.assertRaises(ValueError):
+                    checked_stream(path, size, {})
 
 
 class ForgeAttemptTest(unittest.TestCase):

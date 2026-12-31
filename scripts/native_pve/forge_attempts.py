@@ -15,7 +15,7 @@ from combat_packets import read_packet_stream
 
 
 DAMAGE = {'melee_damage', 'spell_damage', 'periodic_damage'}
-LIMITS = ('One tank-visible stream, configured L80 team after L68 normal UK admission. '
+LIMITS = ('Tank view and optional independent priest view, configured L80 team after L68 normal UK admission. '
           'Not live L80 eligibility, heroic evidence, a full-run result or an authority source. '
           'Hit-to-observed-death time excludes pre-hit travel. HP and mana minima are samples. '
           'Missing packets, failed pulls and unsampled actions are not zero capability.')
@@ -254,12 +254,22 @@ def match(rows, events, roles, tank, priest_events=None):
                 unfinished_contacts=any(row['event'] == 'engaged' for row in rows[offset:]), limits=LIMITS)
 
 
-def checked_stream(path, length):
+def snapshot(path, hashes, length=None):
+    if length is None:
+        length = path.stat().st_size
     require(type(length) is int and 0 < length <= min(path.stat().st_size, 64 * 1024 * 1024),
             'invalid capture boundary')
     with path.open('rb') as raw:
         data = raw.read(length)
-    require(len(data) == length and data.endswith(bytes([10])), 'partial stream line')
+    require(len(data) == length, 'partial snapshot')
+    if hashes is not None:
+        hashes[path.name] = hashlib.sha256(data).hexdigest()
+    return data
+
+
+def checked_stream(path, length, hashes=None):
+    data = snapshot(path, hashes, length)
+    require(data.endswith(bytes([10])), 'partial stream line')
     return io.StringIO(data.decode('utf-8'))
 
 
@@ -273,10 +283,10 @@ def observe(run, report):
     prefix = not meta.exists()
     if prefix:
         meta = Path(str(capture) + '.prefix.json')
-    paths = (capture, meta, actors, combat)
-    for path in paths:
-        require(path.is_file() and 0 < path.stat().st_size <= 64 * 1024 * 1024, 'missing or oversized ' + path.name)
-    metadata = json.loads(meta.read_text())
+    # Writers may already be appending the next pack. Hash only the bytes
+    # actually decoded, including the exact metadata selecting the prefix.
+    hashes = {}
+    metadata = json.loads(snapshot(meta, hashes))
     if prefix:
         require(metadata['format'] == 'pve-native-prefix-v1', 'invalid prefix format')
         packet_size, route_size = metadata['packet_bytes'], metadata['route_bytes']
@@ -284,16 +294,16 @@ def observe(run, report):
         require(metadata['format'] == 'pve-native-packets-v1' and metadata['complete_write'] is True and
                 metadata['truncated'] is False, 'incomplete native stream')
         packet_size, route_size = capture.stat().st_size, combat.stat().st_size
-    with actors.open() as stream:
+    with io.StringIO(snapshot(actors, hashes).decode('utf-8')) as stream:
         roles, tank = cohort(csv.DictReader(stream, delimiter='\t'))
-    with checked_stream(capture, packet_size) as stream:
+    with checked_stream(capture, packet_size, hashes) as stream:
         events = read_packet_stream(stream)
-    require(events and len(events) == metadata['packets'] and metadata['recipient_guid'] == tank,
-            'incomplete or foreign packets')
-    with checked_stream(capture, packet_size) as stream:
+        require(events and len(events) == metadata['packets'] and metadata['recipient_guid'] == tank,
+                'incomplete or foreign packets')
+        stream.seek(0)
         size = sum(len(bytes.fromhex(line.split('\t')[-1])) for line in stream if line.strip() and not line.startswith('#'))
     require(size == metadata['payload_bytes'], 'packet byte mismatch')
-    with checked_stream(combat, route_size) as stream:
+    with checked_stream(combat, route_size, hashes) as stream:
         rows = list(csv.DictReader(stream, delimiter=chr(9)))
         if prefix:
             require(rows and rows[-1]['event'] == 'pack-cleared', 'unsealed pack')
@@ -302,7 +312,7 @@ def observe(run, report):
         if priest_capture.exists():
             priest_meta = Path(str(priest_capture) + ('.prefix.json' if prefix else '.json'))
             require(0 < priest_meta.stat().st_size <= 65536, 'invalid priest metadata')
-            meta_data = json.loads(priest_meta.read_text())
+            meta_data = json.loads(snapshot(priest_meta, hashes))
             caster, = [a for a in roles if roles[a] == 2]
             require(meta_data['recipient_guid'] == caster, 'different priest')
             if prefix:
@@ -313,14 +323,13 @@ def observe(run, report):
                 require(meta_data['format'] == 'pve-native-packets-v1' and meta_data['complete_write'] is True
                         and meta_data['truncated'] is False, 'incomplete priest stream')
                 length = priest_capture.stat().st_size
-            with checked_stream(priest_capture, length) as reader:
+            with checked_stream(priest_capture, length, hashes) as reader:
                 priest_events = read_packet_stream(reader)
                 reader.seek(0)
                 count = sum(len(bytes.fromhex(line.split(chr(9))[-1])) for line in reader
                             if line.strip() and not line.startswith('#'))
             require(len(priest_events) == meta_data['packets'] and count == meta_data['payload_bytes'],
                     'priest packet count or byte mismatch')
-            paths += (priest_capture, priest_meta)
         result = match(rows, events, roles, tank, priest_events)
         caster, = [a for a in roles if roles[a] == 2]
         result['whole_stream_tank_heals'] = dict(
@@ -329,7 +338,7 @@ def observe(run, report):
             limits='Independent streams. Includes unmatched and out-of-combat events. Do not sum views.')
     return dict(**result, prefix_only=prefix, packet_bytes=packet_size, route_bytes=route_size,
                 module=report['module_commit'], core=report['core'], binary=report['binary_sha256'],
-                sha256={path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in paths})
+                sha256=hashes, hash_scope='sealed prefix' if prefix else 'complete streams')
 
 
 if __name__ == '__main__':

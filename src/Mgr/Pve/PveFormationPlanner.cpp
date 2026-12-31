@@ -484,7 +484,7 @@ std::optional<PveFormationRequest> BuildPveRandomFormationRequest(PveRandomCateg
 namespace
 {
 // Keep the selected spell, base floor, timing, slot and faction/access checks intact.
-// Scan unused candidates once, replacing only a single measured bottleneck. If the
+// Scan unused candidates once. Commit all measured replacements together. If the
 // cycle cannot be funded, leave the original party available for later map evidence.
 template <class Iterator, class Accessible>
 void PreferFundedUkCycle(std::array<PveFormationCandidate const*, 5>& party, PveUkCastFloor const& heal,
@@ -500,12 +500,11 @@ void PreferFundedUkCycle(std::array<PveFormationCandidate const*, 5>& party, Pve
         damage[i] = it->second;
     }
     auto cycle = MeasurePveUkFirstCycle(damage, heal);
-    if (!cycle || !cycle->HealManaFits ||
-        std::count(cycle->BoltManaFits.begin(), cycle->BoltManaFits.end(), false) != 1)
+    if (!cycle || !cycle->HealManaFits || cycle->Funded())
         return;
-    auto index = static_cast<std::size_t>(std::find(cycle->BoltManaFits.begin(), cycle->BoltManaFits.end(), false) -
-                                          cycle->BoltManaFits.begin());
-    auto const& old = damage[index];
+
+    auto repaired = party;
+    auto funded = cycle->BoltManaFits;
     for (; begin != end; ++begin)
     {
         auto* candidate = *begin;
@@ -513,12 +512,26 @@ void PreferFundedUkCycle(std::array<PveFormationCandidate const*, 5>& party, Pve
         if (it == floors.end())
             continue;
         auto const& other = it->second;
-        if (other.Learned != old.Learned || other.BaseMinimum != old.BaseMinimum ||
-            other.FirstCompletionMs != old.FirstCompletionMs || other.IntervalMs != old.IntervalMs ||
-            !other.Fits(cycle->Bolts[index] + 1) || !accessible(candidate))
-            continue;
-        party[index + 2] = candidate;
-        return;
+        // Equal timing means equal cast count within this cycle. A candidate
+        // matching multiple deficits can therefore fill any one of them.
+        for (std::size_t i = 0; i < damage.size(); ++i)
+        {
+            auto const& old = damage[i];
+            if (funded[i] || other.Learned != old.Learned || other.BaseMinimum != old.BaseMinimum ||
+                other.FirstCompletionMs != old.FirstCompletionMs || other.IntervalMs != old.IntervalMs ||
+                !other.Fits(cycle->Bolts[i] + 1))
+                continue;
+            if (!accessible(candidate))
+                break;
+            repaired[i + 2] = candidate;
+            funded[i] = true;
+            if (std::all_of(funded.begin(), funded.end(), [](bool fits) { return fits; }))
+            {
+                party = repaired;
+                return;
+            }
+            break;
+        }
     }
 }
 }  // namespace
