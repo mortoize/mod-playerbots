@@ -39,6 +39,7 @@
 #include "PveOnyxiaWarderDecision.h"
 #include "PveOpeningPull.h"
 #include "PveReadinessRuntime.h"
+#include "PveRouteApproach.h"
 #include "PveRunMapStore.h"
 #include "PveWaterPreparation.h"
 #include "PveWaterTrade.h"
@@ -386,6 +387,15 @@ bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
         return true;
     auto* player = ai.GetBot();
     auto const* info = sSpellMgr->GetSpellInfo(spell);
+    if (player->getClass() == CLASS_MAGE && player->GetMapId() == 249 && target && target->GetEntry() == 12129 &&
+        info && info->GetFirstRankSpell() && info->GetFirstRankSpell()->Id == 116)
+    {
+        auto* warder = target->ToCreature();
+        if (warder && warder->GetSpawnId() >= 12550 && warder->GetSpawnId() <= 12553 &&
+            (warder->FindMap() != player->FindMap() || !WarderDamageReady(*player, *warder) ||
+             !HasWarderBoltBudget(*player, *warder, spell)))
+            return false;
+    }
     if (player->IsAlive() && player->IsInCombat())
     {
         if ((player->getClass() == CLASS_MAGE || player->getClass() == CLASS_WARRIOR) && player->FindMap() &&

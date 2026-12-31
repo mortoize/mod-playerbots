@@ -82,17 +82,21 @@ def decode_packet(opcode, payload):
 
 
 def read_capture(path):
-    events = []
     with path.open() as stream:
-        for line_number, line in enumerate(stream, 1):
-            if not line.strip() or line.startswith('#'):
-                continue
-            try:
-                milliseconds, recipient, opcode, payload = line.rstrip('\n').split('\t')
-                event = decode_packet(int(opcode, 0), bytes.fromhex(payload))
-                events.append(dict(milliseconds=int(milliseconds), recipient=int(recipient), **event))
-            except (ValueError, struct.error) as error:
-                raise ValueError(f'Capture line {line_number}: {error}') from error
+        return read_packet_stream(stream)
+
+
+def read_packet_stream(stream):
+    events = []
+    for line_number, line in enumerate(stream, 1):
+        if not line.strip() or line.startswith('#'):
+            continue
+        try:
+            milliseconds, recipient, opcode, payload = line.rstrip('\n').split('\t')
+            event = decode_packet(int(opcode, 0), bytes.fromhex(payload))
+            events.append(dict(milliseconds=int(milliseconds), recipient=int(recipient), **event))
+        except (ValueError, struct.error) as error:
+            raise ValueError(f'Capture line {line_number}: {error}') from error
     return events
 
 

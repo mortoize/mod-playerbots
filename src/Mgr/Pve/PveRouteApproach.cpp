@@ -2980,10 +2980,11 @@ void WarderSchedule(OnyxiaWarder::Review& review, PveStagedRunFrame const& frame
 
 // ThreatManager::CalculateModifiedThreat, Player::ApplySpellMod and
 // Spell::HandleThreatSpells. Do not call ApplySpellMod: it can consume charges.
-std::optional<OnyxiaWarder::Coefficients> WarderCoefficients(Player& player, unsigned id, bool heal)
+std::optional<OnyxiaWarder::Coefficients> WarderCoefficients(Player& player, unsigned id, bool heal,
+                                                             bool requireReady = true)
 {
     auto const* info = sSpellMgr->GetSpellInfo(id);
-    if (!info || info->IsPositive() != heal || !WarderSpellAvailable(player, *info) ||
+    if (!info || info->IsPositive() != heal || (requireReady && !WarderSpellAvailable(player, *info)) ||
         info->HasAttribute(SPELL_ATTR1_NO_THREAT) || info->HasAttribute(SPELL_ATTR3_SUPPRESS_TARGET_PROCS) ||
         player.GetSpellModOwner() != &player || !info->SchoolMask || (info->SchoolMask & (info->SchoolMask - 1)))
         return {};
@@ -3600,6 +3601,23 @@ std::optional<PveEntranceMusterObservation> ObserveOnyxiaStage(Map& map, PveStag
     return result;
 }
 }  // namespace
+
+bool HasWarderBoltBudget(Player& actor, Creature& enemy, std::uint32_t spell)
+{
+    auto const* info = sSpellMgr->GetSpellInfo(spell);
+    auto& ledger = enemy.GetThreatMgr();
+    auto* victim = ledger.GetLastVictim();
+    if (!info || !info->GetFirstRankSpell() || info->GetFirstRankSpell()->Id != 116 || !victim ||
+        victim != enemy.GetVictim() || !victim->IsPlayer() || !enemy.IsInCombatWith(victim))
+        return false;
+    auto coeff = WarderCoefficients(actor, spell, false, false);
+    auto done = ObserveSupportMageDamageDoneStage(actor, enemy, *info, 1);
+    if (!coeff || !done)
+        return false;
+    auto taken = ObserveSupportMageDamageTakenStage(actor, enemy, *info, *done);
+    return taken && taken->IsConsistent() &&
+           OnyxiaWarder::BoltBudget(ledger.GetThreat(victim), ledger.GetThreat(&actor), *coeff, taken->Maximum);
+}
 
 std::optional<PveOnyxiaWarderContact> ObservePveOnyxiaWarderContact(Map& map, PveStagedRunFrame const& frame,
                                                                     PveRouteApproachDiagnostic* diagnostic)

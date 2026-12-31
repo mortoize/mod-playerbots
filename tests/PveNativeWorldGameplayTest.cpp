@@ -209,6 +209,31 @@ public:
         EndLocked();
     }
 
+    // A forced shutdown may never reach End(). Publish only the flushed
+    // byte boundaries of a completed pack, never a successful test result.
+    void Checkpoint(std::streamoff routeBytes)
+    {
+        std::lock_guard lock(_mutex);
+        if (!_stream.is_open() || _truncated || !_packets || routeBytes <= 0)
+            return;
+        _stream.flush();
+        std::streamoff const packetBytes = _stream.tellp();
+        if (!_stream || packetBytes <= 0)
+            return;
+        auto finalName = _path + ".prefix.json";
+        auto tempName = finalName + ".tmp";
+        std::ofstream out(tempName);
+        out << "{\"format\":\"pve-native-prefix-v1\",\"recipient_guid\":" << _recipient.GetRawValue()
+            << ",\"packets\":" << _packets << ",\"payload_bytes\":" << _bytes << ",\"packet_bytes\":" << packetBytes
+            << ",\"route_bytes\":" << routeBytes << "}" << std::endl;
+        out.close();
+        if (out)
+        {
+            std::error_code ec;
+            std::filesystem::rename(tempName, finalName, ec);
+        }
+    }
+
     void Observe(WorldSession* session, WorldPacket const& packet)
     {
         if (!session || !session->GetPlayer())
@@ -2350,6 +2375,7 @@ protected:
                 lastClearCount = dead.size();
                 record("pack-cleared", *tank);
                 trace << ++packs << std::endl;
+                _combatCapture->Checkpoint(trace.tellp());
                 if (master)
                 {
                     if (!masterDead)

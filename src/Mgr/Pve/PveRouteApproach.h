@@ -14,10 +14,13 @@
 #include "PveUkDrakeDamage.h"
 #include "PveUkRoomGuard.h"
 
+class Creature;
 class Player;
 
 namespace PlayerbotPve
 {
+bool HasWarderBoltBudget(Player& actor, Creature& enemy, std::uint32_t spell);
+
 struct PveOpeningApproachObservation
 {
     Readiness State = Readiness::Unknown;

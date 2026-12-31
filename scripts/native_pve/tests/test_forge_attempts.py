@@ -57,3 +57,17 @@ class ForgeAttemptTest(unittest.TestCase):
         self.rows.pop()
         self.assertFalse(self.measure())
         self.assertTrue(match(self.rows, self.events, self.roles, 1)['unfinished_contacts'])
+
+
+class PacketBoundaryTest(unittest.TestCase):
+    def test_partial_tail_is_never_decoded(self):
+        import tempfile
+        from forge_attempts import checked_stream
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'capture'
+            path.write_bytes(b'abc' + bytes([10]) + b'partial')
+            with checked_stream(path, 4) as stream:
+                self.assertEqual(stream.read(), 'abc' + chr(10))
+            for length in (0, -1, True, 3, 5, 11, 12, 4.0):
+                with self.assertRaises(ValueError):
+                    checked_stream(path, length)

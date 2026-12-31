@@ -8459,6 +8459,28 @@
         "tests/AutomaticThreatSupportTest.cpp"
       ],
       "behavior": "Select reachable injured recipients according to the actual known periodic spell. Check continued demand at dispatch and require two separate effective recipient observations for automatic assignments."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Third forge floor projection and post-throw target switch",
+      "paths": [
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp",
+        "src/server/game/Movement/Spline/MoveSplineInit.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Combat/ThreatManager.cpp",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveOnyxiaWarderDecision.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "tests/PveOnyxiaWarderThreatTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Ground a short local leg at the third forge without teleportation. Compare one native unguarded Frostbolt against a real Heroic Throw and budget two projected ordinary high rolls before automatic casting."
     }
   ],
   "external_modules_added": [],

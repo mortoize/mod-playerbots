@@ -326,6 +326,17 @@ inline bool TankEstablished(bool engaged, bool currentVictim, float tankThreat, 
     return engaged && currentVictim && std::isfinite(tankThreat) && tankThreat > 0 && std::isfinite(personalThreat) &&
            personalThreat >= 0 && personalThreat < tankThreat;
 }
+
+// Do not treat a small successful throw as room for a full Frostbolt.
+// Hold two ordinary high-end rolls in reserve (a crit or another bolt
+// already flying). This is an opening budget, not a bound on future procs.
+inline bool BoltBudget(float tank, float mage, Coefficients const& coeff, unsigned upper)
+{
+    if (!TankEstablished(true, true, tank, mage) || !coeff.Valid() || !upper)
+        return false;
+    auto first = coeff.Initial + coeff.Modified(static_cast<float>(upper));
+    return std::isfinite(first) && first > 0 && mage + 2.0f * first < tank;
+}
 }  // namespace PlayerbotPve::OnyxiaWarder
 
 #endif

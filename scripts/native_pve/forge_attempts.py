@@ -7,10 +7,11 @@ An authorized planning sample near a real hit is a correlation, not an execution
 import argparse
 import csv
 import hashlib
+import io
 import json
 from pathlib import Path
 
-from combat_packets import read_capture
+from combat_packets import read_packet_stream
 
 
 DAMAGE = {'melee_damage', 'spell_damage', 'periodic_damage'}
@@ -142,6 +143,15 @@ def match(rows, events, roles, tank):
                 unfinished_contacts=any(row['event'] == 'engaged' for row in rows[offset:]), limits=LIMITS)
 
 
+def checked_stream(path, length):
+    require(type(length) is int and 0 < length <= min(path.stat().st_size, 64 * 1024 * 1024),
+            'invalid capture boundary')
+    with path.open('rb') as raw:
+        data = raw.read(length)
+    require(len(data) == length and data.endswith(bytes([10])), 'partial stream line')
+    return io.StringIO(data.decode('utf-8'))
+
+
 def observe(run, report):
     require(report.get('native_controller_rdf_owned_forge_combat_requested') is True and
             report.get('live_sql') is False and report.get('live_deployment') is False, 'not isolated forge fixture')
@@ -149,23 +159,36 @@ def observe(run, report):
     meta = Path(str(capture) + '.json')
     actors = run / 'native-capacity-inputs.tsv'
     combat = run / 'forge-combat.tsv'
+    prefix = not meta.exists()
+    if prefix:
+        meta = Path(str(capture) + '.prefix.json')
     paths = (capture, meta, actors, combat)
     for path in paths:
         require(path.is_file() and 0 < path.stat().st_size <= 64 * 1024 * 1024, 'missing or oversized ' + path.name)
     metadata = json.loads(meta.read_text())
-    require(metadata['format'] == 'pve-native-packets-v1' and metadata['complete_write'] is True and
-            metadata['truncated'] is False, 'incomplete native stream')
+    if prefix:
+        require(metadata['format'] == 'pve-native-prefix-v1', 'invalid prefix format')
+        packet_size, route_size = metadata['packet_bytes'], metadata['route_bytes']
+    else:
+        require(metadata['format'] == 'pve-native-packets-v1' and metadata['complete_write'] is True and
+                metadata['truncated'] is False, 'incomplete native stream')
+        packet_size, route_size = capture.stat().st_size, combat.stat().st_size
     with actors.open() as stream:
         roles, tank = cohort(csv.DictReader(stream, delimiter='\t'))
-    events = read_capture(capture)
+    with checked_stream(capture, packet_size) as stream:
+        events = read_packet_stream(stream)
     require(events and len(events) == metadata['packets'] and metadata['recipient_guid'] == tank,
             'incomplete or foreign packets')
-    with capture.open() as stream:
+    with checked_stream(capture, packet_size) as stream:
         size = sum(len(bytes.fromhex(line.split('\t')[-1])) for line in stream if line.strip() and not line.startswith('#'))
     require(size == metadata['payload_bytes'], 'packet byte mismatch')
-    with combat.open() as stream:
-        result = match(list(csv.DictReader(stream, delimiter='\t')), events, roles, tank)
-    return dict(**result, module=report['module_commit'], core=report['core'], binary=report['binary_sha256'],
+    with checked_stream(combat, route_size) as stream:
+        rows = list(csv.DictReader(stream, delimiter=chr(9)))
+        if prefix:
+            require(rows and rows[-1]['event'] == 'pack-cleared', 'unsealed pack')
+        result = match(rows, events, roles, tank)
+    return dict(**result, prefix_only=prefix, packet_bytes=packet_size, route_bytes=route_size,
+                module=report['module_commit'], core=report['core'], binary=report['binary_sha256'],
                 sha256={path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in paths})
 
 

@@ -154,7 +154,23 @@ std::optional<PveGroundPathObservation> ObserveGroundPathVariant(Player& player,
                 diagnostic->NativeStart = current;
             auto offset = std::hypot(current[0] - start[0], current[1] - start[1]);
             auto rise = std::abs(current[2] - start[2]);
-            if (rise > 0.5f || offset > 0.5f)
+            // The post-combat tank can finish above the sloping forge floor.
+            // Accept only a downward projection onto that exact floor, without
+            // moving the real spline origin or relaxing horizontal clearance.
+            if (rise > 0.5f && corners && !corpseReturn && !raidApproach && map->GetId() == 574 && start[0] >= 385 &&
+                start[0] <= 394 && start[1] >= -12 && start[1] <= 0 && start[2] >= 22 && start[2] <= 27 &&
+                offset <= 0.01f && start[2] > current[2] && rise <= 1.0f && player.IsStopped() &&
+                !player.IsInCombat() && !player.IsFalling() && !player.Unit::IsFalling() &&
+                player.GetExactDist(destination[0], destination[1], destination[2]) <= 6.1f)
+            {
+                auto floor = map->GetHeight(result.Phase, start[0], start[1], start[2] + 1.0f, true, 3.0f);
+                if (!std::isfinite(floor) || std::abs(floor - current[2]) > 0.05f ||
+                    !map->isInLineOfSight(start[0], start[1], start[2] + player.GetCollisionHeight(), current[0],
+                                          current[1], current[2] + 0.1f, result.Phase, LINEOFSIGHT_ALL_CHECKS,
+                                          VMAP::ModelIgnoreFlags::Nothing))
+                    return fail("ground-start-floor");
+            }
+            else if (rise > 0.5f || offset > 0.5f)
                 return fail("ground-start-projection");
             if (offset > 0.01f)
             {
@@ -235,7 +251,7 @@ bool ForgeTurn(Player& player)
         return false;
     float x = player.GetPositionX(), y = player.GetPositionY();
     return (x >= 245 && x <= 280 && y >= -65 && y <= -25) || (x >= 368 && x <= 385 && y >= -44 && y <= -28) ||
-           (x >= 355 && x <= 385 && y >= -10 && y <= 16);
+           (x >= 355 && x <= 385 && y >= -10 && y <= 16) || (x >= 385 && x <= 394 && y >= -12 && y <= 0);
 }
 
 std::optional<PveGroundPathObservation> ObserveGroundPath(Player& player, std::array<float, 3> const& destination,

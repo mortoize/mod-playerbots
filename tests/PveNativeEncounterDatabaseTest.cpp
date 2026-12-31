@@ -118,6 +118,7 @@
 #include "PveReadinessRuntime.h"
 #include "PveRestDelay.h"
 #include "PveRoleEquipmentConstraints.h"
+#include "PveRouteApproach.h"
 #include "PveRunActionGuard.h"
 #include "PveRunMapRuntime.h"
 #include "PveRunMapStore.h"
@@ -151,6 +152,7 @@
 #include "SpellAuras.h"
 #include "SpellHistory.h"
 #include "SpellMgr.h"
+#include "SpellScript.h"
 #include "SpellScriptLoader.h"
 #include "SupportAttackInterval.h"
 #include "SupportCapability.h"
@@ -473,6 +475,57 @@ private:
     std::size_t _position = 0;
 };
 
+// Spell::DoAllEffectOnTarget calls BeforeHit for misses too. Read-only observation of
+// the actual delayed impact, independent of both the launch roll and subsequent health.
+class WarderBoltImpact : public SpellScript
+{
+    PrepareSpellScript(WarderBoltImpact);
+
+    void Observe(SpellMissInfo roll)
+    {
+        auto* caster = GetCaster();
+        auto* target = GetHitUnit();
+        if (!caster || !target || Impacts.size() >= 4)
+            return;
+        auto& ledger = target->GetThreatMgr();
+        auto* victim = ledger.GetLastVictim();
+        Impacts.push_back({caster->GetGUID(), target->GetGUID(), roll, target->GetHealth(), ledger.GetThreat(caster),
+                           victim ? victim->GetGUID() : ObjectGuid::Empty});
+    }
+
+    void Register() override { BeforeHit += BeforeSpellHitFn(WarderBoltImpact::Observe); }
+
+public:
+    struct Impact
+    {
+        ObjectGuid Caster;
+        ObjectGuid Target;
+        SpellMissInfo Roll;
+        std::uint32_t Health;
+        float Threat;
+        ObjectGuid Victim;
+    };
+    static inline std::vector<Impact> Impacts;
+};
+
+// Same local script attachment as HealEffectSpellAccess in PlayerbotSupportHealEffectTest.
+// Append after launch. No changes to the database bindings, targets, proc flags or hit result.
+class WarderBoltAccess : public Spell
+{
+public:
+    static void Watch(Spell& spell)
+    {
+        static std::string const name = "playerbots_warder_bolt_impact_fixture";
+        auto script = std::make_unique<WarderBoltImpact>();
+        script->_Init(&name, spell.GetSpellInfo()->Id);
+        if (!script->_Validate(spell.GetSpellInfo()) || !script->_Load(&spell))
+            return;
+        script->_Register();
+        auto scripts = &WarderBoltAccess::m_loadedScripts;
+        (spell.*scripts).push_back(script.release());
+    }
+};
+
 class NativeEncounterCastHook : public AllSpellScript
 {
 public:
@@ -509,6 +562,7 @@ public:
         bool Processed;
         bool Triggered;
     };
+    static inline std::vector<ThrowLaunch> WarderBolts;
     static inline std::vector<ThrowLaunch> WarderLaunches;
     static inline std::vector<GuardOutcome> GuardOutcomes;
     struct ForgeProcOutcome
@@ -641,6 +695,14 @@ public:
             for (auto const& hit : *spell->GetUniqueTargetInfo())
                 WarderLaunches.push_back({spell->GetCaster()->GetGUID(), hit.targetGUID, hit.missCondition,
                                           hit.timeDelay, hit.processed, spell->IsTriggered()});
+        if (spell && spell->GetSpellInfo()->Id == 42842 && spell->GetCaster() &&
+            spell->GetCaster()->GetMapId() == 249 && WarderBolts.size() < 4)
+        {
+            for (auto const& hit : *spell->GetUniqueTargetInfo())
+                WarderBolts.push_back({spell->GetCaster()->GetGUID(), hit.targetGUID, hit.missCondition, hit.timeDelay,
+                                       hit.processed, spell->IsTriggered()});
+            WarderBoltAccess::Watch(*spell);
+        }
         CaptureTide(spell, nullptr, "execute");
         auto id = spell->GetSpellInfo()->Id;
         if (auto* creature = spell->GetCaster() ? spell->GetCaster()->ToCreature() : nullptr)
@@ -1890,6 +1952,12 @@ protected:
             _supportPlayers.push_back(p);
             if (index == 1)
                 p->learnSpell(PveHeroicThrow, false);
+            else if (p->getClass() == CLASS_MAGE)
+            {
+                if (!p->HasActiveSpell(42842))
+                    ASSERT_TRUE(p->addSpell(42842, SPEC_MASK_ALL, true));
+                ASSERT_TRUE(p->HasActiveSpell(42842));
+            }
         }
         _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers, 974600 + difficulty);
         _supportGroup->SetFixtureRaid(true);
@@ -2064,6 +2132,128 @@ protected:
         incorrect.pop_back();
         EXPECT_FALSE(ObservePveWarderExposure(*tank, enemy, incorrect, delay));
         EXPECT_FALSE(ObservePveWarderExposure(*tank, enemy, _supportPlayers, 10001));
+    }
+
+    void CheckWarderRaidBolt(Creature& enemy, std::function<void()> const& advance)
+    {
+        auto* tank = _supportPlayers.front();
+        auto* mage = _supportPlayers.back();
+        auto const* info = sSpellMgr->GetSpellInfo(42842);
+        auto const* heal = sSpellMgr->GetSpellInfo(48063);
+        ASSERT_TRUE(info && heal);
+        ASSERT_EQ(enemy.GetEntry(), 12129u);
+        ASSERT_EQ(enemy.GetSpawnId(), 12550u);
+        ASSERT_EQ(mage->getClass(), CLASS_MAGE);
+        ASSERT_TRUE(mage->HasActiveSpell(info->Id));
+        ASSERT_GT(info->Speed, 0.0f);
+        ASSERT_TRUE(info->Effects[EFFECT_1].IsEffect(SPELL_EFFECT_SCHOOL_DAMAGE));
+        ASSERT_TRUE(mage->IsStopped());
+        ASSERT_TRUE(WarderBoltGeometry(*mage, enemy, 0, true));
+        ASSERT_TRUE(OnyxiaWarder::ObserveSpellReach(*mage, enemy, *info, false));
+        auto healersInRange = [&]
+        {
+            return std::count_if(_supportPlayers.begin(), _supportPlayers.end(),
+                                 [&](Player* p) {
+                                     return p->getClass() == CLASS_PRIEST && p->IsAlive() &&
+                                            OnyxiaWarder::ObserveSpellReach(*p, *tank, *heal, true);
+                                 });
+        };
+        auto expectedHealers = _supportPlayers.size() == 25 ? 6 : 3;
+        ASSERT_EQ(healersInRange(), expectedHealers);
+        auto& ledger = enemy.GetThreatMgr();
+        auto guid = [](Unit const* unit) { return unit ? unit->GetGUID().GetRawValue() : std::uint64_t{0}; };
+        auto recordGuid = [&](char const* name, Unit const* unit) { RecordProperty(name, std::to_string(guid(unit))); };
+        auto const mana = mage->GetPower(POWER_MANA);
+        ASSERT_GT(mana, 0u);
+        auto const before = ledger.GetThreat(mage);
+        ASSERT_FLOAT_EQ(before, 0.0f);
+        RecordProperty("native_warder_bolt_before_threat", std::to_string(before));
+        recordGuid("native_warder_bolt_before_victim", ledger.GetLastVictim());
+        recordGuid("native_warder_bolt_mage", mage);
+        recordGuid("native_warder_bolt_tank", tank);
+        RecordProperty("native_warder_bolt_range", std::to_string(mage->GetExactDist(&enemy)));
+        RecordProperty("native_warder_bolt_healers", static_cast<int>(healersInRange()));
+
+        // Probe the production cast budget BEFORE the unguarded comparison.
+        bool permission = PlayerbotPve::HasWarderBoltBudget(*mage, enemy, info->Id);
+        EXPECT_FALSE(permission);
+        RecordProperty("native_warder_bolt_permission", permission ? 1 : 0);
+        auto& launches = NativeEncounterCastHook::WarderBolts;
+        launches.clear();
+        WarderBoltImpact::Impacts.clear();
+        // One deliberately unguarded fixture shot also measures the unsafe outcome after a missed throw.
+        // This is not a production move or permission to fire. All actors stay at their supplied positions.
+        auto result = mage->CastSpell(&enemy, info->Id, TRIGGERED_NONE);
+        RecordProperty("native_warder_bolt_attempt", static_cast<int>(result));
+        ASSERT_EQ(static_cast<unsigned>(result), static_cast<unsigned>(SPELL_CAST_OK));
+        unsigned elapsed = 0;
+        for (; elapsed < 6000 && launches.empty(); elapsed += 25)
+            advance();
+        ASSERT_EQ(launches.size(), 1u) << "elapsed=" << elapsed << " range=" << mage->GetExactDist(&enemy);
+        auto const bolt = launches.front();
+        ASSERT_EQ(bolt.Caster, mage->GetGUID());
+        ASSERT_EQ(bolt.Recipient, enemy.GetGUID());
+        ASSERT_FALSE(bolt.Triggered);
+        ASSERT_FALSE(bolt.Processed);
+        ASSERT_GT(bolt.Delay, 0u);
+        ASSERT_LT(bolt.Delay, 3000u);
+        ASSERT_TRUE(WarderBoltImpact::Impacts.empty());
+        auto const launchMana = mage->GetPower(POWER_MANA);
+        ASSERT_LT(launchMana, mana);
+        RecordProperty("native_warder_bolt_cast_ms", static_cast<int>(elapsed));
+        RecordProperty("native_warder_bolt_mana_spent", static_cast<int>(mana - launchMana));
+        RecordProperty("native_warder_bolt_launch_threat", std::to_string(ledger.GetThreat(mage)));
+        RecordProperty("native_warder_bolt_delay_ms", static_cast<int>(bolt.Delay));
+        RecordProperty("native_warder_bolt_roll", static_cast<int>(bolt.Roll));
+        unsigned flight = 0;
+        for (; flight < bolt.Delay + 150 && WarderBoltImpact::Impacts.empty(); flight += 25)
+            advance();
+        ASSERT_EQ(WarderBoltImpact::Impacts.size(), 1u);
+        auto const impact = WarderBoltImpact::Impacts.front();
+        ASSERT_EQ(impact.Caster, bolt.Caster);
+        ASSERT_EQ(impact.Target, bolt.Recipient);
+        ASSERT_EQ(impact.Roll, bolt.Roll);
+        ASSERT_GE(impact.Health, enemy.GetHealth());
+        auto const damage = impact.Health - enemy.GetHealth();
+        RecordProperty("native_warder_bolt_impact_ms", static_cast<int>(flight));
+        RecordProperty("native_warder_bolt_impact_victim", std::to_string(impact.Victim.GetRawValue()));
+        RecordProperty("native_warder_bolt_impact_threat", std::to_string(impact.Threat));
+        RecordProperty("native_warder_bolt_damage", static_cast<int>(damage));
+
+        ledger.Update(ThreatManager::THREAT_UPDATE_INTERVAL);
+        auto const after = ledger.GetThreat(mage);
+        auto const tankThreat = ledger.GetThreat(tank);
+        auto* victim = ledger.GetLastVictim();
+        ASSERT_TRUE(std::isfinite(after));
+        ASSERT_TRUE(std::isfinite(tankThreat));
+        RecordProperty("native_warder_bolt_after_threat", std::to_string(after));
+        RecordProperty("native_warder_bolt_after_tank_threat", std::to_string(tankThreat));
+        recordGuid("native_warder_bolt_after_victim", victim);
+        recordGuid("native_warder_bolt_ai_victim", enemy.GetVictim());
+        RecordProperty("native_warder_bolt_tank_alive", tank->IsAlive() ? 1 : 0);
+        RecordProperty("native_warder_bolt_healers_after", static_cast<int>(healersInRange()));
+        if (impact.Roll == SPELL_MISS_NONE)
+        {
+            EXPECT_GT(damage, 0u);
+            EXPECT_GT(after, before);
+            EXPECT_TRUE(enemy.IsInCombatWith(mage));
+            // ThreatManager::ReselectVictim uses a strict 130% threshold even outside melee.
+            if (after > 1.3f * tankThreat)
+                EXPECT_EQ(victim, mage);
+        }
+        else
+        {
+            EXPECT_TRUE(impact.Roll == SPELL_MISS_MISS || impact.Roll == SPELL_MISS_RESIST ||
+                        impact.Roll == SPELL_MISS_DEFLECT || impact.Roll == SPELL_MISS_IMMUNE ||
+                        impact.Roll == SPELL_MISS_IMMUNE2)
+                << static_cast<unsigned>(impact.Roll);
+            EXPECT_EQ(damage, 0u);
+            EXPECT_FLOAT_EQ(after, before);
+            if (tankThreat > 0.0f)
+                EXPECT_EQ(victim, tank);
+        }
+        EXPECT_EQ(launches.size(), 1u);
+        EXPECT_TRUE(tank->GetSpellHistory()->HasCooldown(PveHeroicThrow));
     }
 
     void CheckOriginalWarderThrow(NativeUkPopulation& scene, std::uint8_t difficulty, bool raid)
@@ -2370,6 +2560,7 @@ protected:
                 EXPECT_FLOAT_EQ(ledger.GetThreat(_supportPlayers[i]), 0.0f);
             if (enemy->IsInCombat())
                 EXPECT_FALSE(ObservePveWarderExposure(*tank, *enemy, _supportPlayers, 2000));
+            ASSERT_NO_FATAL_FAILURE(CheckWarderRaidBolt(*enemy, advance));
         }
         EXPECT_FALSE(_instance->GetCreature(0));
         EXPECT_EQ(_instance->GetBossState(0), TO_BE_DECIDED);
@@ -4108,6 +4299,110 @@ protected:
             }
             EXPECT_LE(exitTurn[0], 367);
             RecordProperty("native_uk_third_turn_legs", exitLegs);
+            // Recorded after 125902 and 125901 died. The warrior ended on
+            // the sloping edge, 3.5 yards from the next proposed group step.
+            Point lip{391.228f, -6.51174f, 23.807f};
+            Point edgeRally{388.598f, -4.14209f, 24.6786f};
+            edgeRally[2] =
+                _map->GetHeight(_player->GetPhaseMask(), edgeRally[0], edgeRally[1], edgeRally[2] + 1, true, 3);
+            _player->Relocate(lip[0], lip[1], lip[2], 0);
+            ASSERT_FALSE(_player->Unit::IsFalling());
+            _player->SetFallInformation(0, lip[2]);
+            PveGroundPathDiagnostic edgeLedge;
+            auto recover = ObservePveGroundPath(*_player, edgeRally, &edgeLedge);
+            ASSERT_TRUE(recover) << edgeLedge.Reason << " start=" << edgeLedge.NativeStart[0] << ","
+                                 << edgeLedge.NativeStart[1] << "," << edgeLedge.NativeStart[2]
+                                 << " point=" << edgeLedge.Point[0] << "," << edgeLedge.Point[1] << ","
+                                 << edgeLedge.Point[2] << " floor=" << edgeLedge.ObservedHeight
+                                 << " goal-z=" << edgeRally[2] << " source-ground="
+                                 << _map->GetHeight(_player->GetPhaseMask(), lip[0], lip[1], lip[2] + 1, true, 3);
+            ASSERT_GE(recover->Points.size(), 2u);
+            EXPECT_EQ(recover->Points.front(), lip);
+            EXPECT_LT(distance(recover->Points.back(), edgeRally), 1.0f);
+            EXPECT_GT(recover->Length, 1.0f);
+            EXPECT_LE(recover->Length, 6.0f);
+            RecordProperty("native_uk_third_ledge_yards", std::to_string(recover->Length));
+            EXPECT_TRUE(edgeLedge.StartRebased);
+            EXPECT_NEAR(edgeLedge.NativeStart[2], 22.95362f, 0.05f);
+            _player->SetFallInformation(0, lip[2] + 1.0f);
+            ASSERT_TRUE(_player->IsFalling());
+            EXPECT_FALSE(ObservePveGroundPath(*_player, edgeRally));
+            _player->SetFallInformation(0, lip[2]);
+            _player->Relocate(lip[0], lip[1], lip[2] + 0.4f, 0);
+            EXPECT_FALSE(ObservePveGroundPath(*_player, edgeRally));
+            _player->Relocate(lip[0], lip[1], lip[2], 0);
+
+            auto progress = ObservePveLivingRouteStep(*_player, thirdMaster, &edgeLedge);
+            ASSERT_TRUE(progress) << edgeLedge.Reason;
+            EXPECT_LE(progress->Length, 6.0f);
+            EXPECT_LT(distance(progress->Points.back(), thirdMaster), distance(lip, thirdMaster));
+
+            // World32 after 125903: the last two casters shared the same location.
+            // Reproduce their regroup and the shared next step, then the turn toward
+            // both actual Keleseth pauses (db_world.waypoint_data, 1260250, 2/5).
+            // Supplied positions and native mesh only. No NPC or clearance grant.
+            Point const lastTank{359.976f, 3.5047f, 24.6786f};
+            Point const lastWorker{334.303f, 18.5946f, 22.8404f};  // creature 125896
+            for (Point const& prince : {Point{189.28f, 217.307f, 40.8161f}, Point{196.648f, 196.778f, 40.8161f}})
+            {
+                auto setSource = [&](Point const& p)
+                {
+                    _player->Relocate(p[0], p[1], p[2], 0);
+                    _player->SetFallInformation(0, p[2]);
+                };
+                Point rear{380.668f, 6.71209f, 23.1702f};
+                unsigned regroupSteps = 0;
+                PveGroundPathDiagnostic detail;
+                while (PveForgeTrailingSupport(distance(lastTank, rear), distance(lastTank, prince),
+                                               distance(rear, prince)))
+                {
+                    ASSERT_LT(regroupSteps, 12u);
+                    setSource(rear);
+                    auto step = ObservePveLivingRouteStep(*_player, lastTank, &detail);
+                    ASSERT_TRUE(step) << detail.Reason << " regroup from " << rear[0] << ',' << rear[1] << ','
+                                      << rear[2];
+                    ASSERT_LE(step->Length, 6.0f);
+                    ASSERT_GT(step->Length, 1.0f);
+                    ASSERT_LT(distance(step->Destination, lastTank) + 0.25f, distance(rear, lastTank));
+                    rear = step->Destination;
+                    ++regroupSteps;
+                }
+                ASSERT_GT(regroupSteps, 0u);
+                Point lead = lastTank;
+                unsigned legCount = 0;
+                float workerGap = 100;
+                std::ostringstream trace;
+                while (lead[1] < 48)
+                {
+                    ASSERT_LT(legCount, 36u) << trace.str();
+                    setSource(lead);
+                    trace << " [" << lead[0] << ',' << lead[1] << ',' << lead[2] << ']';
+                    auto step = ObservePveLivingRouteStep(*_player, prince, &detail);
+                    ASSERT_TRUE(step) << detail.Reason << " to " << prince[0] << trace.str()
+                                      << " floor=" << detail.ObservedHeight << " type=" << detail.PathType;
+                    ASSERT_LE(step->Length, 6.0f);
+                    ASSERT_GT(distance(lead, step->Destination), 1.0f) << trace.str();
+                    if (lead[1] > 18)
+                        for (auto const& point : step->Points)
+                            workerGap = std::min(workerGap, distance(point, lastWorker));
+                    if (!legCount)
+                        for (auto const& from :
+                             {rear, Point{369.44f, 6.00585f, 24.6786f}, Point{368.957f, 5.97546f, 24.6786f}})
+                        {
+                            setSource(from);
+                            auto follow = ObservePveGroundPath(*_player, step->Destination, &detail);
+                            ASSERT_TRUE(follow) << detail.Reason << " caster=" << from[0] << " to "
+                                                << step->Destination[0] << ',' << step->Destination[1];
+                            ASSERT_LE(follow->Length, 40.0f);
+                        }
+                    lead = step->Destination;
+                    ++legCount;
+                }
+                auto const key = prince[0] < 190 ? "native_uk_turn_pause2" : "native_uk_turn_pause5";
+                RecordProperty(key, trace.str());
+                RecordProperty(std::string(key) + "_worker_vertex_gap", std::to_string(workerGap));
+            }
+
             RecordProperty("native_uk_forge_turn_steps", checked);
             RecordProperty("native_uk_forge_ledge_offset_milliyards", static_cast<int>(offset * 1000));
             RecordProperty("native_uk_forge_ramp_support_starts", 2);

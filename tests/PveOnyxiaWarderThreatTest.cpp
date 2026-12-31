@@ -142,4 +142,18 @@ TEST(PveOnyxiaWarderThreatTest, LaunchMissVictimSwapAndThreatLossDoNotReleaseDam
     EXPECT_FALSE(TankEstablished(true, true, NAN, 0));
     EXPECT_FALSE(TankEstablished(true, true, 42, NAN));
 }
+
+TEST(PveOnyxiaWarderThreatTest, SuccessfulThrowAloneDoesNotCoverTheNextBolt)
+{
+    Coefficients coeff{1, 1, 1, 80};
+    EXPECT_FALSE(BoltBudget(271.5f, 0, coeff, 900));
+    EXPECT_FALSE(BoltBudget(1960, 0, coeff, 900));
+    EXPECT_TRUE(BoltBudget(1961, 0, coeff, 900));
+    EXPECT_FALSE(BoltBudget(1961, 1, coeff, 900));
+    EXPECT_FALSE(BoltBudget(1961, 0, coeff, 0));
+    coeff.Modifier = 0.5f;
+    EXPECT_TRUE(BoltBudget(1061, 0, coeff, 900));
+    coeff.School = NAN;
+    EXPECT_FALSE(BoltBudget(5000, 0, coeff, 900));
+}
 }  // namespace
