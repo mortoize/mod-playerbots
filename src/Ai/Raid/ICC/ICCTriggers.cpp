@@ -282,7 +282,7 @@ bool IccBpcKelesethTankTrigger::IsActive() { return AI_VALUE(IccBpcBotState, "ic
 bool IccBpcMainTankTrigger::IsActive()
 {
     IccBpcBotState const state = AI_VALUE(IccBpcBotState, "icc bpc state");
-    return state.MainTank || state.KelesethTank;
+    return state.TankDuty();
 }
 
 bool IccBpcEmpoweredVortexTrigger::IsActive()

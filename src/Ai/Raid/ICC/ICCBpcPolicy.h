@@ -19,6 +19,72 @@
 
 namespace IccBpcPolicy
 {
+// Paired IcecrownCitadel/boss_blood_prince_council.cpp: Keleseth uses Shadow Lance,
+// Taldaram and Valanar each run UpdateVictim and DoMeleeAttackIfReady independently.
+// Invocation changes the DPS target, not the two melee threat lists.
+struct PrinceTanks
+{
+    std::uint64_t Main = 0;
+    std::uint64_t Keleseth = 0;
+    std::uint64_t Taldaram = 0;
+    bool operator==(PrinceTanks const&) const = default;
+};
+
+inline PrinceTanks AssignPrinces(std::uint64_t main, std::set<std::uint64_t> available, std::uint64_t kelesethHolder,
+                                 std::uint64_t taldaramHolder, PrinceTanks previous = {})
+{
+    if (!main)
+        return {};
+    available.erase(0);
+    available.erase(main);
+    PrinceTanks result{main, 0, 0};
+    // Observed external holders can keep their own prince, never get assigned a different one.
+    if (kelesethHolder && kelesethHolder != main && !available.contains(kelesethHolder))
+        result.Keleseth = kelesethHolder;
+    if (taldaramHolder && taldaramHolder != main && taldaramHolder != result.Keleseth &&
+        !available.contains(taldaramHolder))
+        result.Taldaram = taldaramHolder;
+    auto take = [&](std::uint64_t& slot, std::uint64_t guid)
+    {
+        if (!slot && available.erase(guid))
+            slot = guid;
+    };
+    // Incidental threat on another bot must not swap the nucleus collector on every sample.
+    take(result.Keleseth, previous.Keleseth);
+    take(result.Keleseth, kelesethHolder);
+    if (!result.Keleseth && !available.empty())
+    {
+        auto preferred = std::find_if(available.begin(), available.end(),
+                                      [&](auto guid) { return guid != taldaramHolder && guid != previous.Taldaram; });
+        if (preferred == available.end() && available.size() > 1)
+            preferred =
+                std::find_if(available.begin(), available.end(), [&](auto guid) { return guid != taldaramHolder; });
+        take(result.Keleseth, preferred == available.end() ? *available.begin() : *preferred);
+    }
+    take(result.Taldaram, previous.Taldaram);
+    take(result.Taldaram, taldaramHolder);
+    if (!available.empty())
+        take(result.Taldaram, *available.begin());
+    return result;
+}
+
+enum class MeleeDuty
+{
+    None,
+    Valanar,
+    Taldaram,
+    Both
+};
+
+inline MeleeDuty Duty(PrinceTanks const& assignment, std::uint64_t actor)
+{
+    if (!actor || !assignment.Main || actor == assignment.Keleseth)
+        return MeleeDuty::None;
+    if (actor == assignment.Main)
+        return assignment.Taldaram ? MeleeDuty::Valanar : MeleeDuty::Both;
+    return actor == assignment.Taldaram ? MeleeDuty::Taldaram : MeleeDuty::None;
+}
+
 // Prefer a shooter who can act from their current position. Never chase a
 // bomb that is higher than the entire spell range above the shooter.
 enum class Shot

@@ -74,6 +74,60 @@ bool AssignedTank(Player& tank, GroupRosterSnapshot const& roster)
     return false;
 }
 
+bool MajorPersonal(uint32 spell) { return spell == 871 || spell == 48792 || spell == 22812 || spell == 498; }
+
+// Check active applications rather than learning, cooldowns, reservations or a spell's nominal duration.
+bool ActiveTankCover(Player& tank, bool personal, uint32 through)
+{
+    auto lasts = [through](AuraEffect* effect)
+    {
+        return effect && effect->GetBase()->GetDuration() > static_cast<int32>(through) &&
+               (effect->GetMiscValue() & SPELL_SCHOOL_MASK_ALL) == SPELL_SCHOOL_MASK_ALL;
+    };
+    for (auto* effect : tank.GetAuraEffectsByType(SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN))
+    {
+        if (!lasts(effect) || effect->GetAmount() >= 0)
+            continue;
+        if (personal && MajorPersonal(effect->GetId()) && effect->GetCasterGUID() == tank.GetGUID())
+            return true;
+        if (!personal && effect->GetId() == PainSuppression)
+            return true;
+    }
+    if (personal)
+        return false;
+
+    auto* spirit = tank.GetAuraEffect(GuardianSpirit, EFFECT_1);
+    if (lasts(spirit) && spirit->GetAuraType() == SPELL_AURA_SCHOOL_ABSORB && spirit->GetAmount() == -1 &&
+        spirit->GetBase()->GetScriptByName("spell_pri_guardian_spirit"))
+        return true;
+
+    auto* hand = tank.GetAuraEffect(HandOfSacrifice, EFFECT_0);
+    if (!lasts(hand) || hand->GetAuraType() != SPELL_AURA_SPLIT_DAMAGE_PCT || hand->GetAmount() <= 0)
+        return false;
+    auto* owner = hand->GetCaster();
+    return owner && owner != &tank && owner->IsInWorld() && owner->IsAlive();
+}
+
+bool CoveredClassTank(PlayerbotAI& ai, Player& tank, bool personalCast, GroupContextKey const& context,
+                      Milliseconds now)
+{
+    auto* actor = ai.GetBot();
+    if (!actor || !actor->GetSession() || actor->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
+        !actor->GetGroup() || actor->GetGroup() != tank.GetGroup() || !actor->IsInWorld() || !tank.IsInWorld() ||
+        actor->GetGroup()->GetGUID().GetRawValue() != context.GroupGuid || actor->FindMap() != tank.FindMap() ||
+        tank.GetMapId() != context.MapId || tank.GetInstanceId() != context.InstanceId || !actor->InSamePhase(&tank) ||
+        !tank.GetMaxHealth() || tank.GetHealthPct() <= std::max<uint32>(30, sPlayerbotAIConfig.CriticalHealth))
+        return false;
+
+    // Avoid delaying a rescue. A short-lived mitigation must not hide an upcoming Soul Reaper tick.
+    auto roster = GroupRosterStore::Instance().Snapshot(context.GroupGuid, now);
+    if (!roster || roster->Revision != context.WorldRosterRevision || !AssignedTank(tank, *roster) ||
+        !roster->Authority || !roster->Authority->load(std::memory_order_acquire))
+        return false;
+    auto mark = ObserveIccReaper(tank);
+    return ActiveTankCover(tank, !personalCast, mark ? mark->Remaining : static_cast<uint32>(CastWindow));
+}
+
 bool CurrentPressure(Player& tank, bool requireThreatMargin)
 {
     // The pinned world link 33206 -> 44416 describes a five percent threat reduction.
@@ -284,7 +338,8 @@ bool RecheckTankExternal(PlayerbotAI& ai, SupportTask const& task, SupportReserv
 
 bool OverlapsTankExternal(PlayerbotAI& ai, uint32 spell, Player& target)
 {
-    if (spell != PainSuppression && spell != GuardianSpirit && spell != HandOfSacrifice)
+    bool const personal = MajorPersonal(spell);
+    if (!personal && spell != PainSuppression && spell != GuardianSpirit && spell != HandOfSacrifice)
         return false;
 
     auto const& state = ai.GetSupportState();
@@ -297,10 +352,14 @@ bool OverlapsTankExternal(PlayerbotAI& ai, uint32 spell, Player& target)
     if (!ledger || !sPlayerbotAIConfig.GroupSupportEnabled)
         return false;
 
-    if (HasExternal(target))
+    auto const now = MonotonicNow();
+    bool const automatic = !intent || intent->Origin == ExecutionOrigin::Automatic;
+    if (personal)
+        return automatic && ai.GetBot() == &target && CoveredClassTank(ai, target, true, ledger->Context(), now);
+
+    if (HasExternal(target) || (automatic && CoveredClassTank(ai, target, false, ledger->Context(), now)))
         return true;
 
-    auto const now = MonotonicNow();
     for (auto const& task : ledger->Snapshot())
         if (IsExternal(task.Family) && task.TargetGuid == target.GetGUID().GetRawValue() &&
             task.CastWindow.Contains(now) && !IsTerminal(task.State))

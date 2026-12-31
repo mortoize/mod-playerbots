@@ -6308,6 +6308,9 @@ protected:
                 {
                     ASSERT_TRUE(AllowPveRunWaitingSpell(*mageAi, 42842, enemy));
                     ASSERT_TRUE(AllowPveGuardianAttack(*mageAi, enemy));
+                    ASSERT_TRUE(mage->Attack(enemy, true));
+                    EXPECT_FALSE(StopPvePolymorphAttack(*mage));
+                    ASSERT_EQ(mage->GetVictim(), enemy);
                     // Inject an already landed aura to isolate the two authorization paths.
                     // Spell eligibility and duration on an original handler are tested separately.
                     ASSERT_TRUE(mage->AddAura(12826, enemy));
@@ -6315,12 +6318,45 @@ protected:
                     ASSERT_TRUE(enemy->HasBreakableByDamageCrowdControlAura());
                     EXPECT_FALSE(AllowPveRunWaitingSpell(*mageAi, 42842, enemy));
                     EXPECT_FALSE(AllowPveGuardianAttack(*mageAi, enemy));
+                    ASSERT_TRUE(IsPveRunWaiting(*mageAi));
+                    if (mage->GetVictim() != enemy)
+                        ASSERT_TRUE(mage->Attack(enemy, true));
+                    auto* session = mage->GetSession();
+                    session->SetSessionOrigin(SessionOrigin::HumanClient);
+                    EXPECT_FALSE(StopPvePolymorphAttack(*mage));
+                    EXPECT_EQ(mage->GetVictim(), enemy);
+                    session->SetSessionOrigin(SessionOrigin::Headless);
+                    EXPECT_TRUE(StopPvePolymorphAttack(*mage));
+                    EXPECT_EQ(mage->GetVictim(), nullptr);
+                    EXPECT_TRUE(mage->IsInCombatWith(enemy));
+                    EXPECT_TRUE(enemy->IsPolymorphed());
+                    EXPECT_FALSE(StopPvePolymorphAttack(*mage));
                     EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*ai, 5143, enemy));
                     enemy->RemoveAurasDueToSpell(12826, mage->GetGUID());
                     EXPECT_FALSE(enemy->IsPolymorphed());
                     EXPECT_TRUE(AllowPveRunWaitingSpell(*mageAi, 42842, enemy));
                     EXPECT_TRUE(AllowPveGuardianAttack(*mageAi, enemy));
                     RecordProperty("native_uk_polymorph_direct_guard", 1);
+                    // No autoattack victim. The spell's explicit target is the only source.
+                    mage->setPowerType(POWER_MANA);
+                    mage->SetCreateMana(3863);
+                    mage->SetMaxPower(POWER_MANA, 10000);
+                    mage->SetPower(POWER_MANA, 10000);
+                    mage->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+                    if (!mage->HasActiveSpell(42842))
+                        ASSERT_TRUE(mage->addSpell(42842, SPEC_MASK_ALL, true));
+                    mage->SetOrientation(mage->GetAngle(enemy));
+                    ASSERT_EQ(mage->CastSpell(enemy, 42842, TRIGGERED_NONE), SPELL_CAST_OK);
+                    ASSERT_NE(mage->GetCurrentSpell(CURRENT_GENERIC_SPELL), nullptr);
+                    EXPECT_FALSE(StopPvePolymorphAttack(*mage));
+                    ASSERT_TRUE(mage->AddAura(12826, enemy));
+                    ASSERT_FALSE(mage->GetVictim());
+                    ASSERT_TRUE(StopPvePolymorphAttack(*mage));
+                    EXPECT_EQ(mage->GetCurrentSpell(CURRENT_GENERIC_SPELL), nullptr);
+                    EXPECT_EQ(mage->GetPower(POWER_MANA), 10000u);
+                    EXPECT_TRUE(enemy->IsPolymorphed());
+                    enemy->RemoveAurasDueToSpell(12826, mage->GetGUID());
+                    RecordProperty("native_uk_polymorph_prepared_bolt_stop", 1);
                 }
                 EXPECT_TRUE(AllowPveRunWaitingSpell(*mageAi, 42917, mage));
                 auto* warrior = _supportPlayers.at(3);
@@ -8117,7 +8153,7 @@ protected:
 
     // UK 574 normal, original creature 1971381. Spell.dbc 12826 and spell_ranks root 118.
     // Isolate Spell, Unit::_UpdateSpells and Unit::DealDamage. No admission or NPC update loop.
-    void CheckUkDrakeSheep(NativeUkPopulation& scene, bool expire)
+    void CheckUkDrakeSheep(NativeUkPopulation& scene, unsigned scenario)
     {
         constexpr std::uint32_t sheep = 12826;
         auto* handler = scene.Find(1971381);
@@ -8218,15 +8254,39 @@ protected:
             auto* attackers = context->GetValue<GuidVector>("attackers");
             attackers->Get();
             attackers->Set({handler->GetGUID()});
+            // No owned focus receipt. A moon by itself cannot authorize automatic rescue.
+            auto* rescue = context->GetAction("uk handler rescue");
+            ASSERT_TRUE(rescue);
+            ASSERT_FALSE(rescue->isUseful());
+            ASSERT_FALSE(rescue->Execute(Event{}));
             auto* action = context->GetAction("polymorph");
             ASSERT_TRUE(action);
             auto* selected = action->GetTarget();
             ASSERT_EQ(selected, handler);
             ASSERT_TRUE(action->isPossible());
             ASSERT_FALSE(handler->IsPolymorphed());
+            ASSERT_FALSE(PreservePvePolymorph(*_player, *handler));
             auto const mana = mage->GetPower(POWER_MANA);
             ASSERT_EQ(mage->CastSpell(selected, sheep, TRIGGERED_NONE), SPELL_CAST_OK);
             ASSERT_TRUE(mage->IsNonMeleeSpellCast(false));
+            EXPECT_TRUE(PreservePvePolymorph(*_player, *handler));
+            EXPECT_FALSE(PreservePvePolymorph(*_player, *drake));
+            EXPECT_FALSE(PreservePvePolymorph(*mage, *handler, sheep));
+            EXPECT_TRUE(PreservePvePolymorph(*mage, *handler, 42842));
+            EXPECT_TRUE(PreservePvePolymorph(*mage, *handler));
+            if (scenario == 10)
+            {
+                mage->m_Events.Update(500);
+                NativeSupportSpellTick::Update(*mage, 500);
+                ASSERT_TRUE(PreservePvePolymorph(*_player, *handler));
+                mage->InterruptNonMeleeSpells(true);
+                ASSERT_FALSE(mage->IsNonMeleeSpellCast(false));
+                ASSERT_FALSE(PreservePvePolymorph(*_player, *handler));
+                ASSERT_FALSE(handler->HasAura(sheep));
+                EXPECT_EQ(mage->GetPower(POWER_MANA), mana);
+                RecordProperty("native_handler_sheep_interrupted_at_ms", 500);
+                return;
+            }
             ASSERT_FALSE(handler->HasAura(sheep));
             std::uint32_t elapsed = 0;
             while (elapsed < 2000 && !handler->HasAura(sheep))
@@ -8241,16 +8301,18 @@ protected:
             ASSERT_LE(elapsed, 1525u);
             EXPECT_LT(mage->GetPower(POWER_MANA), mana);
             ASSERT_TRUE(handler->IsPolymorphed());
+            EXPECT_TRUE(PreservePvePolymorph(*_player, *handler));
             ASSERT_TRUE(handler->HasUnitState(UNIT_STATE_CONFUSED));
             ASSERT_NE(handler->GetDisplayId(), original);
             auto const duration = aura->GetDuration();
             ASSERT_EQ(duration, 50000);
-            if (expire)
+            if (scenario == 8)
             {
                 RecordProperty("native_handler_sheep_cast_observed_ms", elapsed);
                 RecordProperty("native_handler_sheep_duration_ms", duration);
                 NativeSupportSpellTick::Update(*handler, duration - 1);
                 ASSERT_TRUE(handler->IsPolymorphed());
+                EXPECT_TRUE(PreservePvePolymorph(*_player, *handler));
                 ASSERT_TRUE(handler->GetAura(sheep));
                 EXPECT_EQ(handler->GetAura(sheep)->GetDuration(), 1);
                 NativeSupportSpellTick::Update(*handler, 1);
@@ -8259,6 +8321,7 @@ protected:
             {
                 NativeSupportSpellTick::Update(*handler, 1000);
                 ASSERT_TRUE(handler->IsPolymorphed());
+                EXPECT_TRUE(PreservePvePolymorph(*_player, *handler));
                 auto const health = handler->GetHealth();
                 ASSERT_GT(health, 100u);
                 Unit::DealDamage(_player, handler, 100, nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, nullptr,
@@ -8270,6 +8333,7 @@ protected:
             ASSERT_FALSE(handler->IsPolymorphed());
             ASSERT_FALSE(handler->HasUnitState(UNIT_STATE_CONFUSED));
             ASSERT_EQ(handler->GetDisplayId(), original);
+            EXPECT_FALSE(PreservePvePolymorph(*_player, *handler));
             ASSERT_TRUE(handler->IsAlive());
             ASSERT_FALSE(drake->HasAura(sheep));
         }
@@ -8410,6 +8474,9 @@ protected:
             auto const& end = path.Points.back();
             return std::hypot(end[0] - target[0], end[1] - target[1], end[2] - target[2]) <= 0.5f;
         };
+        std::map<std::string, unsigned> rawChecks, eligibleChecks;
+        std::map<std::string, std::pair<float, std::string>> samples;
+        unsigned explainedEdge = 0, explainedRay = 0;
         std::map<std::string, unsigned> walls, reasons;
         unsigned checked = 0, probed = 0, passed = 0;
         float nearest = std::numeric_limits<float>::max();
@@ -8446,7 +8513,19 @@ protected:
                 approach = path && endpoint(*path, p);
             }
             place(p);
-            auto const wall = ObservePveUkDrakeWall(*_player, drake, stage);
+            PveUkWallCheck diagnostic;
+            auto const wall = ObservePveUkDrakeWall(*_player, drake, stage, &diagnostic);
+            bool explain = wall.Reason == "wall-edge" || wall.Reason == "wall-raycast";
+            auto key = std::string(diagnostic.Check);
+            if (explain)
+            {
+                EXPECT_FALSE(key.empty());
+                EXPECT_LT(diagnostic.Lane, 5u);
+                EXPECT_LT(diagnostic.Wave, 6u);
+                if (key == "ray-type")
+                    key += "-" + std::to_string(diagnostic.PathFlags);
+                ++rawChecks[key];
+            }
             if (collectEdges && wall.Reason == "wall-edge")
                 edges.emplace(int(dx), int(dy));
             ++walls[std::string(wall.Reason)];
@@ -8465,6 +8544,31 @@ protected:
                    << ",taunt=" << tauntOk << ",approach=" << approach
                    << ",drakePath=" << (incoming ? incoming->Length : -1.0f)
                    << ",handlerPath=" << (helper ? helper->Length : -1.0f);
+            if (explain)
+            {
+                auto const& d = diagnostic;
+                detail.precision(std::numeric_limits<float>::max_digits10);
+                detail << ",check=" << key << ",lane0=" << d.Lane << ",wave0=" << d.Wave << ",actual=" << d.Measured
+                       << ",limit=" << d.Limit << ",body=" << d.Current.Body << ",head=" << d.Current.Head;
+                if (wall.Reason == "wall-edge")
+                {
+                    detail << ",first=" << d.Current.First << ",repeat=" << d.Current.Repeat
+                           << ",centerBody=" << d.Center.Body << ",centerRepeat=" << d.Center.Repeat
+                           << ",initialBody=" << d.Initial.Body << ",initialHead=" << d.Initial.Head;
+                }
+                else
+                {
+                    auto point = [&](char const* label, Point const& value)
+                    { detail << ',' << label << '=' << value[0] << '/' << value[1] << '/' << value[2]; };
+                    point("start", d.Start);
+                    point("requested", d.Requested);
+                    detail << ",pathFlags=" << d.PathFlags << ",pathPoints=" << d.PathPoints;
+                    if (d.HasDetour)
+                        point("detour", d.Detour);
+                    if (d.HasCollision)
+                        point("map", d.Collision);
+                }
+            }
             if (central)
                 center = detail.str();
             if (!level || !band)
@@ -8482,7 +8586,22 @@ protected:
             if (!helper || helper->Length > 40.0f || !endpoint(*helper, keeper))
                 return "handler-path";
             if (!wall.Rear)
+            {
+                // Same population as the top-level wall-edge and wall-raycast counts.
+                // Keep one bounded example per reason, closest to its first failing comparison.
+                if (explain)
+                {
+                    ++eligibleChecks[key];
+                    if (wall.Reason == "wall-edge")
+                        ++explainedEdge;
+                    else
+                        ++explainedRay;
+                    auto gap = std::abs(diagnostic.Measured - diagnostic.Limit);
+                    if (!samples.contains(key) || gap < samples.at(key).first)
+                        samples[key] = {gap, detail.str()};
+                }
                 return std::string(wall.Reason);
+            }
             EXPECT_EQ(wall.Lanes, 5u);
             EXPECT_EQ(wall.Projections, 30u);
             if (wall.Lanes != 5 || wall.Projections != 30 || wall.Reason != "wall-clipped")
@@ -8532,6 +8651,30 @@ protected:
                 out << reason << '=' << count << '/';
             return out.str();
         };
+        auto report = [&](std::string const& prefix)
+        {
+            RecordProperty(prefix + "_all_checks", histogram(rawChecks));
+            RecordProperty(prefix + "_eligible_checks", histogram(eligibleChecks));
+            RecordProperty(prefix + "_explained_edge", int(explainedEdge));
+            RecordProperty(prefix + "_explained_ray", int(explainedRay));
+            auto count = [&](std::string const& reason) { return reasons.contains(reason) ? reasons.at(reason) : 0u; };
+            EXPECT_EQ(explainedEdge, count("wall-edge"));
+            EXPECT_EQ(explainedRay, count("wall-raycast"));
+            unsigned entries = 0;
+            std::ostringstream examples;
+            for (auto const& [key, number] : eligibleChecks)
+            {
+                entries += number;
+                examples << key << "={" << samples.at(key).second << "};";
+            }
+            EXPECT_EQ(entries, explainedEdge + explainedRay);
+            RecordProperty(prefix + "_examples", examples.str());
+            samples.clear();
+            rawChecks.clear();
+            eligibleChecks.clear();
+            explainedEdge = explainedRay = 0;
+        };
+        report("native_uk_wall_grid");
         RecordProperty("native_uk_wall_origin", center);
         RecordProperty("native_uk_wall_grid_points", int(checked));
         RecordProperty("native_uk_wall_grid_probed", int(probed));
@@ -8562,6 +8705,7 @@ protected:
                 ++reasons[inspect(x, y)];
                 ++checked;
             }
+        report("native_uk_wall_ring");
         RecordProperty("native_uk_wall_ring_points", int(checked));
         RecordProperty("native_uk_wall_ring_probed", int(probed));
         RecordProperty("native_uk_wall_ring_hits", int(passed));
@@ -8583,6 +8727,7 @@ protected:
         reasons.clear();
         for (auto [x, y] : fine)
             ++reasons[inspect(x / 8.0f, y / 8.0f)];
+        report("native_uk_wall_fine");
         RecordProperty("native_uk_wall_fine_points", int(fine.size()));
         RecordProperty("native_uk_wall_fine_hits", int(passed - coarsePass));
         RecordProperty("native_uk_wall_fine_reasons", histogram(reasons));
@@ -9066,9 +9211,9 @@ protected:
         ASSERT_TRUE(_map->GetMapCollisionData().GetMMapData().GetNavMesh());
         ASSERT_TRUE(_map->GetMapCollisionData().GetStaticTreeSharedPtr());
         ASSERT_NO_FATAL_FAILURE(scene.Spawn(*_map));
-        if (assistance == 8 || assistance == 9)
+        if (assistance >= 8 && assistance <= 10)
         {
-            ASSERT_NO_FATAL_FAILURE(CheckUkDrakeSheep(scene, assistance == 8));
+            ASSERT_NO_FATAL_FAILURE(CheckUkDrakeSheep(scene, assistance));
             return;
         }
         if (assistance == 7)
@@ -17227,6 +17372,93 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticHandOfSacrificeYieldsToGua
     CheckAutomaticSacrifice(false, true);
 }
 
+TEST_F(PveNativeEncounterDatabaseTest, NativePersonalTankMitigationDefersOnlyNoncriticalClassExternals)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+    for (auto const& ai : _supportAis)
+        ai->GetBot()->removeSpell(16190, SPEC_MASK_ALL, false);
+    GroupSupportMgr::Instance().UpdateMap(_map.get());
+    auto& ai = *_supportAis.front();
+    ASSERT_TRUE(ai.GetSupportState().Reservations());
+    ASSERT_TRUE(ai.GetSupportState().Reservations()->Snapshot().empty());
+    ASSERT_EQ(_player->GetSession()->GetSessionOrigin(), SessionOrigin::HumanClient);
+    for (uint32 id : {871u, 48792u, 22812u, 498u})
+    {
+        SCOPED_TRACE(id);
+        auto* aura = _player->AddAura(id, _player);
+        ASSERT_TRUE(aura);
+        ASSERT_GT(aura->GetDuration(), 1000);
+        for (uint32 external : {33206u, 47788u, 6940u})
+            EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, external, _player)) << external;
+
+        sPlayerbotAIConfig.GroupSupportEnabled = false;
+        EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 33206, _player));
+        sPlayerbotAIConfig.GroupSupportEnabled = true;
+        _player->SetHealth(30000);
+        EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 33206, _player));
+        _player->SetFullHealth();
+        aura->SetDuration(1000);
+        EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 33206, _player));
+        EXPECT_TRUE(_player->HasAura(id, _player->GetGUID()));
+        _player->RemoveAurasDueToSpell(id);
+    }
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeExternalTankProtectionDefersAutomaticBotPersonalsOnly)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+    for (auto const& actor : _supportAis)
+        actor->GetBot()->removeSpell(16190, SPEC_MASK_ALL, false);
+    _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+    sPlayerbotsMgr.AddPlayerbotData(_player, true);
+    _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(_player));
+    ASSERT_TRUE(_supportAis.back());
+    ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+    GroupSupportMgr::Instance().UpdateMap(_map.get());
+    auto& tank = *_supportAis.back();
+    auto& healer = *_supportAis.front();
+    ASSERT_TRUE(tank.GetSupportState().Reservations());
+    ASSERT_TRUE(tank.GetSupportState().Reservations()->Snapshot().empty());
+    for (uint32 external : {33206u, 47788u, 6940u})
+    {
+        SCOPED_TRACE(external);
+        auto* aura = healer.GetBot()->AddAura(external, _player);
+        ASSERT_TRUE(aura);
+        ASSERT_GT(aura->GetDuration(), 1000);
+        for (uint32 id : {871u, 48792u, 22812u, 498u})
+            EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(tank, id, _player)) << id;
+
+        EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(tank, 12975, _player));
+        _player->SetHealth(30000);
+        EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(tank, 871, _player));
+        _player->SetFullHealth();
+        aura->SetDuration(1000);
+        EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(tank, 871, _player));
+        _player->RemoveAurasDueToSpell(external);
+    }
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativePersonalCoverageMustOutlastTheObservedSoulReaperTick)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+    for (auto const& actor : _supportAis)
+        actor->GetBot()->removeSpell(16190, SPEC_MASK_ALL, false);
+    GroupSupportMgr::Instance().UpdateMap(_map.get());
+    auto& ai = *_supportAis.front();
+    ASSERT_TRUE(ai.GetSupportState().Reservations());
+    ASSERT_TRUE(_source->AddAura(69409, _player));
+    auto mark = ObserveIccReaper(*_player);
+    ASSERT_TRUE(mark);
+    ASSERT_GT(mark->Remaining, 1000u);
+    auto* wall = _player->AddAura(871, _player);
+    ASSERT_TRUE(wall);
+    wall->SetDuration(static_cast<int32>(mark->Remaining + 1));
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 47788, _player));
+    wall->SetDuration(static_cast<int32>(mark->Remaining));
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 47788, _player));
+    EXPECT_TRUE(_player->HasAura(871, _player->GetGUID()));
+}
+
 TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticTankExternalLeavesAnExplicitFutureAssignmentIntact)
 {
     CheckNativeTankExternal(true, true, true);
@@ -20721,6 +20953,13 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalForgeUsesNativeDelayedAndPe
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicForgeUsesNativeDelayedAndPeriodicAssistance)
 {
     CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_HEROIC, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalDrakeInterruptedPolymorphReleasesPartyTarget)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_UK_DRAKE_DAMAGE_TEST"))
+        GTEST_SKIP() << "Requires the isolated handler, Polymorph rank chain and sheep models";
+    CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_NORMAL, 10);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalDrakeHandlerPolymorphExpires)

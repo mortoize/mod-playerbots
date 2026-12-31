@@ -308,6 +308,70 @@ TEST(PveDungeonGoalsTest, DrakeWallNeedsAllFiveBodyAndHeadRaysAndStableRepeat)
     }
 }
 
+TEST(PveDungeonGoalsTest, DrakeWallDiagnosticPreservesFirstFailingLaneAndThreshold)
+{
+    std::array<PveUkDrakeWallWave, 6> waves{};
+    for (auto& wave : waves)
+        wave.fill({10.0f, 10.1f, 8.91f, 8.91f});
+    ASSERT_TRUE(PveUkDrakeWallSeriesAligned(waves, 6));
+    EXPECT_TRUE(ExplainUkWallEdge(waves, 6).Check.empty());
+    EXPECT_EQ(ExplainUkWallEdge(waves, 5).Check, "wave-count");
+    waves[3][4].Head = 10.5f;
+    waves[4][1].First = 1.0f;
+    ASSERT_FALSE(PveUkDrakeWallSeriesAligned(waves, 6));
+    auto failure = ExplainUkWallEdge(waves, 6);
+    EXPECT_EQ(failure.Check, "body-head");
+    EXPECT_EQ(failure.Lane, 4u);
+    EXPECT_EQ(failure.Wave, 3u);
+    EXPECT_FLOAT_EQ(failure.Measured, 0.5f);
+    EXPECT_FLOAT_EQ(failure.Limit, 0.35f);
+    EXPECT_FLOAT_EQ(failure.Initial.Head, 10.1f);
+}
+
+TEST(PveDungeonGoalsTest, DrakeWallDiagnosticSeparatesCenterDriftFromWaveDrift)
+{
+    std::array<PveUkDrakeWallWave, 6> waves{};
+    for (auto& wave : waves)
+        wave.fill({10.0f, 10.1f, 8.91f, 8.91f});
+    auto bad = waves;
+    bad.front().front() = {10.6f, 10.6f, 8.91f, 8.91f};
+    EXPECT_FALSE(PveUkDrakeWallSeriesAligned(bad, 6));
+    EXPECT_EQ(ExplainUkWallEdge(bad, 6).Check, "body-center");
+    bad = waves;
+    bad.back().fill({10.5f, 10.5f, 8.91f, 8.91f});
+    EXPECT_TRUE(PveUkDrakeWallAligned(bad.back()));
+    EXPECT_FALSE(PveUkDrakeWallSeriesAligned(bad, 6));
+    auto moved = ExplainUkWallEdge(bad, 6);
+    EXPECT_EQ(moved.Check, "body-shift");
+    EXPECT_EQ(moved.Wave, 5u);
+    EXPECT_FLOAT_EQ(moved.Limit, 0.35f);
+    bad = waves;
+    bad[1][1].Repeat = 9.10f;
+    EXPECT_FALSE(PveUkDrakeWallSeriesAligned(bad, 6));
+    EXPECT_EQ(ExplainUkWallEdge(bad, 6).Check, "step-retreat");
+    bad[1][1].Repeat = 9.12f;
+    EXPECT_EQ(ExplainUkWallEdge(bad, 6).Check, "first-advance");
+}
+
+TEST(PveDungeonGoalsTest, DrakeWallDiagnosticIdentifiesInsufficientClearanceAndInvalidData)
+{
+    std::array<PveUkDrakeWallWave, 3> waves{};
+    for (auto& wave : waves)
+        wave.fill({10.0f, 10.1f, 9.94f, 9.94f});
+    ASSERT_TRUE(PveUkDrakeWallSeriesAligned(waves, 3));
+    waves[1][2].Repeat = 9.96f;
+    auto failure = ExplainUkWallEdge(waves, 3);
+    EXPECT_FALSE(PveUkDrakeWallSeriesAligned(waves, 3));
+    EXPECT_EQ(failure.Check, "clearance");
+    EXPECT_FLOAT_EQ(failure.Measured, 10.0f);
+    EXPECT_FLOAT_EQ(failure.Limit, 9.96f + 0.05f);
+    waves[1][2].Body = waves[1][2].Head = 10.2f;
+    EXPECT_FALSE(PveUkDrakeWallSeriesAligned(waves, 3));
+    EXPECT_EQ(ExplainUkWallEdge(waves, 3).Check, "initial-clearance");
+    waves[0][3].Head = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_EQ(ExplainUkWallEdge(waves, 3).Check, "nonfinite");
+}
+
 TEST(PveDungeonGoalsTest, SixDrakeKnocksRequireEveryLaneThroughTheEntireHorizon)
 {
     auto knocks = CountPveUkDrakeEvents(24083, 40080)->Knocks;
@@ -1676,4 +1740,18 @@ TEST(PveDungeonGoalsTest, AnomalusShieldDoesNotAuthorizeUnrelatedRifts)
     EXPECT_FALSE(NexRift::Matches(26918, 0, 0, true));
     EXPECT_FALSE(NexRift::Matches(26918, 123, 123, false));
     EXPECT_FALSE(NexRift::Matches(26763, 123, 123, true));
+}
+
+TEST(PveDungeonGoalsTest, HandlerRescueChoosesOneAvailableCasterAcrossRosterOrders)
+{
+    std::array<UkDrakeHall::RescueCaster, 3> mages{{{4, true}, {3, false}, {5, true}}};
+    EXPECT_EQ(UkDrakeHall::ChooseRescueCaster(mages), 4u);
+    std::reverse(mages.begin(), mages.end());
+    EXPECT_EQ(UkDrakeHall::ChooseRescueCaster(mages), 4u);
+    mages[2].Available = false;
+    EXPECT_EQ(UkDrakeHall::ChooseRescueCaster(mages), 5u);
+    mages[0].Available = false;
+    EXPECT_EQ(UkDrakeHall::ChooseRescueCaster(mages), 0u);
+    mages[0] = {3, true};
+    EXPECT_EQ(UkDrakeHall::ChooseRescueCaster(mages), 0u);
 }

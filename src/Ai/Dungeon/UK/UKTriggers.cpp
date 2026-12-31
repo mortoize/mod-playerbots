@@ -19,6 +19,7 @@
 #include "PlayerbotMgr.h"
 #include "Playerbots.h"
 #include "PveDungeonGoals.h"
+#include "PveEntranceMuster.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunActionGuard.h"
 #include "PveRunMapStore.h"
@@ -495,6 +496,93 @@ Unit* SelectUkDrakePickup(PlayerbotAI* ai)
         }
     }
     return roster->Authority && roster->Authority->load(std::memory_order_acquire) ? chosen : nullptr;
+}
+
+namespace
+{
+Creature* UkRescueHandler(PlayerbotAI* ai)
+{
+    using namespace PlayerbotPve;
+    auto* player = ai ? ai->GetBot() : nullptr;
+    if (!player || player->getClass() != CLASS_MAGE || !player->IsInCombat() || !IsPveRunWaiting(*ai) ||
+        !AllowUkDrakeResponse(ai))
+        return nullptr;
+    // CurrentPveDrakeFocus revalidates the full run, group, tank authority and threat.
+    auto* drake = CurrentPveDrakeFocus(*ai);
+    if (!drake || drake->GetEntry() != 24083 || drake->ToCreature()->GetSpawnId() != 125953)
+        return nullptr;
+    auto party = EncounterHelpers::ObserveCurrentMapParty(player, 5);
+    auto roster = GroupRosterStore::Instance().Snapshot(player->GetGroup()->GetGUID().GetRawValue(), MonotonicNow());
+    if (!party || party->size() != 5 || !roster)
+        return nullptr;
+    for (uint8 icon = 0; icon < 8; ++icon)
+        if (player->GetGroup()->GetTargetIcon(icon))
+            return nullptr;
+    Player* healer = nullptr;
+    std::array<Player*, 3> mages{};
+    unsigned count = 0;
+    for (auto* member : *party)
+    {
+        auto* peer = sPlayerbotsMgr.GetLifecycleAI(member);
+        if (!peer || UkPairOrder(peer))
+            return nullptr;
+        auto role = UkAssignedRole(member, &*roster);
+        if (role == UkPartyRole::Healer && !healer)
+            healer = member;
+        else if (role == UkPartyRole::Damage && member->getClass() == CLASS_MAGE && count < 3)
+            mages[count++] = member;
+        else if (role != UkPartyRole::Tank || member != drake->GetVictim())
+            return nullptr;
+    }
+    if (!healer || count != 3)
+        return nullptr;
+    auto* source =
+        FindNativeThreatTarget(healer, {574, 24082, "instance_utgarde_keep", NativeThreatSourceKind::Spawn, 1971381});
+    auto* handler = source ? source->ToCreature() : nullptr;
+    if (!handler || handler->GetAIName() != "SmartAI" || !UkPickupVictim(*handler, healer) || !handler->IsAlive() ||
+        handler->IsInEvadeMode() || handler->IsEvadingAttacks() || handler->GetCharmerOrOwnerGUID() ||
+        !handler->IsInCombatWith(healer) || handler->GetHealth() != handler->GetMaxHealth() ||
+        handler->HasAuraType(SPELL_AURA_PERIODIC_DAMAGE) || handler->HasAuraType(SPELL_AURA_PERIODIC_DAMAGE_PERCENT) ||
+        handler->HasAuraType(SPELL_AURA_PERIODIC_LEECH) || !handler->getAttackers().empty() ||
+        PreservePvePolymorph(*player, *handler))
+        return nullptr;
+    auto const* info = sSpellMgr->GetSpellInfo(12826);
+    if (!info || !info->CheckTargetCreatureType(handler))
+        return nullptr;
+    std::array<UkDrakeHall::RescueCaster, 3> candidates{};
+    for (unsigned i = 0; i < 3; ++i)
+    {
+        auto* mage = mages[i];
+        auto* peer = sPlayerbotsMgr.GetLifecycleAI(mage);
+        auto const& active = mage->GetSingleCastAuras();
+        bool free = active.size() <= 32 && std::none_of(active.begin(), active.end(),
+                                                        [](auto* aura)
+                                                        {
+                                                            auto const* applied = aura ? aura->GetSpellInfo() : nullptr;
+                                                            return !applied || !applied->GetFirstRankSpell() ||
+                                                                   applied->GetFirstRankSpell()->Id == 118;
+                                                        });
+        candidates[i] = {mage->GetGUID().GetRawValue(),
+                         free && peer && !mage->isMoving() && !mage->IsNonMeleeSpellCast(false) &&
+                             mage->HasActiveSpell(12826) && mage->GetSpellHistory()->IsReady(info) &&
+                             !mage->GetSpellHistory()->HasGlobalCooldown(info) && mage->IsWithinLOSInMap(handler) &&
+                             mage->IsWithinDistInMap(handler, info->GetMaxRange(false)) &&
+                             !static_cast<Unit&>(*handler).IsImmunedToSpell(info, mage) && AllowUkDrakeResponse(peer) &&
+                             CurrentPveDrakeFocus(*peer) == drake && AllowPveRunWaitingSpell(*peer, 12826, handler) &&
+                             peer->CanCastSpell(12826, handler)};
+    }
+    return UkDrakeHall::ChooseRescueCaster(candidates) == player->GetGUID().GetRawValue() ? handler : nullptr;
+}
+}  // namespace
+
+bool UkHandlerRescueTrigger::IsActive() { return UkRescueHandler(botAI) != nullptr; }
+Unit* UkHandlerRescueAction::GetTarget() { return UkRescueHandler(botAI); }
+bool UkHandlerRescueAction::isUseful() { return GetTarget() != nullptr; }
+bool UkHandlerRescueAction::isPossible() { return GetTarget() != nullptr; }
+bool UkHandlerRescueAction::Execute(Event)
+{
+    auto* target = GetTarget();
+    return target && botAI->CastSpell(12826, target);
 }
 
 bool UkDrakeLooseTrigger::IsActive() { return SelectUkDrakePickup(botAI) != nullptr; }

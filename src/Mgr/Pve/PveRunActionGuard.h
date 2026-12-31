@@ -10,6 +10,7 @@
 #include <cstdint>
 
 class Action;
+class Player;
 class PlayerbotAI;
 class Unit;
 
@@ -22,6 +23,10 @@ bool IsPveRunWaiting(PlayerbotAI& ai);
 // An unmastered headless actor remains held for automatic starts until its GUID claim is actually
 // released, including pause/control revocation. This is no ownership/adoption or native permission.
 bool HasPveAutomaticRunHold(PlayerbotAI& ai);
+// Observation only, including a party mage still preparing Polymorph.
+bool PreservePvePolymorph(Player& observer, Unit const& target, std::uint32_t checkingSpell = 0);
+// Only cancel an existing attack. Never edits threat or starts a replacement.
+bool StopPvePolymorphAttack(Unit& actor);
 bool AllowPveGuardianAttack(PlayerbotAI& ai, Unit const* target);
 bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action);
 bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target);

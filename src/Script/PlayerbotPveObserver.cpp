@@ -20,6 +20,7 @@
 #include "PveGroundMovement.h"
 #include "PveReadinessRuntime.h"
 #include "PveRestDelay.h"
+#include "PveRunActionGuard.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
@@ -530,6 +531,11 @@ public:
     {
         if (auto* player = unit ? unit->ToPlayer() : nullptr)
             UpdatePveGroundMovement(*player, diff);
+        if (unit && (unit->IsPlayer() || unit->GetOwnerGUID().IsPlayer()) && unit->IsInWorld() &&
+            unit->GetMapId() == 574 &&
+            (unit->GetVictim() || unit->GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL) ||
+             unit->GetCurrentSpell(CURRENT_GENERIC_SPELL)))
+            StopPvePolymorphAttack(*unit);
     }
 
     void OnUnitSetShapeshiftForm(Unit* unit, std::uint8_t) override

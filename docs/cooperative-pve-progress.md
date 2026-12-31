@@ -1,10 +1,10 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2026-12-31 02:47 UTC
+Frissítve 2026-12-31 03:05 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1503 motorteszt, 20 natív LFG-teszt, 100 elkülönített MySQL-teszt, 58 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 36 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1512 motorteszt, 20 natív LFG-teszt, 100 elkülönített MySQL-teszt, 62 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 36 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -311,6 +311,16 @@ A 63. világpróbában a két bejárati őr után mind az öt bot túlélte a 11
 Az új teszt a hátulról érkező ütések lehetséges értékeit kitérés, hárítás és blokkolás nélkül összesíti. A 99. percentilis azonos statok és független dobások mellett, a többi hatás maximumával együtt a két feltételes fókuszsorrendre 83 468 és 70 797. Ez csak diagnosztika. A világpróba új naplója támadónként és petenként követi a fenyegetést.
 
 Az eredeti idomáron végrehajtott két külön Polymorph-próbában az előkészítés 1500 ms volt, a természetes időtartam 50 s, a másik alkalommal 100 sebzés megszakította az átváltozást. A teszt adott holdjelölést és támadólistát használ. A közvetlen támadás és a pet védelme az aktív hatás alatt működött. A 113 pozíciós helyi rács, az 1822 pontú gyűrű és az 1568 pontos finomítás sem adott megfelelő falhelyet hat ellökéshez. A három vizsgálat részben átfed. A támadás indítását a mérés nem engedélyezi.
+
+## A hercegek tankjai, védelem és az idomár
+
+A Blood Prince Councilnál három tank esetén Valanar és Taldaram külön tankot kap. Keleseth tankja a Dark Nucleusokat gyűjti. Két tanknál a főtank mindkét közelharci herceget fogja. Az öt új döntési próba a szerepkiosztást ellenőrzi. Teljes raidharc még szükséges.
+
+A modul a tank aktív személyes védelmét és a külső védelmet mindkét irányban figyeli. A három új szerverpróba ellenőrizte a párhuzamos védelem elhalasztását, a sürgős beavatkozás lehetőségét és a Soul Reaper sebzéséig szükséges hátralévő időt.
+
+A normál Utgarde Keepben az idomárra előkészített Polymorph alatt a bot leállítja a célpontot veszélyeztető közelharcot és az előkészítés alatt álló Frostboltot is. A szerverpróbán a Polymorph 1,5 másodperc alatt elkészült, 50 másodpercig tarthatott, 100 sebzés megtörte. Az 500 ms után megszakított varázslat feloldotta a célpont védelmét. A már úton lévő lövedékek megmaradnak. Ha a tank a sárkányt fogja és az idomár a gyógyítót támadja, a modul egy mágust jelölhet ki mentésre. A tényleges önálló mentés még nincs igazolva.
+
+Az 1568 finoman mintavételezett pozícióból 139 a fal geometriája, 974 az ismételt útvonalvizsgálat miatt esett ki az egyébként megfelelő helyek közül. Egyik sem teljesítette az összes feltételt. A sárkány és az idomár együttes megtámadása továbbra is nyitott.
 
 ## Ötfős és raidcsapatok
 

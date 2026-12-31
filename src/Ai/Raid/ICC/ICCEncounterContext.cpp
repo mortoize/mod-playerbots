@@ -11,6 +11,7 @@
 
 #include "AiObjectContext.h"
 #include "Creature.h"
+#include "EncounterTank.h"
 #include "GameTime.h"
 #include "Group.h"
 #include "ICCActions.h"
@@ -25,12 +26,14 @@
 #include "Item.h"
 #include "Log.h"
 #include "Map.h"
+#include "NativeMapParty.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
 #include "Playerbots.h"
+#include "PveRunActionGuard.h"
 #include "SpellAuras.h"
 #include "SpellMgr.h"
 #include "Timer.h"
@@ -78,6 +81,42 @@ bool IsMemberHere(Player* member, Player* bot)
     return member && member->IsInWorld() && member->IsAlive() && member->GetMap() == bot->GetMap();
 }
 
+bool FreePrinceTank(Player* player)
+{
+    auto* ai = sPlayerbotsMgr.GetLifecycleAI(player);
+    return ai && EncounterHelpers::IsFreeEncounterTank(player) && !player->GetSession()->IsLoggingOut() &&
+           !PlayerbotPve::HasPveAutomaticRunHold(*ai);
+}
+
+IccBpcPolicy::PrinceTanks ObservePrinceTanks(Player* bot, Creature& keleseth, Creature& taldaram,
+                                             IccBpcPolicy::PrinceTanks previous)
+{
+    auto roster = EncounterHelpers::CurrentNativeTankSource(bot);
+    if (!roster || roster->Main.IsEmpty())
+        return {};
+    std::set<std::uint64_t> free;
+    std::uint64_t kelesethHolder = 0, taldaramHolder = 0;
+    for (auto const& slot : roster->Members)
+    {
+        auto* member = slot.Actor;
+        if (!member->IsAlive() || member->GetSession()->IsLoggingOut() || !member->InSamePhase(&keleseth) ||
+            !member->InSamePhase(&taldaram))
+            continue;
+        auto const guid = member->GetGUID().GetRawValue();
+        bool const tank = PlayerbotAI::IsTank(member);
+        if (tank && FreePrinceTank(member))
+            free.insert(guid);
+        // Preserve the existing ranged human Keleseth tank exception.
+        if (member == keleseth.GetVictim() &&
+            (tank || member->GetSession()->GetSessionOrigin() == SessionOrigin::HumanClient))
+            kelesethHolder = guid;
+        if (tank && member == taldaram.GetVictim())
+            taldaramHolder = guid;
+    }
+    return IccBpcPolicy::AssignPrinces(roster->Main.GetRawValue(), std::move(free), kelesethHolder, taldaramHolder,
+                                       previous);
+}
+
 std::shared_ptr<IccBpcGroupState const> GetGroupState(Player* bot, Group* group)
 {
     auto& cache = IcecrownHelpers::IccState(bot->GetInstanceId()).bpcGroups;
@@ -98,30 +137,26 @@ std::shared_ptr<IccBpcGroupState const> GetGroupState(Player* bot, Group* group)
     state->Keleseth = keleseth->GetGUID();
     state->Taldaram = taldaram->GetGUID();
     state->Valanar = valanar->GetGUID();
-    state->MainTank = PlayerbotAI::GetMainTankGuid(group, bot);
+    state->Raid = group->GetGUID();
+    auto const owners =
+        ObservePrinceTanks(bot, *keleseth, *taldaram, previous ? previous->Tanks() : IccBpcPolicy::PrinceTanks{});
+    state->MainTank = ObjectGuid(owners.Main);
+    state->KelesethTank = ObjectGuid(owners.Keleseth);
+    state->TaldaramTank = ObjectGuid(owners.Taldaram);
     state->EmpoweredVortex = valanar->HasUnitState(UNIT_STATE_CASTING) &&
                              (valanar->FindCurrentSpellBySpellId(SPELL_EMPOWERED_SHOCK_VORTEX1) ||
                               valanar->FindCurrentSpellBySpellId(SPELL_EMPOWERED_SHOCK_VORTEX2) ||
                               valanar->FindCurrentSpellBySpellId(SPELL_EMPOWERED_SHOCK_VORTEX3) ||
                               valanar->FindCurrentSpellBySpellId(SPELL_EMPOWERED_SHOCK_VORTEX4));
 
-    std::vector<Player*> tanks;
     std::vector<IccBpcPolicy::Ranged> ranged;
     std::vector<Player*> rangedMembers;
-    bool mainTankPresent = false;
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!IsMemberHere(member, bot))
+        if (!IsMemberHere(member, bot) || member->GetGUID() == state->MainTank ||
+            member->GetGUID() == state->KelesethTank || member->GetGUID() == state->TaldaramTank)
             continue;
-
-        mainTankPresent = mainTankPresent || member->GetGUID() == state->MainTank;
-        if (member->GetGUID() != state->MainTank && PlayerbotAI::IsTank(member))
-            tanks.push_back(member);
-
-        if (previous && member->GetGUID() == previous->KelesethTank && member->GetGUID() != state->MainTank &&
-            (PlayerbotAI::IsTank(member) || !GET_PLAYERBOT_AI(member)))
-            state->KelesethTank = member->GetGUID();
 
         auto* shooter = GET_PLAYERBOT_AI(member);
         if (!shooter || !PlayerbotAI::IsRangedDps(member) || member->IsFalling() || member->IsCrowdControlled() ||
@@ -143,29 +178,6 @@ std::shared_ptr<IccBpcGroupState const> GetGroupState(Player* bot, Group* group)
                           member->GetPositionZ(), priority, info->GetMinRange(false), info->GetMaxRange(false)});
         rangedMembers.push_back(member);
     }
-
-    std::sort(tanks.begin(), tanks.end(),
-              [](Player const* left, Player const* right) { return left->GetGUID() < right->GetGUID(); });
-    if (!mainTankPresent)
-    {
-        state->MainTank = tanks.empty() ? ObjectGuid::Empty : tanks.front()->GetGUID();
-        if (!tanks.empty())
-            tanks.erase(tanks.begin());
-        if (state->KelesethTank == state->MainTank)
-            state->KelesethTank.Clear();
-    }
-    if (previous)
-        for (Player* tank : tanks)
-            if (tank->GetGUID() == previous->KelesethTank)
-                state->KelesethTank = tank->GetGUID();
-
-    Player* victim = keleseth->GetVictim() ? keleseth->GetVictim()->ToPlayer() : nullptr;
-    if (IsMemberHere(victim, bot) && group->IsMember(victim->GetGUID()) && victim->GetGUID() != state->MainTank &&
-        (PlayerbotAI::IsTank(victim) || !GET_PLAYERBOT_AI(victim)))
-        state->KelesethTank = victim->GetGUID();
-
-    if (state->KelesethTank.IsEmpty() && !tanks.empty())
-        state->KelesethTank = tanks.front()->GetGUID();
 
     std::list<Creature*> creatures;
     valanar->GetCreatureListWithEntryInGrid(
@@ -210,15 +222,14 @@ std::shared_ptr<IccBpcGroupState const> GetGroupState(Player* bot, Group* group)
 
     state->Bombs =
         IccBpcPolicy::AssignBombs(bombs, ranged, previous ? previous->Bombs : IccBpcPolicy::Assignments{}, blocked);
-    if (!previous || previous->MainTank != state->MainTank || previous->KelesethTank != state->KelesethTank ||
-        previous->Bombs != state->Bombs)
+    if (!previous || previous->Tanks() != state->Tanks() || previous->Bombs != state->Bombs)
     {
-        LOG_DEBUG(
-            "playerbots",
-            "[ICC BPC] unix={} tms={} map={} instance={} difficulty={} group={} MT={} Keleseth={} bombAssignments={}",
-            GameTime::GetGameTime().count(), now, ICC_MAP_ID, bot->GetInstanceId(),
-            uint32(bot->GetMap()->GetDifficulty()), group->GetGUID().ToString(), state->MainTank.ToString(),
-            state->KelesethTank.ToString(), state->Bombs.size());
+        LOG_DEBUG("playerbots",
+                  "[ICC BPC] unix={} tms={} map={} instance={} difficulty={} group={} MT={} Keleseth={} Taldaram={} "
+                  "bombAssignments={}",
+                  GameTime::GetGameTime().count(), now, ICC_MAP_ID, bot->GetInstanceId(),
+                  uint32(bot->GetMap()->GetDifficulty()), group->GetGUID().ToString(), state->MainTank.ToString(),
+                  state->KelesethTank.ToString(), state->TaldaramTank.ToString(), state->Bombs.size());
         for (auto const& [bomb, owner] : state->Bombs)
             LOG_DEBUG("playerbots", "[ICC BPC] unix={} tms={} instance={} bomb={} owner={}",
                       GameTime::GetGameTime().count(), now, bot->GetInstanceId(), bomb, owner);
@@ -239,6 +250,24 @@ Creature* IccGetPrince(Player* bot, uint32 data)
     return instance ? instance->GetCreature(data) : nullptr;
 }
 
+bool IccBpcCanTank(Player* bot, IccBpcGroupState const& state)
+{
+    if (!bot || !bot->IsInWorld() || !bot->GetGroup() || bot->GetGroup()->GetGUID() != state.Raid ||
+        !bot->GetInstanceScript() || bot->GetInstanceScript()->GetBossState(ICC_BOSS_BLOOD_PRINCES) != IN_PROGRESS ||
+        !FreePrinceTank(bot))
+        return false;
+    auto* keleseth = IccGetPrince(bot, ICC_GUID_KELESETH);
+    auto* taldaram = IccGetPrince(bot, ICC_GUID_TALDARAM);
+    auto* valanar = IccGetPrince(bot, ICC_GUID_VALANAR);
+    if (!keleseth || !taldaram || !valanar || !keleseth->IsAlive() || !taldaram->IsAlive() || !valanar->IsAlive() ||
+        keleseth->GetGUID() != state.Keleseth || taldaram->GetGUID() != state.Taldaram ||
+        valanar->GetGUID() != state.Valanar || !bot->InSamePhase(valanar))
+        return false;
+    auto const guid = bot->GetGUID();
+    return (guid == state.MainTank || guid == state.KelesethTank || guid == state.TaldaramTank) &&
+           ObservePrinceTanks(bot, *keleseth, *taldaram, state.Tanks()) == state.Tanks();
+}
+
 IccBpcBotState IccCalculateBpcState(PlayerbotAI* botAI)
 {
     IccBpcBotState state;
@@ -256,6 +285,7 @@ IccBpcBotState IccCalculateBpcState(PlayerbotAI* botAI)
 
     state.MainTank = state.Group->MainTank == bot->GetGUID();
     state.KelesethTank = state.Group->KelesethTank == bot->GetGUID();
+    state.TaldaramTank = state.Group->TaldaramTank == bot->GetGUID();
     if (state.MainTank)
     {
         Creature* valanar = IccGetPrince(bot, ICC_GUID_VALANAR);
@@ -277,7 +307,7 @@ IccBpcBotState IccCalculateBpcState(PlayerbotAI* botAI)
             if (vortex->IsAlive() && bot->GetExactDist2d(vortex) < vortexSpacing)
                 state.AvoidVortex = true;
 
-    if (state.Group->EmpoweredVortex && !state.MainTank && !state.KelesethTank)
+    if (state.Group->EmpoweredVortex && !state.TankDuty())
         for (GroupReference* ref = bot->GetGroup()->GetFirstMember(); ref; ref = ref->next())
         {
             Player* member = ref->GetSource();
@@ -296,9 +326,8 @@ IccBpcBotState IccCalculateBpcState(PlayerbotAI* botAI)
         {
             if (flame->GetVictim() == bot)
                 state.FlameTarget = true;
-            else if (!state.MainTank && !state.KelesethTank && state.Bomb.IsEmpty() &&
-                     bot->getClass() != CLASS_HUNTER && taldaram && flame->GetExactDist2d(taldaram) > 2.0f &&
-                     flame->GetExactDist2d(taldaram) <= 10.0f)
+            else if (!state.TankDuty() && state.Bomb.IsEmpty() && bot->getClass() != CLASS_HUNTER && taldaram &&
+                     flame->GetExactDist2d(taldaram) > 2.0f && flame->GetExactDist2d(taldaram) <= 10.0f)
                 state.FlameSoak = true;
         }
 

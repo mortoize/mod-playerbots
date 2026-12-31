@@ -8881,6 +8881,74 @@
         "src/Db/PveRunStatements.h"
       ],
       "behavior": "Select Hope candidates by current mana fraction. Match Telestra by the original boss and active summons instead of localized names. Report an unacknowledged group creation without inferring the identity of an absent group."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Cast preparation and already active melee attacks on a polymorphed UK target",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Server/WorldSession.h",
+        "data/sql/base/db_world/spell_ranks.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Script/PlayerbotPveObserver.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Inspect native current spell and exact target while preparing Polymorph. Unit::AttackStop also cancels a queued melee attack, but auto-repeat needs an explicit target check. Retain the client and direct-control paths."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Three-tank assignments for the Blood Prince Council",
+      "paths": [
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_blood_prince_council.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/icecrown_citadel.h"
+      ],
+      "destinations": [
+        "src/Ai/Raid/ICC/ICCBpcPolicy.h",
+        "src/Ai/Raid/ICC/Action/ICCActions_BPC.cpp",
+        "tests/IccBpcPolicyTest.cpp"
+      ],
+      "behavior": "Use distinct prince identities, preserve Keleseth nucleus duty and separate Taldaram when a third tank is available."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Shared tank defensive coverage across class and encounter actions",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/scripts/Spells/spell_priest.cpp",
+        "src/server/scripts/Spells/spell_paladin.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/AutomaticTankExternal.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Observe active defensive auras and remaining duration including the Soul Reaper tick. Keep emergency and direct orders available."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Combat-only handler rescue and knockback position diagnostics",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.cpp",
+        "data/sql/base/db_world/smart_scripts.sql"
+      ],
+      "destinations": [
+        "src/Ai/Dungeon/UK/UKDrake.h",
+        "src/Mgr/Pve/PveUkDrakeDamage.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Coordinate an available mage on a loose handler, preserve existing control and measure rejection reasons independently of the position decision."
     }
   ],
   "external_modules_added": [],

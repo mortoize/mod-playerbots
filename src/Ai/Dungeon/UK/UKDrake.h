@@ -12,6 +12,25 @@
 
 bool AllowUkDrakeResponse(PlayerbotAI* ai);
 
+class UkHandlerRescueTrigger : public Trigger
+{
+public:
+    UkHandlerRescueTrigger(PlayerbotAI* ai) : Trigger(ai, "uk handler rescue") {}
+    bool IsActive() override;
+};
+
+class UkHandlerRescueAction : public Action
+{
+public:
+    UkHandlerRescueAction(PlayerbotAI* ai) : Action(ai, "uk handler rescue") {}
+    Unit* GetTarget() override;
+    uint32 GetSupportSpellId() override { return 12826; }
+    ActionThreatType getThreatType() override { return ActionThreatType::Single; }
+    bool isUseful() override;
+    bool isPossible() override;
+    bool Execute(Event event) override;
+};
+
 class UkDrakeRageTrigger : public Trigger
 {
 public:

@@ -29,7 +29,7 @@ bool IccBpcKelesethTankAction::Execute(Event /*event*/)
 {
     IccBpcBotState const state = AI_VALUE(IccBpcBotState, "icc bpc state");
     Creature* boss = IccGetPrince(bot, ICC_GUID_KELESETH);
-    if (!state.KelesethTank || !boss || !boss->IsAlive())
+    if (!state.KelesethTank || !boss || !boss->IsAlive() || !state.Group || !IccBpcCanTank(bot, *state.Group))
         return false;
 
     if (Spell* repeat = bot->GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL))
@@ -175,17 +175,19 @@ bool IccBpcKelesethTankAction::CollectNucleus(Unit* nucleus)
 bool IccBpcMainTankAction::isUseful()
 {
     IccBpcBotState const state = AI_VALUE(IccBpcBotState, "icc bpc state");
-    return state.MainTank || state.KelesethTank;
+    return state.TankDuty();
 }
 
 bool IccBpcMainTankAction::Execute(Event /*event*/)
 {
     IccBpcBotState const state = AI_VALUE(IccBpcBotState, "icc bpc state");
-    if (!state.Group)
+    if (!state.Group || !IccBpcCanTank(bot, *state.Group))
         return false;
 
     bool const marked = MarkEmpoweredPrince();
-    if (!state.MainTank)
+    using IccBpcPolicy::MeleeDuty;
+    auto const duty = IccBpcPolicy::Duty(state.Group->Tanks(), bot->GetGUID().GetRawValue());
+    if (duty == MeleeDuty::None)
         return marked;
 
     Creature* valanar = IccGetPrince(bot, ICC_GUID_VALANAR);
@@ -193,14 +195,18 @@ bool IccBpcMainTankAction::Execute(Event /*event*/)
     if (!valanar || !taldaram)
         return marked;
 
-    Creature* missing = valanar->GetVictim() != bot ? valanar : taldaram->GetVictim() != bot ? taldaram : nullptr;
-    if (missing)
+    auto engage = [&](Creature* prince)
     {
-        if (IccCastClassTaunt(bot, botAI, missing))
+        if (prince->GetVictim() != bot && IccCastClassTaunt(bot, botAI, prince))
             return true;
-
-        return Attack(missing) || marked;
-    }
+        return Attack(prince) || marked;
+    };
+    if (duty == MeleeDuty::Taldaram)
+        return engage(taldaram);
+    if (valanar->GetVictim() != bot)
+        return engage(valanar);
+    if (duty == MeleeDuty::Both && taldaram->GetVictim() != bot)
+        return engage(taldaram);
 
     if (bot->GetExactDist2d(ICC_BPC_MT_POSITION) > 15.0f)
     {
@@ -211,6 +217,9 @@ bool IccBpcMainTankAction::Execute(Event /*event*/)
                        MovementPriority::MOVEMENT_COMBAT))
                 return true;
     }
+
+    if (duty == MeleeDuty::Valanar)
+        return engage(valanar);
 
     Unit* current = AI_VALUE(Unit*, "current target");
     Creature* target = botAI->HasAura("Invocation of Blood", valanar)    ? valanar

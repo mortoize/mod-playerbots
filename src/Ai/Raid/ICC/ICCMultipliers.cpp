@@ -482,8 +482,16 @@ float IccBpcAssistMultiplier::GetValue(Action* action)
     if (!state.Group)
         return 1.0f;
 
-    // Keep the MT's native multi-target threat tools when nuclei are safely away from both princes.
-    if (!state.MainTank || state.NucleusNearMainTank)
+    // The encounter actions issue their own targeted native taunts. Generic taunts,
+    // including Righteous Defense, must not undo those independent assignments.
+    if (state.TankDuty() && !botAI->GetMaster() &&
+        (dynamic_cast<CastTauntAction*>(action) || dynamic_cast<CastDarkCommandAction*>(action) ||
+         dynamic_cast<CastHandOfReckoningAction*>(action) || dynamic_cast<CastGrowlAction*>(action) ||
+         dynamic_cast<CastRighteousDefenseAction*>(action)))
+        return 0.0f;
+
+    // Keep the MT's native multi-target threat tools only when actually covering both princes.
+    if (!state.MainTank || !state.Group->TaldaramTank.IsEmpty() || state.NucleusNearMainTank)
         if (auto* spell = dynamic_cast<CastSpellAction*>(action))
             if (SpellInfo const* info = sSpellMgr->GetSpellInfo(AI_VALUE2(uint32, "spell id", spell->getSpell()));
                 info && !info->IsPositive())
@@ -538,13 +546,12 @@ float IccBpcAssistMultiplier::GetValue(Action* action)
 
     bool const avoidDanger = state.AvoidVortex || state.Spread || state.FlameTarget || pendingTag;
     Aura* prison = botAI->GetAura("Shadow Prison", bot, false, true);
-    if (prison && prison->GetStackAmount() > (state.MainTank || state.KelesethTank ? 18 : 12) && !avoidDanger &&
+    if (prison && prison->GetStackAmount() > (state.TankDuty() ? 18 : 12) && !avoidDanger &&
         dynamic_cast<MovementAction*>(action) && !dynamic_cast<AttackAction*>(action) &&
         !dynamic_cast<ReachTargetAction*>(action) && kind != ActionKind::Survival)
         return 0.0f;
 
-    return IccBpcPolicy::Allows(kind, state.MainTank || state.KelesethTank, !state.Bomb.IsEmpty(), avoidDanger) ? 1.0f
-                                                                                                                : 0.0f;
+    return IccBpcPolicy::Allows(kind, state.TankDuty(), !state.Bomb.IsEmpty(), avoidDanger) ? 1.0f : 0.0f;
 }
 
 //BQL

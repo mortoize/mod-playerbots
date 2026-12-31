@@ -10,6 +10,56 @@
 
 using namespace IccBpcPolicy;
 
+TEST(IccBpcPolicyTest, ThreeTanksHaveSeparateTargetsEvenWhenInvocationChanges)
+{
+    auto owners = AssignPrinces(9, {9, 2, 4}, 0, 0);
+    EXPECT_EQ(owners, (PrinceTanks{9, 2, 4}));
+    EXPECT_EQ(Duty(owners, 9), MeleeDuty::Valanar);
+    EXPECT_EQ(Duty(owners, 4), MeleeDuty::Taldaram);
+    EXPECT_EQ(Duty(owners, 2), MeleeDuty::None);
+    EXPECT_EQ(Duty(owners, 7), MeleeDuty::None);
+    EXPECT_EQ(AssignPrinces(9, {9, 4, 2}, 4, 2, owners), owners);
+}
+
+TEST(IccBpcPolicyTest, FirstObservationPreservesAnExistingTaldaramHolder)
+{
+    EXPECT_EQ(AssignPrinces(9, {9, 2, 4}, 0, 2), (PrinceTanks{9, 4, 2}));
+    EXPECT_EQ(AssignPrinces(9, {9, 2, 4}, 4, 9), (PrinceTanks{9, 4, 2}));
+    EXPECT_EQ(AssignPrinces(9, {9, 2, 4}, 2, 2), (PrinceTanks{9, 2, 4}));
+}
+
+TEST(IccBpcPolicyTest, HumanHoldersRemainOnTheirObservedPrinceWithoutAutomaticReassignment)
+{
+    PrinceTanks old{9, 2, 4};
+    EXPECT_EQ(AssignPrinces(9, {9, 2, 4}, 5, 6, old), (PrinceTanks{9, 5, 6}));
+    EXPECT_EQ(AssignPrinces(9, {9, 2, 4}, 5, 4, old), (PrinceTanks{9, 5, 4}));
+    EXPECT_EQ(AssignPrinces(9, {9, 2, 4}, 2, 6, old), (PrinceTanks{9, 2, 6}));
+}
+
+TEST(IccBpcPolicyTest, LosingEitherAssistantKeepsKelesethCoveredAndRestoresTwoTankFallback)
+{
+    PrinceTanks old{9, 2, 4};
+    for (auto survivor : {2u, 4u})
+    {
+        auto owners = AssignPrinces(9, {9, survivor}, 0, survivor, old);
+        EXPECT_EQ(owners, (PrinceTanks{9, survivor, 0}));
+        EXPECT_EQ(Duty(owners, 9), MeleeDuty::Both);
+        EXPECT_EQ(Duty(owners, survivor), MeleeDuty::None);
+        auto restored = AssignPrinces(9, {9, 2, 4}, survivor, 9, owners);
+        EXPECT_EQ(restored.Keleseth, survivor);
+        EXPECT_EQ(Duty(restored, 9), MeleeDuty::Valanar);
+        EXPECT_EQ(Duty(restored, restored.Taldaram), MeleeDuty::Taldaram);
+    }
+}
+
+TEST(IccBpcPolicyTest, UnknownMainDoesNotElectATankAndRenominationCannotDuplicateRoles)
+{
+    EXPECT_EQ(AssignPrinces(0, {2, 4, 9}, 2, 4), PrinceTanks{});
+    EXPECT_EQ(Duty({}, 0), MeleeDuty::None);
+    EXPECT_EQ(AssignPrinces(2, {0, 9, 2, 4}, 2, 4, {9, 2, 4}), (PrinceTanks{2, 9, 4}));
+    EXPECT_EQ(AssignPrinces(4, {0, 9, 2, 4}, 2, 4, {9, 2, 4}), (PrinceTanks{4, 2, 9}));
+}
+
 TEST(IccBpcPolicyTest, BombDutyDoesNotBlockVortexEscapeOrTankControl)
 {
     EXPECT_TRUE(Allows(ActionKind::Survival, false, true, true));

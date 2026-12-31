@@ -447,6 +447,14 @@ std::optional<PveUkFocusExposure> ObservePveUkFocusExposure(Creature& first, Cre
 // The same axis and lateral envelope are required by ObserveDrakeThrow.
 PveUkDrakeWall ObservePveUkDrakeWall(Player& tank, Creature& drake, PveUkDrakeStage const& stage)
 {
+    return ObservePveUkDrakeWall(tank, drake, stage, nullptr);
+}
+
+PveUkDrakeWall ObservePveUkDrakeWall(Player& tank, Creature& drake, PveUkDrakeStage const& stage,
+                                     PveUkWallCheck* diagnostic)
+{
+    if (diagnostic)
+        *diagnostic = {};
     PveUkDrakeWall result;
     auto fail = [&](std::string_view reason)
     {
@@ -479,29 +487,69 @@ PveUkDrakeWall ObservePveUkDrakeWall(Player& tank, Creature& drake, PveUkDrakeSt
     using Point = std::array<float, 3>;
     auto valid = [&](Point const& p)
     { return Acore::IsValidMapCoord(p[0], p[1], p[2]) && map->IsGridLoaded(p[0], p[1]); };
+    auto reject = [&](std::string_view name, float measured, float limit)
+    {
+        if (diagnostic)
+            diagnostic->Reject(name, measured, limit);
+        return false;
+    };
     auto level = [&](Point const& p)
     {
-        if (!valid(p) || std::abs(p[2] - here[2]) > 0.5f ||
-            map->IsInWater(tank.GetPhaseMask(), p[0], p[1], p[2], height))
-            return false;
+        if (!valid(p))
+            return reject("floor-grid", 0, 1);
+        auto dz = std::abs(p[2] - here[2]);
+        if (dz > 0.5f)
+            return reject("floor-rise", dz, 0.5f);
+        if (map->IsInWater(tank.GetPhaseMask(), p[0], p[1], p[2], height))
+            return reject("floor-water", 1, 0);
         auto ground = map->GetHeight(tank.GetPhaseMask(), p[0], p[1], p[2] + 1.0f, true, 3.0f);
-        return std::isfinite(ground) && std::abs(ground - p[2]) <= 0.5f;
+        if (!std::isfinite(ground))
+            return reject("floor-invalid", ground, p[2]);
+        auto gap = std::abs(ground - p[2]);
+        return gap <= 0.5f || reject("floor-gap", gap, 0.5f);
     };
     auto project = [&](Point const& start, Point& end)
     {
         end = {start[0] + distance * dx, start[1] + distance * dy, start[2]};
         if (!valid(end))
-            return false;
+            return reject("ray-grid", 0, 1);
         PathGenerator ray(&tank);
         ray.SetUseRaycast(true);
-        if (!ray.CalculatePath(start[0], start[1], start[2], end[0], end[1], end[2], false) ||
-            ray.GetPathType() != PATHFIND_INCOMPLETE || ray.GetPath().size() != 2 ||
-            !map->CheckCollisionAndGetValidCoords(&tank, start[0], start[1], start[2], end[0], end[1], end[2], true) ||
-            !level(end))
+        if (!ray.CalculatePath(start[0], start[1], start[2], end[0], end[1], end[2], false))
+            return reject("ray-calculate", 0, 1);
+        if (diagnostic)
+        {
+            diagnostic->PathFlags = static_cast<unsigned>(ray.GetPathType());
+            diagnostic->PathPoints = ray.GetPath().size();
+            if (!ray.GetPath().empty())
+            {
+                auto const& stop = ray.GetPath().back();
+                diagnostic->HasDetour = true;
+                diagnostic->Detour = {stop.x, stop.y, stop.z};
+            }
+        }
+        if (ray.GetPathType() != PATHFIND_INCOMPLETE)
+            return reject("ray-type", float(ray.GetPathType()), float(PATHFIND_INCOMPLETE));
+        if (ray.GetPath().size() != 2)
+            return reject("ray-points", float(ray.GetPath().size()), 2);
+        // Map.cpp: failOnCollision is deliberately true. Preserve even a rejected output point.
+        bool accepted =
+            map->CheckCollisionAndGetValidCoords(&tank, start[0], start[1], start[2], end[0], end[1], end[2], true);
+        if (diagnostic)
+        {
+            diagnostic->HasCollision = true;
+            diagnostic->Collision = end;
+        }
+        if (!accepted)
+            return reject("map-reject", 0, 1);
+        if (!level(end))
             return false;
         auto const& stop = ray.GetPath().back();
-        return std::hypot(end[0] - stop.x, end[1] - stop.y) <= 0.05f &&
-               std::abs((end[0] - start[0]) * dy - (end[1] - start[1]) * dx) <= 0.05f;
+        float difference = std::hypot(end[0] - stop.x, end[1] - stop.y);
+        if (!(difference <= 0.05f))
+            return reject("map-detour", difference, 0.05f);
+        float offset = std::abs((end[0] - start[0]) * dy - (end[1] - start[1]) * dx);
+        return offset <= 0.05f || reject("ray-lateral", offset, 0.05f);
     };
     // CountPveUkDrakeEvents bounds a 120 s horizon to 17 knock opportunities.
     std::array<PveUkDrakeWallWave, 17> waves{};
@@ -533,6 +581,15 @@ PveUkDrakeWall ObservePveUkDrakeWall(Player& tank, Creature& drake, PveUkDrakeSt
                     return fail("wall-open");
                 *hit = std::hypot(x - origin[0], y - origin[1]);
             }
+            if (diagnostic)
+            {
+                *diagnostic = {};
+                diagnostic->Lane = i;
+                diagnostic->Wave = n;
+                diagnostic->Start = start;
+                diagnostic->Requested = end;
+                diagnostic->Current = lane;
+            }
             if (!project(start, end))
                 return fail("wall-raycast");
             auto x = end[0] - origin[0], y = end[1] - origin[1];
@@ -551,7 +608,11 @@ PveUkDrakeWall ObservePveUkDrakeWall(Player& tank, Creature& drake, PveUkDrakeSt
         ++result.Lanes;
     }
     if (!PveUkDrakeWallSeriesAligned(std::span{waves}.first(events->Knocks), events->Knocks))
+    {
+        if (diagnostic)
+            *diagnostic = ExplainUkWallEdge(std::span{waves}.first(events->Knocks), events->Knocks);
         return fail("wall-edge");
+    }
     result.Rear = rear;
     result.Reason = "wall-clipped";
     return result;

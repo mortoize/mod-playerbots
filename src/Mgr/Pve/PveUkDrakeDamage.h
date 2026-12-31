@@ -418,6 +418,98 @@ inline bool PveUkDrakeWallSeriesAligned(std::span<PveUkDrakeWallWave const> wave
     return true;
 }
 
+// Optional diagnostic for a rejected projection, with zero-based lane/wave.
+// Body, Head and Repeat are cumulative distances from the original lane launch.
+struct PveUkWallCheck
+{
+    std::string_view Check;
+    std::size_t Lane = 0, Wave = 0;
+    float Measured = 0, Limit = 0;
+    PveUkDrakeWallLane Current, Center, Initial;
+    std::array<float, 3> Start{}, Requested{}, Detour{}, Collision{};
+    unsigned PathFlags = 0;
+    std::size_t PathPoints = 0;
+    bool HasDetour = false, HasCollision = false;
+
+    bool Reject(std::string_view check, float measured, float limit)
+    {
+        Check = check;
+        Measured = measured;
+        Limit = limit;
+        return false;
+    }
+};
+
+inline PveUkWallCheck ExplainUkWallEdge(std::span<PveUkDrakeWallWave const> waves, unsigned knocks)
+{
+    PveUkWallCheck report;
+    if (knocks < 3 || knocks > 17 || waves.size() != knocks)
+    {
+        report.Reject("wave-count", float(waves.size()), float(knocks));
+        return report;
+    }
+    for (std::size_t n = 0; n < waves.size(); ++n)
+    {
+        auto const& center = waves[n][2];
+        auto failure = [&](std::size_t i, std::string_view name, float measured, float limit)
+        {
+            report.Wave = n;
+            report.Lane = i;
+            report.Current = waves[n][i];
+            report.Center = center;
+            report.Initial = waves.front()[i];
+            report.Reject(name, measured, limit);
+            return report;
+        };
+        // Same order as the two predicates above: finish all lanes before comparing to wave zero.
+        for (std::size_t i = 0; i < waves[n].size(); ++i)
+        {
+            auto const& lane = waves[n][i];
+            if (!std::isfinite(lane.Body) || !std::isfinite(lane.Head) || !std::isfinite(lane.First) ||
+                !std::isfinite(lane.Repeat))
+                return failure(i, "nonfinite", 0, 0);
+            if (lane.First < 2.0f)
+                return failure(i, "first-short", lane.First, 2.0f);
+            if (lane.Body > 14.0f)
+                return failure(i, "body-far", lane.Body, 14.0f);
+            if (lane.Head > 14.0f)
+                return failure(i, "head-far", lane.Head, 14.0f);
+            if (std::abs(lane.Body - lane.Head) > 0.35f)
+                return failure(i, "body-head", std::abs(lane.Body - lane.Head), 0.35f);
+            if (std::abs(lane.Body - center.Body) > 0.5f)
+                return failure(i, "body-center", std::abs(lane.Body - center.Body), 0.5f);
+            if (std::abs(lane.Repeat - center.Repeat) > 0.35f)
+                return failure(i, "stop-center", std::abs(lane.Repeat - center.Repeat), 0.35f);
+            if (lane.Repeat < lane.First - 0.02f)
+                return failure(i, "first-retreat", lane.Repeat, lane.First - 0.02f);
+            if (lane.Repeat > lane.First + 0.20f)
+                return failure(i, "first-advance", lane.Repeat, lane.First + 0.20f);
+            if (std::min(lane.Body, lane.Head) < lane.Repeat + 0.05f)
+                return failure(i, "clearance", std::min(lane.Body, lane.Head), lane.Repeat + 0.05f);
+            if (std::max(lane.Body, lane.Head) > lane.First + 2.5f)
+                return failure(i, "wall-gap", std::max(lane.Body, lane.Head), lane.First + 2.5f);
+        }
+        for (std::size_t i = 0; i < waves[n].size(); ++i)
+        {
+            auto const& lane = waves[n][i];
+            auto const& origin = waves.front()[i];
+            if (lane.First != origin.First)
+                return failure(i, "changed-first", lane.First, origin.First);
+            if (origin.Repeat != origin.First)
+                return failure(i, "initial-stop", origin.Repeat, origin.First);
+            if (std::abs(lane.Body - origin.Body) > 0.35f)
+                return failure(i, "body-shift", std::abs(lane.Body - origin.Body), 0.35f);
+            if (std::abs(lane.Head - origin.Head) > 0.35f)
+                return failure(i, "head-shift", std::abs(lane.Head - origin.Head), 0.35f);
+            if (std::min(origin.Body, origin.Head) < lane.Repeat + 0.05f)
+                return failure(i, "initial-clearance", std::min(origin.Body, origin.Head), lane.Repeat + 0.05f);
+            if (n && lane.Repeat < waves[n - 1][i].Repeat - 0.02f)
+                return failure(i, "step-retreat", lane.Repeat, waves[n - 1][i].Repeat - 0.02f);
+        }
+    }
+    return report;
+}
+
 struct PveUkDrakeWall
 {
     static constexpr float Lateral = 2.0f;
@@ -430,6 +522,8 @@ struct PveUkDrakeWall
 // No movement, attack or immunity. A usable observation still requires
 // the ordinary complete path, support range, LOS and hazard checks.
 PveUkDrakeWall ObservePveUkDrakeWall(Player& tank, Creature& drake, PveUkDrakeStage const& stage);
+PveUkDrakeWall ObservePveUkDrakeWall(Player& tank, Creature& drake, PveUkDrakeStage const& stage,
+                                     PveUkWallCheck* diagnostic);
 
 struct PveUkDrakePull
 {

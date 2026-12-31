@@ -48,6 +48,28 @@ inline bool FocusThreat(bool tankVictim, bool tankReference, float tankThreat, f
            tankThreat > ownThreat;
 }
 
+// Only a confirmed drake focus and a loose handler threatening the healer
+// warrant redirecting a damage mage. No projected defeat or CC duration credit.
+struct RescueCaster
+{
+    std::uint64_t Guid = 0;
+    bool Available = false;
+};
+
+inline std::uint64_t ChooseRescueCaster(std::array<RescueCaster, 3> const& casters)
+{
+    std::uint64_t chosen = 0;
+    for (auto const& caster : casters)
+    {
+        if (!caster.Guid || std::count_if(casters.begin(), casters.end(),
+                                          [&](auto const& other) { return caster.Guid == other.Guid; }) != 1)
+            return 0;
+        if (caster.Available && (!chosen || caster.Guid < chosen))
+            chosen = caster.Guid;
+    }
+    return chosen;
+}
+
 // Healer first. For equal roles the drake can turn its immediate 50653
 // frontal onto the party. Use a stable tie break across threat list orders.
 struct Pickup

@@ -35,6 +35,12 @@ struct IccBpcGroupState
     uint32 EvaluatedMs = 0;
     ObjectGuid MainTank;
     ObjectGuid KelesethTank;
+    ObjectGuid TaldaramTank;
+    ObjectGuid Raid;
+    IccBpcPolicy::PrinceTanks Tanks() const
+    {
+        return {MainTank.GetRawValue(), KelesethTank.GetRawValue(), TaldaramTank.GetRawValue()};
+    }
     ObjectGuid Keleseth;
     ObjectGuid Taldaram;
     ObjectGuid Valanar;
@@ -53,6 +59,8 @@ struct IccBpcBotState
     ObjectGuid Bomb;
     bool MainTank = false;
     bool KelesethTank = false;
+    bool TaldaramTank = false;
+    bool TankDuty() const { return MainTank || KelesethTank || TaldaramTank; }
     bool NucleusNearMainTank = false;
     bool AvoidVortex = false;
     bool Spread = false;
@@ -129,6 +137,7 @@ struct IccValithriaBotState
 };
 
 IccValithriaBotState IccCalculateValithriaState(PlayerbotAI* botAI);
+bool IccBpcCanTank(Player* bot, IccBpcGroupState const& state);
 IccBpcBotState IccCalculateBpcState(PlayerbotAI* botAI);
 IccGunshipState IccCalculateGunshipState(PlayerbotAI* botAI);
 Creature* IccGetPrince(Player* bot, uint32 data);

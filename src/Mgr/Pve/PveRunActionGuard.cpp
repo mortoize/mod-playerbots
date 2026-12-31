@@ -57,6 +57,39 @@
 
 namespace PlayerbotPve
 {
+bool PreservePvePolymorph(Player& observer, Unit const& target, std::uint32_t checkingSpell)
+{
+    // Keep the existing active-aura exclusion in every owned instance.
+    if (target.IsPolymorphed() && target.HasBreakableByDamageCrowdControlAura())
+        return true;
+    // The UK handler is vulnerable while the mage prepares the spell. Check
+    // the live native cast even for a spell started outside the bot planner.
+    // No remembered target or duration survives interruption or a target swap.
+    if (target.GetEntry() != 24082 || !target.IsCreature() || observer.GetMapId() != 574 ||
+        observer.FindMap() != target.FindMap() || !observer.InSamePhase(&target))
+        return false;
+    auto party = EncounterHelpers::ObserveCurrentMapParty(&observer, 5);
+    if (!party)
+        return false;
+    for (auto* member : *party)
+    {
+        if (!member->IsAlive() || member->getClass() != CLASS_MAGE)
+            continue;
+        auto* cast = member->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        if (!cast || cast->getState() != SPELL_STATE_PREPARING || cast->IsTriggered() ||
+            cast->m_targets.GetUnitTargetGUID() != target.GetGUID() || cast->m_targets.GetUnitTarget() != &target)
+            continue;
+        auto const* info = cast->GetSpellInfo();
+        // SupportEffectObserver checks the original spell again at completion.
+        // Its own live cast must not veto itself. A pet or other spell still yields.
+        if (info && member == &observer && info->Id == checkingSpell)
+            continue;
+        if (info && info->GetFirstRankSpell() && info->GetFirstRankSpell()->Id == 118)
+            return true;
+    }
+    return false;
+}
+
 namespace
 {
 bool HasDirectControl(PlayerbotAI& ai)
@@ -107,12 +140,7 @@ bool WarderDamageReady(Player& actor, Unit const& target)
 // A live Polymorph is still an engaged enemy. Neither the party
 // fallback nor the actor's own threat reference authorizes breaking it.
 // Roots (including Frost Nova) do not imply this single-target hold.
-bool PreservePolymorph(Unit const& target)
-{
-    return target.IsPolymorphed() && target.HasBreakableByDamageCrowdControlAura();
-}
-
-bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit const* target)
+bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit const* target, std::uint32_t checkingSpell = 0)
 {
     auto* player = ai.GetBot();
     auto* map = player ? player->FindMap() : nullptr;
@@ -121,7 +149,8 @@ bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit const* target)
     if (!player || !target || !target->IsCreature() || (target->IsControlledByPlayer() && !rescue) || !map ||
         !map->GetInstanceId() || !player->GetGroup() || !player->IsAlive() || !IsPveRunWaiting(ai) ||
         !target->IsAlive() || !target->IsInWorld() || target->FindMap() != map || !target->InSamePhase(player) ||
-        PreservePolymorph(*target) || !target->isTargetableForAttack() || !player->IsValidAttackTarget(target))
+        PreservePvePolymorph(*player, *target, checkingSpell) || !target->isTargetableForAttack() ||
+        !player->IsValidAttackTarget(target))
         return false;
     auto now = MonotonicNow();
     auto owner = PveRunOwnershipStore::Instance().Read(player->GetGroup()->GetGUID().GetRawValue(),
@@ -181,18 +210,19 @@ bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit const* target)
 
 // Existing self-defense remains valid during arrival/control transitions. New hostile NPC
 // targets need the current owned-party native combat source; combat alone is not a pull grant.
-bool CanContinueInstanceNpcCombat(PlayerbotAI& ai, Unit const* target)
+bool CanContinueInstanceNpcCombat(PlayerbotAI& ai, Unit const* target, std::uint32_t checkingSpell = 0)
 {
     auto* player = ai.GetBot();
     if (!player || !target)
         return false;
     if (IsUkTombCandidate(target))
-        return IsOwnedPartyCombatTarget(ai, target);
+        return IsOwnedPartyCombatTarget(ai, target, checkingSpell);
 
     if (!target->IsCreature() || target->IsControlledByPlayer() || !target->IsAlive())
         return true;  // Preserve the existing player/pet/corpse policies.
     if (!target->IsInWorld() || target->FindMap() != player->FindMap() || !target->InSamePhase(player) ||
-        PreservePolymorph(*target) || !target->isTargetableForAttack() || !player->IsValidAttackTarget(target))
+        PreservePvePolymorph(*player, *target, checkingSpell) || !target->isTargetableForAttack() ||
+        !player->IsValidAttackTarget(target))
         return false;
     if (!WarderDamageReady(*player, *target))
         return false;
@@ -203,7 +233,7 @@ bool CanContinueInstanceNpcCombat(PlayerbotAI& ai, Unit const* target)
         if (source != threatened.end() && source->second && source->second->GetOwner() == target)
             return true;
     }
-    return IsOwnedPartyCombatTarget(ai, target);
+    return IsOwnedPartyCombatTarget(ai, target, checkingSpell);
 }
 
 bool IsDirectHostileNpcSpell(Player& player, SpellInfo const& info, Unit* target)
@@ -382,6 +412,61 @@ bool HasPveAutomaticRunHold(PlayerbotAI& ai)
            IsPveActorClaimed(player->GetGUID().GetRawValue());
 }
 
+bool StopPvePolymorphAttack(Unit& actor)
+{
+    if (!actor.IsInWorld() || actor.IsDuringRemoveFromWorld() || actor.GetMapId() != 574 || !actor.GetInstanceId() ||
+        !actor.IsAlive() || actor.GetCharmerGUID())
+        return false;
+    auto possible = [&](Unit const* target)
+    {
+        return target && target->IsCreature() && !target->IsControlledByPlayer() && target->IsInWorld() &&
+               target->FindMap() == actor.FindMap() && (target->GetEntry() == 24082 || target->IsPolymorphed());
+    };
+    auto targetOf = [&](Spell* cast) -> Unit*
+    {
+        if (!cast || !cast->m_targets.GetUnitTargetGUID().IsCreature())
+            return nullptr;
+        auto* unit = actor.GetMap()->GetCreature(cast->m_targets.GetUnitTargetGUID());
+        return possible(unit) && cast->m_targets.GetUnitTarget() == unit ? unit : nullptr;
+    };
+    auto* victim = actor.GetVictim();
+    auto* repeat = actor.GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL);
+    auto* ranged = targetOf(repeat);
+    auto* cast = actor.GetCurrentSpell(CURRENT_GENERIC_SPELL);
+    auto const* info = cast ? cast->GetSpellInfo() : nullptr;
+    // Only interrupt an unlaunched Frostbolt or Waterbolt. Never cancel a
+    // control spell, support channel, or a projectile that has already left.
+    auto* bolt = info && !cast->IsTriggered() && cast->getState() == SPELL_STATE_PREPARING &&
+                         (info->Id == 31707 || (info->GetFirstRankSpell() && info->GetFirstRankSpell()->Id == 116))
+                     ? targetOf(cast)
+                     : nullptr;
+    if (!possible(victim) && !ranged && !bolt)
+        return false;
+    auto* owner = actor.GetCharmerOrOwnerPlayerOrPlayerItself();
+    if (!owner || !owner->IsInWorld() || owner->FindMap() != actor.FindMap() || owner->IsBeingTeleported() ||
+        owner->IsDuringRemoveFromWorld() || !owner->GetGroup() ||
+        (&actor != owner && (owner->GetPetGUID() != actor.GetGUID() || actor.GetOwnerGUID() != owner->GetGUID())))
+        return false;
+    auto* ai = sPlayerbotsMgr.GetLifecycleAI(owner);
+    if (!ai || ai->GetSupportState().IsPaused() || HasDirectControl(*ai) || !IsPveRunWaiting(*ai))
+        return false;
+    bool stopped = false;
+    if (bolt && PreservePvePolymorph(*owner, *bolt))
+    {
+        actor.InterruptSpell(CURRENT_GENERIC_SPELL);
+        stopped = actor.GetCurrentSpell(CURRENT_GENERIC_SPELL) != cast;
+    }
+    if (ranged && actor.GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL) == repeat && PreservePvePolymorph(*owner, *ranged))
+    {
+        actor.InterruptSpell(CURRENT_AUTOREPEAT_SPELL);
+        stopped |= actor.GetCurrentSpell(CURRENT_AUTOREPEAT_SPELL) != repeat;
+    }
+    // Unit::AttackStop also cancels the queued next melee swing.
+    if (actor.GetVictim() == victim && possible(victim) && PreservePvePolymorph(*owner, *victim))
+        stopped |= actor.AttackStop();
+    return stopped;
+}
+
 bool AllowPveGuardianAttack(PlayerbotAI& ai, Unit const* target)
 {
     if (!HasPveAutomaticRunHold(ai))
@@ -418,7 +503,7 @@ bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
                 return false;
         }
         if (player->FindMap() && player->GetInstanceId() && info && IsDirectHostileNpcSpell(*player, *info, target))
-            return CanContinueInstanceNpcCombat(ai, target);
+            return CanContinueInstanceNpcCombat(ai, target, spell);
         return true;  // Area/chain, self/support, player/pet/corpse and outdoor policies remain separate.
     }
     if (spell == PveHeroicThrow)
@@ -426,7 +511,7 @@ bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
     if (info && target && (info->GetExplicitTargetMask() & TARGET_FLAG_UNIT_MASK) && !info->IsTargetingArea() &&
         std::all_of(std::begin(info->Effects), std::end(info->Effects),
                     [](auto const& effect) { return !effect.Effect || effect.ChainTarget <= 1; }) &&
-        IsOwnedPartyCombatTarget(ai, target))
+        IsOwnedPartyCombatTarget(ai, target, spell))
         return true;
     // The native item handler can legitimately have no explicit unit target for a caster-only
     // spell. Resolve that exact native shape; never infer self for an ally/area/destination target.
