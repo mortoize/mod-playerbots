@@ -9072,6 +9072,62 @@
         "tests/PveDungeonGoalsTest.cpp"
       ],
       "behavior": "After an executed 49722 from the exact confirmed drake, observe the ground displacement. Restrict the attempted run back to a checked path within the original lane, retaining a one second margin before the earliest next cast. No proactive pull approval."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Instructor Razuvious controller and barrier rotation",
+      "paths": [
+        "src/server/scripts/Northrend/Naxxramas/boss_razuvious.cpp",
+        "src/server/scripts/Northrend/Naxxramas/instance_naxxramas.cpp",
+        "src/server/game/AI/CoreAI/PassiveAI.cpp",
+        "data/sql/base/db_world/npc_spellclick_spells.sql",
+        "data/sql/base/db_world/creature_template_spell.sql",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "destinations": [
+        "src/Ai/Raid/Naxx/RazuviousPolicy.h",
+        "src/Ai/Raid/Naxx/Action/NaxxActions_Razuvious.cpp",
+        "src/Mgr/Pve/PveRaidAssignments.h",
+        "tests/PveRosterCapacityTest.cpp"
+      ],
+      "behavior": "Use separate 10-player crystal spawns, distinct 25-player priest targets and the charmer, summon and aura identities before taking an action. Wait for observed Bone Barrier before Taunt."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "ICC shadow resistance coverage with Aura Mastery",
+      "paths": [
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/scripts/Spells/spell_paladin.cpp",
+        "data/sql/base/db_world/spell_script_names.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Support/ShadowAuraMastery.cpp",
+        "src/Mgr/Support/SupportEffectObserver.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Inspect the current paladin's shadow resistance area, the linked Aura Mastery script and actual amounts for every required recipient at impact. Never infer resisted damage."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK drake spread geometry after the return timing study",
+      "paths": [
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.cpp",
+        "src/server/game/Movement/MotionMaster.cpp",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveUkDrakeDamage.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Consider additional single-row support positions only while preserving original checks for sight, range, movement and aggro. Test two actual party stopping points."
     }
   ],
   "external_modules_added": [],

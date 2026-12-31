@@ -48,6 +48,11 @@ def prepare(core, run, module=None, *, raid_gear=False):
     for (cls, spec), changes in replacements.items():
         slots = {int(row[2]): int(row[5]) for row in catalog
                  if list(map(int, row[:2])) == [cls, spec] and int(row[4]) == preset and int(row[3]) in [0, 1]}
+        omitted = {}
+        if raid_gear and cls == 1:
+            # The fixture warrior lacks gun proficiency. Match the baseline empty ranged slot.
+            assert slots[17] == 51834
+            omitted[17] = slots.pop(17)
         slots.update(changes)
         required = set(range(17)) - {3}
         if int(items[slots[15]]['InventoryType']) == 17:
@@ -59,7 +64,7 @@ def prepare(core, run, module=None, *, raid_gear=False):
             assert int(item['RequiredReputationFaction']) == int(item['RequiredSkill']) == 0
             assert int(item['RequiredLevel']) <= 80
             assert int(item['AllowableClass']) == -1 or int(item['AllowableClass']) & (1 << (cls - 1))
-        sets.append(dict(Class=cls, Spec=spec, Slots=slots, ExplicitFixtureChanges=changes))
+        sets.append(dict(Class=cls, Spec=spec, Slots=slots, ExplicitFixtureChanges=changes, OmittedSlots=omitted))
     gear_file = run / 'class-gear.tsv'
     gear_file.write_text(''.join(f'{s["Class"]}\t{s["Spec"]}\t{slot}\t{item}\n'
                                for s in sets for slot, item in sorted(s['Slots'].items())))

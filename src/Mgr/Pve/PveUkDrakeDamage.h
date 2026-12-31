@@ -110,18 +110,28 @@ inline bool PveUkDrakeSupportOutside(std::array<float, 3> const& source, std::ar
 // Four adjacent, distinct support slots on one side of the swept line.
 // The midpoint minimises the larger endpoint distance. Reserve a yard for
 // native arrival tolerance beyond the all-facing exclusion radius.
+// The second row can lose range to a ranged helper. Also try four
+// distinct positions parallel to the corridor, preserving the same lateral
+// clearance, with the longer-range healer assigned the end near the tank.
+inline constexpr unsigned PveUkDrakeLayouts = 4;
 inline std::optional<std::array<float, 3>> PveUkDrakeSpreadSlot(std::array<float, 3> const& source,
                                                                 std::array<float, 3> const& rear, float combinedReach,
-                                                                unsigned slot, int side)
+                                                                unsigned slot, int side, unsigned layout = 0)
 {
     auto dx = source[0] - rear[0], dy = source[1] - rear[1];
     auto distance = std::hypot(dx, dy);
-    if (!std::isfinite(distance) || distance < 1 || distance > 72 || slot >= 4 || (side != 1 && side != -1) ||
-        !std::isfinite(combinedReach) || combinedReach <= 0 || combinedReach > 12 ||
+    if (!std::isfinite(distance) || distance < 1 || distance > 72 || layout >= PveUkDrakeLayouts || slot >= 4 ||
+        (side != 1 && side != -1) || !std::isfinite(combinedReach) || combinedReach <= 0 || combinedReach > 12 ||
         !std::isfinite(source[2] - rear[2]) || std::abs(source[2] - rear[2]) > 1)
         return std::nullopt;
     auto lateral = side * (17.25f + combinedReach + (slot / 2) * 1.5f);
     auto along = slot % 2 ? 0.75f : -0.75f;
+    if (layout)
+    {
+        lateral = side * (17.25f + combinedReach);
+        float shift = layout == 1 ? 0.0f : layout == 2 ? 1.5f : -1.5f;
+        along = (float(slot) - 1.5f) * 1.5f + shift;
+    }
     return std::array{(source[0] + rear[0]) * 0.5f + (along * dx - lateral * dy) / distance,
                       (source[1] + rear[1]) * 0.5f + (along * dy + lateral * dx) / distance, rear[2]};
 }

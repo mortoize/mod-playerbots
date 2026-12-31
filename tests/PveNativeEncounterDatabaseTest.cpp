@@ -950,6 +950,8 @@ public:
         catalogSpells.insert(53909);  // Original Wild Magic aura, supplied burst input.
         catalogSpells.insert(12042);  // Arcane Power conflicts with Power Infusion in native group 1123.
         catalogSpells.insert(48169);  // Shadow Protection for the drake-pair aura window.
+        if (std::getenv("PLAYERBOTS_NATIVE_AURA_MASTERY_TEST"))
+            catalogSpells.insert({19746, 48943, 48945, 48947, 64364});
         catalogSpells.insert(2061);  // Original Flash Heal preparing-cast observation input.
         // Original ground-spell roots used by the shared owned-waiting location policy controls.
         catalogSpells.insert({10, 5740, 16914});
@@ -1042,7 +1044,7 @@ public:
         if (std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST"))
             catalogSpells.insert({19801, 43664, 59694, 50653, 49722, 43931, 54983, 59696, 38621, 59695, 37578});
         if (std::getenv("PLAYERBOTS_NATIVE_UK_DRAKE_DAMAGE_TEST"))
-            catalogSpells.insert({118, 12824, 12825, 12826, 57755});
+            catalogSpells.insert({118, 12824, 12825, 12826, 57755, 16758, 48071});
         // Paired boss_keleseth.cpp plus single-target taunts from Spell.dbc.
         catalogSpells.insert({43667, 59389, 42702, 59386, 42704, 355, 56222, 62124, 6795});
         catalogSpells.insert(ReaperVariants.begin(), ReaperVariants.end());
@@ -1253,6 +1255,11 @@ public:
         {
             names.push_back("spell_mimiron_magnetic_core_aura");
             names.push_back("spell_mimiron_magnetic_core_summon");
+        }
+        if (std::getenv("PLAYERBOTS_NATIVE_AURA_MASTERY_TEST"))
+        {
+            names.push_back("spell_pal_aura_mastery");
+            names.push_back("spell_pal_aura_mastery_immune");
         }
         names.push_back("spell_pal_hand_of_protection");
         names.push_back("spell_pal_hand_of_sacrifice");
@@ -8442,10 +8449,222 @@ protected:
         }
     }
 
+    void CheckUkFivePlayerSpread(NativeUkPopulation& scene)
+    {
+        auto* drake = scene.Find(125953);
+        auto* handler = scene.Find(1971381);
+        ASSERT_TRUE(drake && handler);
+        for (unsigned index = 0; index < 5; ++index)
+        {
+            auto* p = CreateTestPlayer(989980 + index);
+            p->RemoveFromWorld();
+            p->ResetMap();
+            p->SetMap(_map.get());
+            p->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+            p->SetRaceForTest(RACE_HUMAN);
+            p->SetByteValue(UNIT_FIELD_BYTES_0, 1, !index ? CLASS_WARRIOR : index == 1 ? CLASS_PRIEST : CLASS_MAGE);
+            p->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+            p->SetLevel(80);
+            p->SetMaxHealth(100000);
+            p->SetHealth(100000);
+            p->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            p->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            p->SetObjectScale(1.0f);
+            p->Relocate(drake->GetPositionX() + 2.0f + index, drake->GetPositionY(), drake->GetPositionZ(), 0.0f);
+            _map->InsertFixtureObject<Player>(*p);
+            p->AddToWorld();
+            p->GetMapRef().link(_map.get(), p);
+            ObjectAccessor::AddObject<Player>(p);
+            p->GetMotionMaster()->Initialize();
+            _supportPlayers.push_back(p);
+            if (index > 1)
+            {
+                auto const* bolt = sSpellMgr->GetSpellInfo(42842);
+                ASSERT_TRUE(bolt);
+                ASSERT_EQ(ObserveSupportSpellMaximumRange(*p, *drake, *bolt), 30.0f);
+                ASSERT_TRUE(p->AddAura(16758, p));  // Actual Frost Reach 2/2 from World63.
+                ASSERT_EQ(ObserveSupportSpellMaximumRange(*p, *drake, *bolt), 36.0f);
+            }
+        }
+        _player = static_cast<TestPlayer*>(_supportPlayers.front());
+        auto stage = ObservePveUkDrakeStage(*drake, *_player, 1, 40080, true);
+        ASSERT_TRUE(stage);
+        for (bool later : {false, true})
+            ASSERT_NO_FATAL_FAILURE(CheckUkDrakeWallGrid(*drake, *handler, *stage, &scene, later));
+        for (auto* member : _supportPlayers)
+            EXPECT_FALSE(member->IsInCombat());
+    }
+
+    // World56 and World63 owned-prince.tsv. Copied path and creature data, not a loaded-world
+    // Clear() certificate. No assumptions about unloaded doors, area triggers or future fights.
+    void CheckUkTimedSpread(NativeUkPopulation& scene, Creature& drake, Creature& handler,
+                            std::array<float, 3> const& origin, std::vector<std::array<float, 3>> const& anchors,
+                            std::string const& key)
+    {
+        using Point = std::array<float, 3>;
+        ASSERT_EQ(_supportPlayers.size(), 5u);
+        auto const* heal = sSpellMgr->GetSpellInfo(48071);
+        auto const* bolt = sSpellMgr->GetSpellInfo(42842);
+        ASSERT_TRUE(heal && bolt);
+        Point source{drake.GetPositionX(), drake.GetPositionY(), drake.GetPositionZ()};
+        Point keeper{handler.GetPositionX(), handler.GetPositionY(), handler.GetPositionZ()};
+        auto distance = [](Point const& a, Point const& b)
+        { return std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); };
+        auto los = [&](Player& member, Point const& a, Unit& unit, Point const& b)
+        {
+            return _map->isInLineOfSight(a[0], a[1], a[2] + member.GetCollisionHeight(), b[0], b[1],
+                                         b[2] + unit.GetCollisionHeight(), member.GetPhaseMask() & unit.GetPhaseMask(),
+                                         LINEOFSIGHT_ALL_CHECKS, VMAP::ModelIgnoreFlags::Nothing);
+        };
+        auto distanceTo = [](Point const& point, PveGroundPathObservation const& path)
+        {
+            double nearest = std::numeric_limits<double>::max();
+            auto previous = path.Start;
+            for (auto const& next : path.Points)
+            {
+                double dx = next[0] - previous[0], dy = next[1] - previous[1], dz = next[2] - previous[2];
+                double length = dx * dx + dy * dy + dz * dz;
+                double t = length > 0 ? std::clamp(((point[0] - previous[0]) * dx + (point[1] - previous[1]) * dy +
+                                                    (point[2] - previous[2]) * dz) /
+                                                       length,
+                                                   0.0, 1.0)
+                                      : 0;
+                nearest =
+                    std::min(nearest, std::hypot(point[0] - (previous[0] + t * dx), point[1] - (previous[1] + t * dy),
+                                                 point[2] - (previous[2] + t * dz)));
+                previous = next;
+            }
+            return nearest;
+        };
+        auto blocked = [&](Player& member, PveGroundPathObservation const& path) -> unsigned
+        {
+            for (auto const& mob : scene.Creatures)
+            {
+                if (!mob->IsAlive() || !mob->InSamePhase(&member) ||
+                    (!mob->IsHostileTo(&member) && !member.IsHostileTo(mob.get())))
+                    continue;
+                auto margin = std::max(mob->GetAggroRange(&member), mob->GetAttackDistance(&member)) +
+                              member.GetCombatReach() + mob->GetCombatReach() + 2.0f + mob->GetSpeed(MOVE_RUN);
+                if (distanceTo({mob->GetPositionX(), mob->GetPositionY(), mob->GetPositionZ()}, path) <= margin)
+                    return mob->GetSpawnId();
+            }
+            return 0;
+        };
+        float reach = 0;
+        for (auto* member : _supportPlayers)
+        {
+            member->Relocate(origin[0], origin[1], origin[2], 0);
+            if (member != _player)
+                reach = std::max(reach, member->GetCombatReach() + drake.GetCombatReach() + PveUkDrakeWall::Lateral);
+        }
+        unsigned passing = 0, attempts = 0, geometry = 0;
+        std::map<std::string, unsigned> reasons;
+        std::string best = "none";
+        float nearest = std::numeric_limits<float>::max();
+        for (auto const& anchor : anchors)
+        {
+            _player->Relocate(origin[0], origin[1], origin[2], 0);
+            auto route = ObservePveGroundPath(*_player, anchor);
+            PveGroundPathObservation still;
+            still.Start = origin;
+            still.Points = {origin};
+            ASSERT_TRUE(route || anchor == origin);
+            unsigned obstacle = blocked(*_player, anchor == origin ? still : *route);
+            _player->Relocate(anchor[0], anchor[1], anchor[2], 0);
+            auto rear = PveUkDrakeRearPoint(anchor, source, 1);
+            ASSERT_TRUE(rear);
+            auto space = ObservePveGroundPath(*_player, *rear);
+            auto incoming = ObservePveGroundPath(*_player, source);
+            auto helper = ObservePveGroundPath(*_player, keeper);
+            bool pass = false;
+            auto tryLayout = [&](unsigned layout, int side) -> std::string
+            {
+                if (!space || !incoming || !helper)
+                    return "lane-path";
+                unsigned blocker = obstacle;
+                std::array<Point, 5> locations{anchor, origin, origin, origin, origin};
+                for (unsigned slot = 0; slot < 4; ++slot)
+                {
+                    bool healer = slot == 0;
+                    auto& member = *_supportPlayers.at(slot + 1);
+                    auto point = PveUkDrakeSpreadSlot(source, *rear, reach, slot, side, layout);
+                    if (!point || !PveUkDrakeSupportOutside(source, *rear, *point, reach))
+                        return "exposure";
+                    auto* spell = healer ? heal : bolt;
+                    Unit& primary = healer ? static_cast<Unit&>(*_player) : static_cast<Unit&>(drake);
+                    auto check = [&](Unit& who, Point const& first, PveGroundPathObservation const& path)
+                    {
+                        auto range = ObserveSupportSpellMaximumRange(member, who, *spell);
+                        auto covers = [&](Point const& p)
+                        { return range && distance(*point, p) <= *range - 0.5f && los(member, *point, who, p); };
+                        return covers(first) && covers(*rear) && covers(anchor) &&
+                               std::all_of(path.Points.begin(), path.Points.end(), covers) &&
+                               std::all_of(space->Points.begin(), space->Points.end(), covers);
+                    };
+                    if (!check(primary, source, *incoming))
+                        return healer ? "heal-range-los" : "drake-range-los";
+                    if (!healer && !check(handler, keeper, *helper))
+                        return "handler-range-los";
+                    auto path = ObservePveGroundPath(member, *point);
+                    if (!path || path->Length < 1 || path->Length > 30 || path->Length > member.GetSpeed(MOVE_RUN) * 4)
+                        return "support-path";
+                    if (!blocker)
+                        blocker = blocked(member, *path);
+                    for (auto const& step : path->Points)
+                        for (unsigned j = 0; j < locations.size(); ++j)
+                            if (j != slot + 1 && (distance(step, locations[j]) > 30 ||
+                                                  !los(member, step, *_supportPlayers.at(j), locations[j])))
+                                return "cohesion";
+                    locations[slot + 1] = path->Points.back();
+                    if (!PveUkDrakeSupportOutside(source, *rear, locations[slot + 1], reach))
+                        return "endpoint";
+                }
+                ++geometry;
+                if (blocker)
+                    return "aggro-" + std::to_string(blocker);
+                pass = true;
+                if (distance(anchor, origin) < nearest)
+                {
+                    nearest = distance(anchor, origin);
+                    std::ostringstream out;
+                    out << anchor[0] << "/" << anchor[1] << "/" << anchor[2] << ",side=" << side << ",layout=" << layout
+                        << ",walk=" << nearest;
+                    for (unsigned i = 1; i < 5; ++i)
+                        out << ",s" << i << "=" << locations[i][0] << "/" << locations[i][1] << "/" << locations[i][2];
+                    best = out.str();
+                }
+                return "geometry-only";
+            };
+            for (unsigned layout = 0; layout < PveUkDrakeLayouts; ++layout)
+                for (int side : {1, -1})
+                {
+                    ++reasons[tryLayout(layout, side)];
+                    ++attempts;
+                }
+            passing += pass;
+            if (obstacle)
+                ++reasons["tank-only-aggro-" + std::to_string(obstacle)];
+        }
+        EXPECT_EQ(attempts, anchors.size() * 2 * PveUkDrakeLayouts);
+        EXPECT_LE(passing, geometry);
+        EXPECT_EQ(best != "none", passing != 0);
+        std::ostringstream details;
+        for (auto const& [reason, count] : reasons)
+            details << reason << "=" << count << "/";
+        RecordProperty(key + "_layouts", int(attempts));
+        RecordProperty(key + "_geometry", int(geometry));
+        RecordProperty(key + "_starts", int(passing));
+        RecordProperty(key + "_closest", best);
+        RecordProperty(key + "_reach", std::to_string(reach));
+        RecordProperty(key + "_rejected", details.str());
+        RecordProperty(key + "_permission", 0);
+    }
+
     // Geometry experiment only: world56's recorded tank position, original
     // db_world.creature pair and ObserveDrakeThrow's native range margins.
     // No motion generator, targeting, fake spell knowledge or pull permission.
-    void CheckUkDrakeWallGrid(Creature& drake, Creature& handler, PveUkDrakeStage const& stage)
+    void CheckUkDrakeWallGrid(Creature& drake, Creature& handler, PveUkDrakeStage const& stage,
+                              NativeUkPopulation* scene = nullptr, bool later = false)
     {
         ASSERT_EQ(drake.GetSpawnId(), 125953u);
         ASSERT_EQ(handler.GetSpawnId(), 1971381u);
@@ -8458,7 +8677,8 @@ protected:
         auto const dragonStart = drake.GetPosition();
         auto const keeperStart = handler.GetPosition();
         using Point = std::array<float, 3>;
-        constexpr Point origin{359.703f, 127.234f, 30.7468f};
+        Point const origin = later ? Point{361.445f, 123.115f, 30.7467f} : Point{359.703f, 127.234f, 30.7468f};
+        std::vector<Point> timely;
         auto position = [](Unit const& u) { return Point{u.GetPositionX(), u.GetPositionY(), u.GetPositionZ()}; };
         auto const dragon = position(drake);
         auto const keeper = position(handler);
@@ -8548,6 +8768,7 @@ protected:
                     worst = std::max(worst, *cycle);
                 }
             }
+            timely.push_back(anchor);
             ++fullCycles;
             float delta = std::hypot(anchor[0] - origin[0], anchor[1] - origin[1]);
             if (delta < closestReturn)
@@ -8773,6 +8994,16 @@ protected:
         EXPECT_GE(sampledArcs, fullCycles * 5u * 75u);
         EXPECT_LE(sampledArcs, returnCandidates * 5u * 75u);
         EXPECT_EQ(bestReturn != "none", fullCycles > 0);
+        if (scene)
+        {
+            ASSERT_EQ(timely.size(), fullCycles);
+            auto key = std::string(later ? "spread63" : "spread56");
+            RecordProperty(key + "_candidates", int(returnCandidates));
+            RecordProperty(key + "_timely", int(fullCycles));
+            RecordProperty(key + "_reasons", histogram(returns));
+            ASSERT_NO_FATAL_FAILURE(CheckUkTimedSpread(*scene, drake, handler, origin, timely, key));
+            return;
+        }
         RecordProperty("native_uk_return_grid_candidates", int(returnCandidates));
         RecordProperty("native_uk_return_grid_complete", int(fullCycles));
         RecordProperty("native_uk_return_grid_arcs", int(sampledArcs));
@@ -9331,6 +9562,11 @@ protected:
         ASSERT_TRUE(_map->GetMapCollisionData().GetMMapData().GetNavMesh());
         ASSERT_TRUE(_map->GetMapCollisionData().GetStaticTreeSharedPtr());
         ASSERT_NO_FATAL_FAILURE(scene.Spawn(*_map));
+        if (assistance == 11)
+        {
+            ASSERT_NO_FATAL_FAILURE(CheckUkFivePlayerSpread(scene));
+            return;
+        }
         if (assistance >= 8 && assistance <= 10)
         {
             ASSERT_NO_FATAL_FAILURE(CheckUkDrakeSheep(scene, assistance));
@@ -15320,6 +15556,139 @@ protected:
             GroupSupportMgr::Instance().UpdateMap(_map.get());
     }
 
+    enum class MasteryCase
+    {
+        Impact,
+        WrongSchool,
+        Changed,
+        Interrupted,
+        LostArea,
+        Human
+    };
+
+    void CheckShadowMastery(MasteryCase example)
+    {
+        ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_AURA_MASTERY_TEST"));
+        ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+        for (auto* p : _supportPlayers)
+            p->SetCanModifyStats(true);
+        for (auto const& ai : _supportAis)
+        {
+            auto* p = ai->GetBot();
+            p->removeSpell(16190, SPEC_MASK_ALL, false);
+            p->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PALADIN);
+            p->SetPower(POWER_MANA, p->GetMaxPower(POWER_MANA));
+            ASSERT_TRUE(p->addSpell(31821, SPEC_MASK_ALL, true));
+            ASSERT_TRUE(p->addSpell(48943, SPEC_MASK_ALL, true));
+        }
+        auto& ai = *_supportAis.front();
+        auto* actor = ai.GetBot();
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        GroupSupportMgr::Instance().UpdateMap(_map.get());
+        // Supplied existing area aura. The timed 31821 activation uses the ordinary assigned cast.
+        auto school = example == MasteryCase::WrongSchool ? 48945u : 48943u;
+        ASSERT_EQ(actor->CastSpell(actor, school, true), SPELL_CAST_OK);
+        for (auto* member : _supportPlayers)
+        {
+            auto* effect = member->GetAuraEffect(school, EFFECT_0, actor->GetGUID());
+            ASSERT_TRUE(effect);
+            ASSERT_EQ(effect->GetAmount(), 130);
+        }
+        auto resistance = _player->GetResistance(SPELL_SCHOOL_SHADOW);
+        ASSERT_EQ(_source->CastSpell(_source, 70541, false), SPELL_CAST_OK);
+        std::this_thread::sleep_for(std::chrono::milliseconds(260));
+        GroupSupportMgr::Instance().UpdateMap(_map.get());
+        auto ledger = ai.GetSupportState().Reservations();
+        ASSERT_TRUE(ledger);
+        auto tasks = ledger->Snapshot();
+        if (example == MasteryCase::WrongSchool)
+        {
+            EXPECT_TRUE(tasks.empty());
+            EXPECT_FALSE(actor->HasAura(31821));
+            return;
+        }
+
+        ASSERT_EQ(tasks.size(), 1u);
+        auto token = tasks.front().Token;
+        ASSERT_EQ(tasks.front().Family, AbilityFamily::AuraMastery);
+        ASSERT_EQ(tasks.front().Recipients.size(), _supportPlayers.size());
+        ASSERT_EQ(token.Actor.Guid, actor->GetGUID().GetRawValue());
+        auto due = ai.GetSupportState().DueIntent();
+        ASSERT_TRUE(due);
+        if (example == MasteryCase::Interrupted)
+            _source->InterruptNonMeleeSpells(true);
+        if (example == MasteryCase::Changed)
+            actor->RemoveAurasDueToSpell(48943);
+        if (example == MasteryCase::Human)
+        {
+            _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PALADIN);
+            _player->setPowerType(POWER_MANA);
+            _player->SetMaxPower(POWER_MANA, 100000);
+            _player->SetPower(POWER_MANA, 100000);
+            ASSERT_EQ(_player->GetSession()->GetSessionOrigin(), SessionOrigin::HumanClient);
+            ASSERT_TRUE(_player->addSpell(48943, SPEC_MASK_ALL, true));
+            ASSERT_TRUE(_player->addSpell(31821, SPEC_MASK_ALL, true));
+            ASSERT_EQ(_player->CastSpell(_player, 48943, true), SPELL_CAST_OK);
+            ASSERT_EQ(_player->CastSpell(_player, 31821, false), SPELL_CAST_OK);
+            ASSERT_TRUE(_player->HasAura(31821, _player->GetGUID()));
+        }
+        bool shouldCast = example == MasteryCase::Impact || example == MasteryCase::LostArea;
+        {
+            SupportExecutionScope scope(ai.GetSupportState(), due);
+            AssignedSupportCastAction cast(&ai);
+            EXPECT_EQ(cast.Execute(Event{}), shouldCast);
+        }
+        auto cooldown = actor->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(31821));
+        if (!shouldCast)
+        {
+            EXPECT_EQ(cooldown, 0u);
+            EXPECT_FALSE(actor->HasAura(31821));
+            return;
+        }
+
+        ASSERT_GT(cooldown, 0u);
+        ASSERT_TRUE(actor->HasAura(31821, actor->GetGUID()));
+        for (auto* member : _supportPlayers)
+        {
+            auto* effect = member->GetAuraEffect(48943, EFFECT_0, actor->GetGUID());
+            ASSERT_TRUE(effect);
+            EXPECT_EQ(effect->GetAmount(), 260);
+            EXPECT_FALSE(member->HasAura(64364, actor->GetGUID()));
+        }
+        EXPECT_EQ(_player->GetResistance(SPELL_SCHOOL_SHADOW), resistance + 130);
+        if (example == MasteryCase::LostArea)
+            actor->RemoveAurasDueToSpell(48943);
+        auto previous = std::chrono::steady_clock::now();
+        auto deadline = previous + std::chrono::seconds(4);
+        while (std::chrono::steady_clock::now() < deadline)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            auto now = std::chrono::steady_clock::now();
+            auto elapsed = static_cast<std::uint32_t>(
+                std::chrono::duration_cast<std::chrono::milliseconds>(now - previous).count());
+            previous = now;
+            _source->m_Events.Update(elapsed);
+            NativeSupportSpellTick::Update(*_source, elapsed);
+            for (auto* player : _supportPlayers)
+            {
+                player->m_Events.Update(elapsed);
+                NativeSupportSpellTick::Update(*player, elapsed);
+            }
+            ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+            GroupSupportMgr::Instance().UpdateMap(_map.get());
+            auto* task = ledger->Find(token);
+            ASSERT_TRUE(task);
+            if (task->Outcome == TaskOutcome::Success ||
+                (example == MasteryCase::LostArea && task->Trigger.SourceExecutedAt->load()))
+                break;
+        }
+        auto const* task = ledger->Find(token);
+        ASSERT_TRUE(task);
+        ASSERT_GT(task->Trigger.SourceExecutedAt->load(), task->CastAt);
+        EXPECT_EQ(task->Outcome == TaskOutcome::Success, example == MasteryCase::Impact);
+        EXPECT_EQ(task->HasExactCoverage(MonotonicNow()), example == MasteryCase::Impact);
+    }
+
     void CheckNativeDivineGuardian(bool suppressApply, bool festergut = false, bool mixedArea = false,
                                    bool lateHuman = false)
     {
@@ -17035,6 +17404,36 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeInfestLateHumanGuardianLeavesBothAs
 TEST_F(PveNativeEncounterDatabaseTest, NativeInfestGuardianComplementsHumanAreaWithoutClaimingItsRecipients)
 {
     CheckNativeDivineGuardian(false, false, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeShadowAuraMasteryCoversTheHumanAndBotsAtInfestImpact)
+{
+    CheckShadowMastery(MasteryCase::Impact);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeShadowAuraMasteryRejectsFrostForInfest)
+{
+    CheckShadowMastery(MasteryCase::WrongSchool);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeShadowAuraMasteryRechecksThePaladinsOwnAura)
+{
+    CheckShadowMastery(MasteryCase::Changed);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeShadowAuraMasteryYieldsToCancelledInfest)
+{
+    CheckShadowMastery(MasteryCase::Interrupted);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeShadowAuraMasteryCannotCreditTheLostAreaAtImpact)
+{
+    CheckShadowMastery(MasteryCase::LostArea);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeShadowAuraMasteryYieldsToAnActiveHumanPaladin)
+{
+    CheckShadowMastery(MasteryCase::Human);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeInfestQueuesAndExecutesDivineGuardianWithOwnedRedirectCleanup)
@@ -21430,6 +21829,13 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalDrakeHandlerPolymorphBreaks
     if (!std::getenv("PLAYERBOTS_NATIVE_UK_DRAKE_DAMAGE_TEST"))
         GTEST_SKIP() << "Requires the isolated handler, Polymorph rank chain and sheep models";
     CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_NORMAL, 9);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalDrakeFivePlayerSpreadAfterReturnTimingOnly)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_UK_DRAKE_DAMAGE_TEST"))
+        GTEST_SKIP() << "Requires the isolated drake hall fixture";
+    CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_NORMAL, 11);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalDrakePriestShieldConsumesOrExpiresWithoutAdmission)

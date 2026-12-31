@@ -4,156 +4,341 @@
  * or (at your option) any later version.
  */
 
+#include <list>
+#include <set>
+
 #include "ControlledSpellCast.h"
+#include "Group.h"
+#include "InstanceScript.h"
+#include "NativeMapParty.h"
 #include "NaxxActions.h"
-#include "ObjectGuid.h"
-#include "PlayerbotAIConfig.h"
+#include "ObjectAccessor.h"
+#include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
 #include "Playerbots.h"
-#include "SharedDefines.h"
+#include "PveRunActionGuard.h"
+#include "RazuviousPolicy.h"
+#include "SpellAuras.h"
+#include "SpellHistory.h"
+#include "SpellMgr.h"
+#include "SupportCapability.h"
+#include "SupportExecutionPolicy.h"
+#include "TemporarySummon.h"
+#include "WorldSession.h"
 
 namespace
 {
-constexpr uint32 SPELL_UNDERSTUDY_TAUNT = 29060;
-constexpr uint32 SPELL_BONE_BARRIER     = 29061;
-constexpr uint32 SPELL_BLOOD_STRIKE     = 61696;
+// Paired naxxramas.h and instance_naxxramas.cpp: encounter 10, object 104.
+// boss_razuvious.cpp SpawnHelpers summons 2/4 pupils owned by this exact boss.
+constexpr uint32 Mind = 605, Obedience = 55479, Barrier = 29061, Taunt = 29060, Strike = 61696;
+
+Creature* Instructor(PlayerbotAI* ai)
+{
+    auto* player = ai ? ai->GetBot() : nullptr;
+    if (!player || !player->IsInWorld() || player->GetMapId() != 533 || !player->GetInstanceId() ||
+        player->GetMap()->GetDifficulty() > RAID_DIFFICULTY_25MAN_NORMAL || !player->IsAlive() ||
+        !player->IsInCombat() || player->IsBeingTeleported() || player->IsDuringRemoveFromWorld() ||
+        !player->GetGroup() || !player->GetGroup()->isRaidGroup() || player->GetVehicle() || player->GetCharmerGUID() ||
+        !player->GetSession() || player->GetSession()->IsLoggingOut() ||
+        player->GetSession()->GetSessionOrigin() != SessionOrigin::Headless || ai->GetMaster() ||
+        !ai->HasStrategy("naxx", BOT_STATE_COMBAT) || ai->GetSupportState().IsPaused() ||
+        (ai->GetSupportState().Intent() &&
+         ai->GetSupportState().Intent()->Origin != PlayerbotPve::ExecutionOrigin::Automatic) ||
+        ai->GetSupportState().DueIntent() || PlayerbotAdmin::IsBlocked(player->GetGUID()) ||
+        PlayerbotAdmin::IsHeld(player->GetGUID()) || PlayerbotAdmin::IsSaving(player->GetGUID()) ||
+        PlayerbotPve::HasPveAutomaticRunHold(*ai))
+        return nullptr;
+    auto* instance = player->GetInstanceScript();
+    auto* boss = instance && instance->GetBossState(10) == IN_PROGRESS ? instance->GetCreature(104) : nullptr;
+    if (!boss || boss->GetEntry() != 16061 || boss->GetScriptName() != "boss_razuvious" || !boss->IsAlive() ||
+        !boss->IsInWorld() || boss->IsDuringRemoveFromWorld() || boss->FindMap() != player->FindMap() ||
+        !player->InSamePhase(boss) || boss->IsInEvadeMode() || !boss->IsInCombat())
+        return nullptr;
+    return boss;
+}
+
+bool Pupil(Creature* unit, Creature& boss)
+{
+    return unit && unit->GetEntry() == 16803 && unit->IsAlive() && unit->IsInWorld() &&
+           !unit->IsDuringRemoveFromWorld() && unit->FindMap() == boss.FindMap() && unit->InSamePhase(&boss) &&
+           unit->ToTempSummon() && unit->ToTempSummon()->GetSummonerGUID() == boss.GetGUID() &&
+           unit->GetScriptName() == "boss_razuvious_minion";
+}
+
+int ControlLeft(Creature& pupil, Player& actor)
+{
+    if (actor.GetCharmGUID() != pupil.GetGUID() || pupil.GetCharmerGUID() != actor.GetGUID() || !pupil.GetCharmInfo() ||
+        !pupil.isPossessedByPlayer())
+        return 0;
+    auto* aura = pupil.GetAura(actor.GetMap()->Is25ManRaid() ? Mind : Obedience, actor.GetGUID());
+    return aura ? aura->GetDuration() : 0;
+}
+
+bool TargetOrder(PlayerbotAI& ai)
+{
+    auto* ctx = ai.GetAiObjectContext();
+    return !ctx->GetValue<GuidVector>("prioritized targets")->Get().empty() ||
+           ctx->GetValue<Unit*>("rti target")->Get();
+}
+
+struct Plan
+{
+    Creature* Owned = nullptr;
+    Creature* Target = nullptr;
+    uint32 Crystal = 0;
+    bool InRange = false;
+    bool Pending = false;
+    bool Controls() const { return Owned || Target || Crystal || Pending; }
+};
+
+std::list<Creature*> Pupils(Creature& boss)
+{
+    std::list<Creature*> result;
+    boss.GetCreatureListWithEntryInGrid(result, 16803, 120.0f);
+    result.remove_if([&](auto* unit) { return !Pupil(unit, boss); });
+    return result;
+}
+
+Plan ControlPlan(PlayerbotAI* ai)
+{
+    Plan plan;
+    auto* boss = Instructor(ai);
+    if (!boss)
+        return plan;
+    auto* bot = ai->GetBot();
+    bool large = bot->GetMap()->Is25ManRaid();
+    if (bot->GetCharmGUID())
+    {
+        auto* owned = bot->GetMap()->GetCreature(bot->GetCharmGUID());
+        if (Pupil(owned, *boss) && ControlLeft(*owned, *bot) > 0)
+            plan.Owned = owned;
+        return plan;
+    }
+    if (TargetOrder(*ai) || (large ? bot->getClass() != CLASS_PRIEST || PlayerbotAI::IsHeal(bot) ||
+                                         !PlayerbotAI::IsDps(bot) || !bot->HasActiveSpell(Mind)
+                                   : !PlayerbotAI::IsTank(bot)))
+        return plan;
+    auto team = EncounterHelpers::CurrentNativeTankSource(bot);
+    if (!team || team->Members.size() > (large ? 25u : 10u))
+        return plan;
+    auto pupils = Pupils(*boss);
+    if (pupils.empty() || pupils.size() > (large ? 4u : 2u))
+        return plan;
+    std::set<ObjectGuid> reserved;
+    for (auto* pupil : pupils)
+        if (pupil->GetCharmerGUID())
+            reserved.insert(pupil->GetGUID());
+    for (auto const& row : team->Members)
+        for (auto type : {CURRENT_GENERIC_SPELL, CURRENT_CHANNELED_SPELL})
+            if (auto* spell = row.Actor->GetCurrentSpell(type); spell && spell->getState() != SPELL_STATE_FINISHED &&
+                                                                spell->GetSpellInfo()->Id == Mind &&
+                                                                spell->GetCaster() == row.Actor)
+            {
+                auto guid = spell->m_targets.GetUnitTargetGUID();
+                for (auto* pupil : pupils)
+                    if (pupil->GetGUID() == guid)
+                    {
+                        reserved.insert(guid);
+                        plan.Pending |= row.Actor == bot;
+                    }
+            }
+    if (plan.Pending || reserved.size() >= 2 || reserved.size() == pupils.size())
+        return plan;
+
+    if (!large)
+    {
+        if (!team->Main.IsEmpty() && !bot->IsNonMeleeSpellCast(false))
+            plan.Crystal = Razuvious::CrystalSpawn(team->Main == bot->GetGUID(), team->AssistIndex(bot, true));
+        return plan;
+    }
+
+    auto const* info = sSpellMgr->GetSpellInfo(Mind);
+    if (!info)
+        return plan;
+    std::vector<Razuvious::Link> links;
+    for (auto const& row : team->Members)
+    {
+        auto* actor = row.Actor;
+        if (!actor->IsAlive() || actor->getClass() != CLASS_PRIEST || !actor->HasActiveSpell(Mind) ||
+            actor->GetCharmGUID() || actor->IsNonMeleeSpellCast(false) || actor->IsCrowdControlled() ||
+            PlayerbotAI::IsHeal(actor) || !PlayerbotAI::IsDps(actor) || !actor->GetSpellHistory()->IsReady(info) ||
+            !actor->GetSession() || actor->GetSession()->GetSessionOrigin() != SessionOrigin::Headless)
+            continue;
+        auto* other = sPlayerbotsMgr.GetLifecycleAI(actor);
+        if (!other || Instructor(other) != boss || TargetOrder(*other) ||
+            !PlayerbotPve::ForecastAvailableSupportBudget(*actor, Mind))
+            continue;
+        for (auto* pupil : pupils)
+        {
+            if (reserved.contains(pupil->GetGUID()) || !actor->IsValidAttackTarget(pupil) ||
+                pupil->HasBreakableByDamageCrowdControlAura() ||
+                static_cast<Unit&>(*pupil).IsImmunedToSpell(info, actor))
+                continue;
+            auto range = PlayerbotPve::ObserveSupportSpellMaximumRange(*actor, *pupil, *info);
+            float distance = actor->GetExactDist(pupil);
+            if (!range || !(distance >= 0 && distance < 100.0f))
+                continue;
+            bool ready = distance <= *range && actor->IsWithinLOSInMap(pupil);
+            if (!ready && (other->HasStrategy("stay", BOT_STATE_COMBAT) || !other->CanMove()))
+                continue;
+            links.push_back({actor->GetGUID().GetRawValue(), pupil->GetGUID().GetRawValue(),
+                             static_cast<unsigned>(distance * 100), ready});
+        }
+    }
+    for (auto const& pair : Razuvious::Assign(links, static_cast<unsigned>(reserved.size())))
+        if (pair.Actor == bot->GetGUID().GetRawValue())
+        {
+            plan.Target = bot->GetMap()->GetCreature(ObjectGuid(pair.Pupil));
+            plan.InRange = pair.InRange;
+        }
+    return plan;
+}
+
+bool UsePupil(PlayerbotAI& ai, Creature& boss, Creature& pupil)
+{
+    auto* player = ai.GetBot();
+    if (!pupil.IsAIEnabled || !pupil.AI() || !pupil.IsValidAttackTarget(&boss) ||
+        pupil.HasUnitState(UNIT_STATE_LOST_CONTROL) || pupil.IsNonMeleeSpellCast(false))
+        return false;
+    // PossessedAI::AttackStart performs a melee attack without initiating a chase.
+    if (pupil.GetVictim() != &boss)
+        pupil.AI()->AttackStart(&boss);
+    if (pupil.GetVictim() != &boss)
+        return false;
+    if (!pupil.IsWithinMeleeRange(&boss))
+    {
+        if (ai.HasStrategy("stay", BOT_STATE_COMBAT) || pupil.HasUnitState(UNIT_STATE_NOT_MOVE))
+            return false;
+        if (pupil.GetMotionMaster()->GetCurrentMovementGeneratorType() != CHASE_MOTION_TYPE)
+            pupil.GetMotionMaster()->MoveChase(&boss);
+        return true;
+    }
+    auto* victim = boss.GetVictim();
+    int protectedMs = 0;
+    std::vector<Razuvious::Guard> guards;
+    for (auto* candidate : Pupils(boss))
+    {
+        if (!candidate->GetCharmerGUID() || !candidate->IsWithinMeleeRange(&boss))
+            continue;
+        auto* owner = ObjectAccessor::GetPlayer(*player, candidate->GetCharmerGUID());
+        if (!owner || !owner->IsAlive() || owner->GetGroup() != player->GetGroup())
+            continue;
+        auto left = ControlLeft(*candidate, *owner);
+        auto* shield = candidate->GetAura(Barrier);
+        int shieldMs = shield ? shield->GetDuration() : 0;
+        if (candidate == victim)
+            protectedMs = std::min(shieldMs, left);
+        if (!owner->GetSession() || owner->GetSession()->GetSessionOrigin() != SessionOrigin::Headless ||
+            Instructor(sPlayerbotsMgr.GetLifecycleAI(owner)) != &boss || candidate->IsNonMeleeSpellCast(false) ||
+            candidate->HasUnitState(UNIT_STATE_LOST_CONTROL) || !candidate->IsWithinLOSInMap(&boss))
+            continue;
+        auto ready = [&](uint32 id)
+        {
+            auto* spell = sSpellMgr->GetSpellInfo(id);
+            return spell && candidate->HasSpell(id) && candidate->GetSpellHistory()->IsReady(spell);
+        };
+        guards.push_back({candidate->GetGUID().GetRawValue(), left, shieldMs, ready(Barrier), ready(Taunt)});
+    }
+    auto order = Razuvious::GuardOrder(pupil.GetGUID().GetRawValue(), victim ? victim->GetGUID().GetRawValue() : 0,
+                                       protectedMs, guards);
+    if (order == Razuvious::Order::Barrier)
+        return PlayerbotPve::CastCharmedSpell(ai, pupil, Barrier, pupil);
+    if (order == Razuvious::Order::Taunt)
+        return PlayerbotPve::CastCharmedSpell(ai, pupil, Taunt, boss);
+    return PlayerbotPve::CastCharmedSpell(ai, pupil, Strike, boss);
+}
+}  // namespace
+
+bool RazuviousBossHelper::UpdateBossAI() { return Instructor(botAI) != nullptr; }
+bool RazuviousBossHelper::Controller() { return ControlPlan(botAI).Controls(); }
+bool RazuviousBossHelper::Holding()
+{
+    if (!bot->GetCharmGUID() && !bot->IsNonMeleeSpellCast(false))
+        return false;
+    auto plan = ControlPlan(botAI);
+    return plan.Owned || plan.Pending;
 }
 
 bool RazuviousUseObedienceCrystalAction::Execute(Event /*event*/)
 {
-    if (!helper.UpdateBossAI())
+    auto* boss = Instructor(botAI);
+    if (!boss)
         return false;
-
-    // bot->GetCharm
-    if (Unit* charm = bot->GetCharm())
+    auto plan = ControlPlan(botAI);
+    if (plan.Owned)
+        return UsePupil(*botAI, *boss, *plan.Owned);
+    if (bot->GetCharmGUID() || bot->IsNonMeleeSpellCast(false) || bot->IsCrowdControlled())
+        return false;
+    bool mobile = !botAI->HasStrategy("stay", BOT_STATE_COMBAT) && IsMovingAllowed();
+    if (plan.Crystal)
     {
-        Unit* target = AI_VALUE2(Unit*, "find target", "instructor razuvious");
-        if (!target)
-            return false;
-
-        if (charm->GetMotionMaster()->GetMotionSlotType(MOTION_SLOT_ACTIVE) == NULL_MOTION_TYPE)
+        // creature.sql 128352/128353, npc_spellclick_spells (29912,55479,3,0).
+        // The script chooses the closest uncharmed pupil; no forced charm target.
+        std::list<Creature*> crystals;
+        bot->GetCreatureListWithEntryInGrid(crystals, 29912, 100.0f);
+        for (auto* crystal : crystals)
         {
-            charm->GetMotionMaster()->Clear();
-            charm->GetMotionMaster()->MoveChase(target);
-            charm->GetAI()->AttackStart(target);
+            if (!crystal || crystal->GetSpawnId() != plan.Crystal || !crystal->IsAlive() ||
+                !crystal->HasNpcFlag(UNIT_NPC_FLAG_SPELLCLICK) || !bot->InSamePhase(crystal))
+                continue;
+            for (auto const& ref : bot->GetMap()->GetPlayers())
+                if (auto* human = ref.GetSource();
+                    human && human->GetSession() &&
+                    human->GetSession()->GetSessionOrigin() == SessionOrigin::HumanClient && human->IsAlive() &&
+                    human->InSamePhase(crystal) && !human->GetCharmGUID() &&
+                    (human->GetTarget() == crystal->GetGUID() || human->GetExactDist(crystal) < 2.0f))
+                    return false;
+            if (bot->GetNPCIfCanInteractWith(crystal->GetGUID(), UNIT_NPC_FLAG_SPELLCLICK) != crystal)
+                return mobile && MoveTo(crystal, 1.0f, MovementPriority::MOVEMENT_COMBAT);
+            if (!bot->IsWithinLOSInMap(crystal) ||
+                !PlayerbotPve::SupportExecutionPolicy::AllowSpell(*botAI, Obedience, bot))
+                return false;
+            if (bot->isMoving())
+                bot->StopMoving();
+            // The click result only acknowledges dispatch. The next observation
+            // requires both ownership GUIDs and a native possession aura.
+            return crystal->HandleSpellClick(bot);
         }
-        Aura* forceObedience = botAI->GetAura("force obedience", charm);
-        uint32 duration_time;
-        if (!forceObedience)
-        {
-            forceObedience = botAI->GetAura("mind control", charm);
-            duration_time = 60000;
-        }
-        else
-            duration_time = 90000;
-
-        if (!forceObedience)
-            return false;
-
-        if (charm->GetDistance(target) <= 0.51f)
-        {
-            // taunt
-            bool tauntUseful = true;
-            if (forceObedience->GetDuration() <= int32(duration_time - 5000))
-            {
-                Unit* victim = target->GetVictim();
-                if (victim && victim->HasAura(SPELL_BONE_BARRIER))
-                    tauntUseful = false;
-
-                if (forceObedience->GetDuration() <= 3000)
-                    tauntUseful = false;
-
-            }
-            if (forceObedience->GetDuration() >= int32(duration_time - 500))
-                tauntUseful = false;
-
-            if (tauntUseful && !charm->GetSpellHistory()->HasCooldown(SPELL_UNDERSTUDY_TAUNT))
-            {
-                // shield
-                if (!charm->GetSpellHistory()->HasCooldown(SPELL_BONE_BARRIER))
-                {
-                    return PlayerbotPve::CastCharmedSpell(*botAI, *charm, SPELL_BONE_BARRIER, *charm);
-                }
-                if (PlayerbotPve::CastCharmedSpell(*botAI, *charm, SPELL_UNDERSTUDY_TAUNT, *target))
-                    return true;
-            }
-            // strike
-            if (!charm->GetSpellHistory()->HasCooldown(SPELL_BLOOD_STRIKE))
-            {
-                return PlayerbotPve::CastCharmedSpell(*botAI, *charm, SPELL_BLOOD_STRIKE, *target);
-            }
-        }
+        return false;
     }
-    else
+    if (!plan.Target || !Pupil(plan.Target, *boss) || plan.Target->GetCharmerGUID())
+        return false;
+    if (!plan.InRange)
     {
-        Difficulty diff = bot->GetRaidDifficulty();
-        if (diff == RAID_DIFFICULTY_10MAN_NORMAL)
-        {
-            GuidVector npcs = AI_VALUE(GuidVector, "nearest npcs");
-            for (auto i = npcs.begin(); i != npcs.end(); i++)
-            {
-                Creature* unit = botAI->GetCreature(*i);
-                if (!unit)
-                    continue;
-
-                if (PlayerbotAI::IsMainTank(bot) && unit->GetSpawnId() != 128352)
-                    continue;
-
-                if (!PlayerbotAI::IsMainTank(bot) && unit->GetSpawnId() != 128353)
-                    continue;
-
-                if (MoveTo(unit, 0.0f, MovementPriority::MOVEMENT_COMBAT))
-                    return true;
-
-                Creature* creature = bot->GetNPCIfCanInteractWith(*i, UNIT_NPC_FLAG_SPELLCLICK);
-                if (!creature)
-                    continue;
-
-                creature->HandleSpellClick(bot);
-                return true;
-            }
-        }
-        else
-        {
-            GuidVector attackers = context->GetValue<GuidVector>("attackers")->Get();
-            Unit* target = nullptr;
-            for (auto i = attackers.begin(); i != attackers.end(); ++i)
-            {
-                Unit* unit = botAI->GetUnit(*i);
-                if (!unit)
-                    continue;
-                if (botAI->EqualLowercaseName(unit->GetName(), "death knight understudy"))
-                {
-                    target = unit;
-                    break;
-                }
-            }
-            if (target)
-            {
-                if (bot->GetDistance2d(target) > sPlayerbotAIConfig.SpellDistance)
-                    return MoveNear(target, sPlayerbotAIConfig.SpellDistance, MovementPriority::MOVEMENT_COMBAT);
-                else
-                    return botAI->CastSpell("mind control", target);
-            }
-        }
+        auto const* info = sSpellMgr->GetSpellInfo(Mind);
+        if (!mobile || !info)
+            return false;
+        if (!bot->IsWithinLOSInMap(plan.Target))
+            return MoveToLOS(plan.Target, true);
+        return MoveNear(plan.Target, info->GetMaxRange(false) * 0.75f, MovementPriority::MOVEMENT_COMBAT);
     }
-    return false;
+    if (bot->isMoving())
+    {
+        bot->StopMoving();
+        return true;
+    }
+    if (!PlayerbotPve::SupportExecutionPolicy::AllowSpell(*botAI, Mind, plan.Target) ||
+        !botAI->CanCastSpell(Mind, plan.Target))
+        return false;
+    return botAI->CastSpell(Mind, plan.Target);
 }
 
 bool RazuviousTargetAction::Execute(Event /*event*/)
 {
-    if (!helper.UpdateBossAI())
+    auto* boss = Instructor(botAI);
+    if (!boss || bot->GetCharmGUID() || PlayerbotAI::IsHeal(bot) || TargetOrder(*botAI) || helper.Controller())
         return false;
-
-    Unit* razuvious = AI_VALUE2(Unit*, "find target", "instructor razuvious");
-    Unit* understudy = AI_VALUE2(Unit*, "find target", "death knight understudy");
-    Unit* target = nullptr;
+    Creature* target = boss;
     if (PlayerbotAI::IsTank(bot))
-        target = understudy;
-    else
-        target = razuvious;
-
-    if (AI_VALUE(Unit*, "current target") == target)
-        return false;
-
-    return Attack(target);
+    {
+        if (!bot->GetMap()->Is25ManRaid())
+            return false;
+        target = nullptr;
+        for (auto* pupil : Pupils(*boss))
+            if (!pupil->GetCharmerGUID() && bot->IsValidAttackTarget(pupil) &&
+                !pupil->HasBreakableByDamageCrowdControlAura() &&
+                (!target || bot->GetExactDist(pupil) < bot->GetExactDist(target)))
+                target = pupil;
+    }
+    return target && AI_VALUE(Unit*, "current target") != target && Attack(target);
 }

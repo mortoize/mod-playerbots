@@ -188,8 +188,13 @@ float InstructorRazuviousGenericMultiplier::GetValue(Action* action)
 {
     if (!helper.UpdateBossAI())
         return 1.0f;
+    // Keep ordinary movement and casts from cancelling a live possession.
+    // The controller action moves the owned creature, not the channeling player.
+    if (!dynamic_cast<RazuviousUseObedienceCrystalAction*>(action) && helper.Holding() &&
+        (dynamic_cast<MovementAction*>(action) || dynamic_cast<CastSpellAction*>(action) ||
+         dynamic_cast<AttackAction*>(action)))
+        return 0.0f;
 
-    context->GetValue<bool>("neglect threat")->Set(true);
     if (botAI->GetState() == BOT_STATE_COMBAT &&
         (dynamic_cast<DpsAssistAction*>(action) || dynamic_cast<TankAssistAction*>(action) ||
          dynamic_cast<CastTauntAction*>(action) || dynamic_cast<CastDarkCommandAction*>(action) ||

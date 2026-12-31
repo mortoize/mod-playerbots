@@ -8,6 +8,7 @@
 
 #include "PveRaidAssignments.h"
 #include "PveReadiness.h"
+#include "RazuviousPolicy.h"
 
 using namespace PlayerbotPve;
 
@@ -161,6 +162,74 @@ TEST(PveRosterCapacityTest, EveryRaidScheduleUsesUniqueNativeSelectorsAndDistinc
     }
     EXPECT_EQ(raids.size(), 9u);
     EXPECT_EQ(keys.size(), 63u);
+}
+
+TEST(PveRosterCapacityTest, RazuviousTenReservesBothTanksForCrystalsWithoutPriests)
+{
+    auto plan = PlanRaidEncounterRoles(533, 1, 0, "BOSS_RAZUVIOUS", RaidMembers(10, 2, 3));
+    ASSERT_EQ(plan.Composition.State, Readiness::Ready);
+    EXPECT_EQ((std::set<std::uint64_t>(plan.Controllers.begin(), plan.Controllers.end())),
+              (std::set<std::uint64_t>{1, 2}));
+}
+
+TEST(RazuviousPolicyTest, CrystalSpawnsAreExclusiveToMainAndFirstAssistant)
+{
+    EXPECT_EQ(Razuvious::CrystalSpawn(true, -1), 128352u);
+    EXPECT_EQ(Razuvious::CrystalSpawn(false, 0), 128353u);
+    EXPECT_EQ(Razuvious::CrystalSpawn(false, -1), 0u);
+    EXPECT_EQ(Razuvious::CrystalSpawn(false, 1), 0u);
+}
+
+TEST(RazuviousPolicyTest, FlexiblePriestLeavesTheOnlyReachablePupilForPartner)
+{
+    std::vector<Razuvious::Link> links{{1, 11, 5, true}, {1, 12, 10, true}, {2, 11, 6, true}, {3, 12, 25, false}};
+    for (unsigned pass = 0; pass < 2; ++pass)
+    {
+        auto choice = Razuvious::Assign(links, 0);
+        EXPECT_EQ(choice[0].Actor, 1u);
+        EXPECT_EQ(choice[0].Pupil, 12u);
+        EXPECT_EQ(choice[1].Actor, 2u);
+        EXPECT_EQ(choice[1].Pupil, 11u);
+        std::reverse(links.begin(), links.end());
+    }
+}
+
+TEST(RazuviousPolicyTest, HumanPossessionAndCastsReduceAvailableSlots)
+{
+    std::vector<Razuvious::Link> links{{1, 11, 5, true}, {2, 12, 6, true}};
+    auto one = Razuvious::Assign(links, 1);
+    EXPECT_EQ(one[0].Actor, 1u);
+    EXPECT_EQ(one[1].Actor, 0u);
+    EXPECT_EQ(Razuvious::Assign(links, 2)[0].Actor, 0u);
+    links[1].Pupil = 11;
+    EXPECT_EQ(Razuvious::Assign(links, 0)[1].Actor, 0u);
+    links[1] = {1, 12, 2, true};
+    EXPECT_EQ(Razuvious::Assign(links, 0)[1].Actor, 0u);
+}
+
+TEST(RazuviousPolicyTest, OneBarrierBeforeTauntAndNoSecondShieldWhileProtected)
+{
+    using namespace Razuvious;
+    std::vector<Guard> guards{{12, 60000, 0, true, true}, {11, 60000, 0, true, true}};
+    EXPECT_EQ(GuardOrder(11, 1, 0, guards), Order::Barrier);
+    EXPECT_EQ(GuardOrder(12, 1, 0, guards), Order::Wait);
+    guards[1] = {11, 58000, 19000, false, true};
+    EXPECT_EQ(GuardOrder(11, 1, 0, guards), Order::Taunt);
+    EXPECT_EQ(GuardOrder(12, 1, 0, guards), Order::Wait);
+    EXPECT_EQ(GuardOrder(12, 11, 19000, guards), Order::Wait);
+}
+
+TEST(RazuviousPolicyTest, HandoffRequiresLiveControlAndReadyTaunt)
+{
+    using namespace Razuvious;
+    std::vector<Guard> guards{{11, 30000, 800, false, false}, {12, 32000, 0, true, true}};
+    EXPECT_EQ(GuardOrder(12, 11, 800, guards), Order::Barrier);
+    guards[1].TauntReady = false;
+    EXPECT_EQ(GuardOrder(12, 11, 800, guards), Order::Wait);
+    guards[1] = {12, 3000, 10000, false, true};
+    EXPECT_EQ(GuardOrder(12, 11, 0, guards), Order::Wait);
+    guards[1] = {12, 29000, 19000, false, true};
+    EXPECT_EQ(GuardOrder(12, 11, 0, guards), Order::Taunt);
 }
 
 TEST(PveRosterCapacityTest, RazuviousCannotSpendHealersTwiceOnMindControl)

@@ -1,8 +1,8 @@
-# Playerbots fejlesztési állapot — 2026-12-31 03:31 UTC
+# Playerbots fejlesztési állapot — 2026-12-31 03:42 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1530 motorteszt, 20 natív LFG-teszt, 100 elkülönített MySQL-teszt, 76 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 36 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1537 motorteszt, 20 natív LFG-teszt, 100 elkülönített MySQL-teszt, 83 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 36 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -319,6 +319,14 @@ Jaraxxusnál a segédtankok a használható tauntok alapján választanak a dém
 A sárkányteremben 33 vizsgált kiinduló helyből 18 felelt meg egyetlen kilökés és visszaút időpróbáján. A legközelebbi megfelelő helyen a leghosszabb számított ciklus 5017 ms volt az egy másodperces tartalékkal. A bot csak a saját harcában megfigyelt 49722 után próbálhat visszafutni a kiinduló helyre. A tényleges ismételt visszatérést és a csapat elhelyezkedését még igazolni kell. Az idomár feltételes, 25,72 másodperces kontrolljával is 62 005 egység becsült nyomás maradt. Ez meghaladja a korábbi csapat 60 030 egységes keretét.
 
 A Fear Ward és a tiszta Shadow Protection lejárata az első igazolt idomár és sárkány együttes vizsgálatánál már nem rövidíti a felhasználható időt. A támadás indításának többi feltétele megmaradt. A külön választható felszereléspróbában a 290 a modul készletazonosítója, a tárgyak szintje 264–284. Az eredeti 200-as tesztkészlet változatlan.
+
+## Razuvious, árnyékellenállás és a sárkányterem
+
+Razuviousnál tízfős csapatban két tank külön kristályt, huszonöt főnél két alkalmas sebző pap külön tanítványt kap. A döntés figyeli a játékosok kontrollját, a Bone Barrier és a Taunt sorrendjét. A hat döntési teszt sikerült. A teljes harc és a tényleges irányítás még ellenőrizendő.
+
+Az ICC Infest és Pungent Blight előtt a Divine Guardian után az Aura Mastery is választható saját Shadow Resistance Aurával. A hat natív eset az érintett karaktereket és az ellenállás növekedését is vizsgálja. A tényleges elnyelt sebzés ebből nem állapítható meg.
+
+Két korábban mért indulóhelyen a kibővített felálláskeresés 144 és 88 lehetőséget vizsgált. A járhatóság, az észlelési távolság és a gyógyítói vagy sebzői elérés együtt egyiknél sem teljesült. A felszerelés-összehasonlító próba a harcosnál üresen hagyja a hiányzó fegyverismeretet igénylő helyet. A külön szerverfutás eredménye nem része a fenti tesztszámnak.
 
 ## Ötfős és raidcsapatok
 

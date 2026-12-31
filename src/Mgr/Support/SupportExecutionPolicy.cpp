@@ -34,6 +34,7 @@
 #include "PveReadinessStore.h"
 #include "PveRunActionGuard.h"
 #include "PveWaterPreparation.h"
+#include "ShadowAuraMastery.h"
 #include "Spell.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
@@ -625,6 +626,11 @@ SupportDecision SupportExecutionPolicy::CheckNativeContext(PlayerbotAI& ai, Exec
         auto const* task = reservations ? reservations->Find(intent.Token) : nullptr;
         if (!task)
             return SupportDecision::Reject(SupportReason::UnknownTask);
+        if (intent.Origin == ExecutionOrigin::AssignedTask && task->Family == AbilityFamily::AuraMastery &&
+            task->Trigger.Authority && !task->CastIncarnation &&
+            !ShadowMasteryStillNeeded(ai, *task, *reservations, MonotonicNow()))
+            return SupportDecision::Reject(SupportReason::NativeUnavailable);
+
         if (intent.Origin == ExecutionOrigin::AssignedTask && task->Family == AbilityFamily::DivineGuardian &&
             task->Trigger.Authority && !task->CastIncarnation)
         {

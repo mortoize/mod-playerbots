@@ -218,24 +218,9 @@ class RazuviousBossHelper : public AiObject
 {
 public:
     RazuviousBossHelper(PlayerbotAI* botAI) : AiObject(botAI) {}
-    bool UpdateBossAI()
-    {
-        if (!bot->IsInCombat())
-            Reset();
-
-        if (_unit && (!_unit->IsInWorld() || !_unit->IsAlive()))
-            Reset();
-
-        if (!_unit)
-            _unit = AI_VALUE2(Unit*, "find target", "instructor razuvious");
-
-        return _unit != nullptr;
-    }
-
-private:
-    void Reset() { _unit = nullptr; }
-
-    Unit* _unit = nullptr;
+    bool UpdateBossAI();
+    bool Controller();
+    bool Holding();
 };
 
 class SapphironBossHelper : public AiObject

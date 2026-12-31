@@ -41,6 +41,7 @@ The original level 68 finder entry and post-entry level 80 talents remain the sa
 The comparison uses preset key 290 from the module gear catalogue. Its items range from
 level 264 to 284. The warrior wears Juggernaut Band (50642) and the Frost mages wear
 Ring of Rapid Ascent (50664) instead of rings that require Ashen Verdict reputation.
+The warrior leaves the ranged slot empty in both comparisons because the test character lacks gun proficiency.
 The fixture still calls the server equipment and item usability checks for each slot.
 Read party-inputs.json for the selected preset and the exact slot and input hashes.
 Without the comparison flag, the fixture retains the original preset key 200.

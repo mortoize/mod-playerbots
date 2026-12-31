@@ -174,7 +174,9 @@ inline RaidEncounterAssignments PlanRaidEncounterRoles(std::uint32_t map, std::u
     for (auto const& assignment : result.Composition.Assignments)
     {
         auto index = assignment.Slot - 1u;
-        if (index >= firstOther && index < firstOther + controllers)
+        // Razuvious 10: the two tanks operate the crystals. Large raids
+        // reserve independent damage slots with an active Mind Control rank.
+        if (large ? index >= firstOther && index < firstOther + controllers : index < controllers)
             result.Controllers.push_back(assignment.Guid);
         if (portals && assignment.AssignedRole == Role::Healer)
         {

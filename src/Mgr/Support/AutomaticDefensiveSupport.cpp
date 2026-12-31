@@ -20,6 +20,7 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
+#include "ShadowAuraMastery.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
 #include "SpellMgr.h"
@@ -175,8 +176,8 @@ void EncounterSupportAssignments::Reconcile(EncounterCastSignal const& signal, S
         return;
 
     auto const* task = reservations.FindObservation(found->second.Token);
-    if (task && task->Family == AbilityFamily::DivineGuardian && task->Trigger.Authority == signal.Trigger.Authority &&
-        task->Trigger.Occurrence == signal.Trigger.Occurrence &&
+    if (task && (task->Family == AbilityFamily::DivineGuardian || task->Family == AbilityFamily::AuraMastery) &&
+        task->Trigger.Authority == signal.Trigger.Authority && task->Trigger.Occurrence == signal.Trigger.Occurrence &&
         task->Trigger.SourceGuid == signal.Trigger.SourceGuid && FailedBeforeSupportCast(*task))
         _assignments.erase(found);
 }
@@ -309,6 +310,10 @@ void AutomaticDefensiveSupportPlanner::Update(std::span<Player* const> players, 
                 break;
             }
         }
+        // Keep the existing Divine Guardian order first. Both alternatives own the same encounter occurrence.
+        if (_assignments.MayAssign(signal))
+            if (auto token = ScheduleShadowMastery(ordered, roster, reservations, signal, recipients, now))
+                _assignments.Record(signal, *token);
     }
 }
 }  // namespace PlayerbotPve

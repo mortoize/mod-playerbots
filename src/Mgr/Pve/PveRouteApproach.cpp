@@ -1481,17 +1481,24 @@ std::optional<PveUkDrakeSpread> ObserveDrakeSpread(Map& map, PveStagedRunFrame c
         if (player != &tank)
             reach = std::max(reach, player->GetCombatReach() + target.GetCombatReach() +
                                         (pull.Wall.Rear ? PveUkDrakeWall::Lateral : 0.0f));
-    auto plan = [&](int side) -> std::optional<PveUkDrakeSpread>
+    auto plan = [&](int side, unsigned layout) -> std::optional<PveUkDrakeSpread>
     {
         std::optional<PveUkDrakeSpread> first;
-        unsigned slot = 0;
+        unsigned slot = 0, damage = 0;
+        bool assignedHealer = false;
         for (std::size_t i = 0; i < party.size(); ++i)
         {
             auto& player = *party[i];
             if (&player == &tank)
                 continue;
             auto const& actor = frame.Members[i].Actor.Ticket.Actor;
-            auto point = PveUkDrakeSpreadSlot(source, rear, reach, slot++, side);
+            bool const healing = frame.Members[i].Role == Role::Healer;
+            if ((healing && assignedHealer) || (!healing && frame.Members[i].Role != Role::Damage))
+                return std::nullopt;
+            assignedHealer |= healing;
+            unsigned position = healing ? 0 : ++damage;
+            auto point = PveUkDrakeSpreadSlot(source, rear, reach, layout ? position : slot, side, layout);
+            ++slot;
             if (!point || !UkFirstFloorPoint(*point) || !PveUkDrakeSupportOutside(source, rear, *point, reach))
                 return std::nullopt;
             auto const& dest = *point;
@@ -1563,11 +1570,13 @@ std::optional<PveUkDrakeSpread> ObserveDrakeSpread(Map& map, PveStagedRunFrame c
                 }
             }
         }
-        return slot == 4 ? first : std::nullopt;
+        return slot == 4 && assignedHealer && damage == 3 ? first : std::nullopt;
     };
-    if (auto left = plan(1))
-        return left;
-    return plan(-1);
+    for (unsigned layout = 0; layout < PveUkDrakeLayouts; ++layout)
+        for (int side : {1, -1})
+            if (auto spread = plan(side, layout))
+                return spread;
+    return std::nullopt;
 }
 
 std::optional<PveEntranceMusterObservation> ObserveDrakeThrow(Map& map, PveStagedRunFrame const& frame,

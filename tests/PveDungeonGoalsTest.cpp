@@ -252,6 +252,39 @@ TEST(PveDungeonGoalsTest, ForgeBitFlagsAreNotInterpretedAsEncounterDoneOrMandato
     // Optional forge/trash/event/movement adapters are separate work; masks alone cannot prove kills.
 }
 
+TEST(PveDungeonGoalsTest, DrakeSingleRowRestoresEndpointRangeWithoutShrinkingTheSafetyMargin)
+{
+    std::array source{330.0f, 130.0f, 30.0f}, rear{290.0f, 130.0f, 30.0f};
+    auto covers = [&](auto const& point)
+    {
+        return std::max(std::hypot(point[0] - source[0], point[1] - source[1]),
+                        std::hypot(point[0] - rear[0], point[1] - rear[1])) <= 33.2f;
+    };
+    for (int side : {-1, 1})
+    {
+        auto outer = PveUkDrakeSpreadSlot(source, rear, 7.25f, 3, side);
+        ASSERT_TRUE(outer);
+        EXPECT_FALSE(covers(*outer));
+        for (unsigned layout = 1; layout < PveUkDrakeLayouts; ++layout)
+        {
+            float previous = 0;
+            for (unsigned slot = 0; slot < 4; ++slot)
+            {
+                auto p = PveUkDrakeSpreadSlot(source, rear, 7.25f, slot, side, layout);
+                ASSERT_TRUE(p);
+                EXPECT_TRUE(PveUkDrakeSupportOutside(source, rear, *p, 7.25f));
+                EXPECT_FLOAT_EQ(((*p)[1] - source[1]) * side, 24.5f);
+                if (slot)
+                    EXPECT_FLOAT_EQ((*p)[0] - previous, 1.5f);
+                if (layout == 1)
+                    EXPECT_TRUE(covers(*p));
+                previous = (*p)[0];
+            }
+        }
+        EXPECT_FALSE(PveUkDrakeSpreadSlot(source, rear, 7.25f, 1, side, PveUkDrakeLayouts));
+    }
+}
+
 TEST(PveDungeonGoalsTest, DrakeSpreadOffersFourSeparateSlotsOnEitherSideOfTheFullCorridor)
 {
     std::array source{330.0f, 130.0f, 30.0f}, rear{290.0f, 130.0f, 30.0f};

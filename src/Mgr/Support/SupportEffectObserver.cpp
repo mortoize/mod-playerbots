@@ -23,6 +23,7 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
 #include "PveInterruptAssignments.h"
+#include "ShadowAuraMastery.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
@@ -183,6 +184,7 @@ struct ObservedAura
     std::uint64_t EffectRecipient = 0;
     bool CountsCoverage = false;
     std::uintptr_t AuraCookie = 0;
+    std::uintptr_t ShadowArea = 0;
 };
 
 struct ObservedPulse
@@ -495,6 +497,9 @@ struct SupportEffectObserver::Impl
         if (!generation)
             return;
         auto duration = aura->GetDuration();
+        auto area = task->Family == AbilityFamily::AuraMastery && task->Trigger.Authority
+                        ? AmplifiedShadowArea(*owner, *task)
+                        : std::uintptr_t{};
         Auras[key] = {{cast.Actor.Guid, resource},
                       cast.Generation,
                       generation,
@@ -503,7 +508,8 @@ struct SupportEffectObserver::Impl
                       duration < 0 ? cast.Expires : now + static_cast<Milliseconds>(duration),
                       isProc ? cast.Target : recipient->GetGUID().GetRawValue(),
                       isProc || Contains(definition->AuraIds, aura->GetId()),
-                      NativeCookie(aura)};
+                      NativeCookie(aura),
+                      area};
     }
 
     void CheckAutomaticHand(Player& owner, bool shieldRemoved)
@@ -1498,6 +1504,28 @@ void SupportEffectObserver::Update(Map* map)
         {
             it = _impl->Auras.erase(it);
             continue;
+        }
+        if (spellId == 31821 && it->second.ShadowArea)
+        {
+            auto& observed = cast->second;
+            auto const* task = _impl->CurrentTask(observed);
+            auto const& sample = it->second;
+            if (!task || !observed.Committed || sample.CastGeneration != observed.Generation ||
+                AmplifiedShadowArea(*owner, *task) != sample.ShadowArea ||
+                !std::all_of(
+                    task->Recipients.begin(), task->Recipients.end(), [&](auto guid)
+                    { return CurrentRecipient(observed, ObjectAccessor::GetPlayer(*owner, ObjectGuid(guid))); }))
+            {
+                it = _impl->Auras.erase(it);
+                continue;
+            }
+
+            // Only join consecutive observations of this exact mastery and resistance area.
+            auto end = std::min({now, sample.Expires, task->EffectWindow.End});
+            if (sample.Confirmed < end)
+                for (auto guid : task->Recipients)
+                    observed.Reservations->ObserveCoverage(task->Token, observed.Generation, guid,
+                                                           {sample.Confirmed, end}, now);
         }
         if (spellId == 70940)
         {

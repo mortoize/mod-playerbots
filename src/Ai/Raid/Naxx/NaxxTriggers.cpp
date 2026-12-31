@@ -91,22 +91,11 @@ bool HeiganRangedTrigger::IsActive()
     return PlayerbotAI::IsRanged(bot) && helper.UpdateBossAI();
 }
 
-bool RazuviousTankTrigger::IsActive()
-{
-    Difficulty diff = bot->GetRaidDifficulty();
-    if (diff == RAID_DIFFICULTY_10MAN_NORMAL)
-        return helper.UpdateBossAI() && PlayerbotAI::IsTank(bot);
-
-    return helper.UpdateBossAI() && bot->getClass() == CLASS_PRIEST;
-}
+bool RazuviousTankTrigger::IsActive() { return helper.Controller(); }
 
 bool RazuviousNontankTrigger::IsActive()
 {
-    Difficulty diff = bot->GetRaidDifficulty();
-    if (diff == RAID_DIFFICULTY_10MAN_NORMAL)
-        return helper.UpdateBossAI() && !(PlayerbotAI::IsTank(bot));
-
-    return helper.UpdateBossAI() && !(bot->getClass() == CLASS_PRIEST);
+    return helper.UpdateBossAI() && !PlayerbotAI::IsHeal(bot) && !helper.Controller();
 }
 
 bool FourHorsemenAttractorsTrigger::IsActive()
