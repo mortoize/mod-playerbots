@@ -22,6 +22,7 @@
 #include "PveUkHallProgress.h"
 #include "PveUkPrince.h"
 #include "PveUkRoomGuard.h"
+#include "PveUkShield.h"
 #include "UKDrakeHall.h"
 #include "UKDuoMinions.h"
 
@@ -43,6 +44,31 @@ void Set(PveContentObservation& value, std::string_view symbol, std::optional<st
     value.Values[std::distance(profile->Selectors.begin(), selector)] = state;
 }
 }  // namespace
+
+TEST(PveDungeonGoalsTest, UkShieldUsesOneConsumedPoolBeforeStrictExpiry)
+{
+    PveUkShield pool{1, 2, 48066, 950, 1290, 0};
+    std::array<PveUkShieldHit, 4> hits{{{0, 300}, {1289, 400}, {1290, 900}, {1500, 500}}};
+    EXPECT_EQ(PreviewPveUkShield(pool, hits), 700u);
+    EXPECT_FALSE(pool.LastsThrough(1290));
+    hits[2].OffsetMs = 1289;
+    EXPECT_EQ(PreviewPveUkShield(pool, hits), 950u);
+    EXPECT_EQ(pool.Remaining, 950u);
+    hits[2].Amount = std::numeric_limits<std::uint32_t>::max();
+    EXPECT_EQ(PreviewPveUkShield(pool, hits), 950u);
+    hits[2].OffsetMs = 100;
+    EXPECT_FALSE(PreviewPveUkShield(pool, hits));
+}
+
+TEST(PveDungeonGoalsTest, UkShieldCannotProjectMissingExpiredOrCompetingAbsorbs)
+{
+    std::array<PveUkShieldHit, 1> hits{{{0, 300}}};
+    EXPECT_FALSE(PreviewPveUkShield({1}, hits));
+    EXPECT_FALSE(PreviewPveUkShield({1, 2, 48066, 900, 0, 0}, hits));
+    EXPECT_FALSE(PreviewPveUkShield({1, 2, 48066, 0, 1000, 0}, hits));
+    EXPECT_FALSE(PreviewPveUkShield({1, 2, 48066, 900, 1000, 1}, hits));
+    EXPECT_FALSE(PreviewPveUkShield({1, 0, 48066, 900, 1000, 0}, hits));
+}
 
 TEST(PveDungeonGoalsTest, UkUsesNativeEncounterOrderAndTwoDistinctPairedBossSpawns)
 {
@@ -612,6 +638,21 @@ TEST(PveDungeonGoalsTest, SharedDrakeFocusRequiresExactLivePullAndStableTankThre
     EXPECT_FALSE(UkDrakeHall::FocusThreat(true, true, 250, 250));
     EXPECT_FALSE(UkDrakeHall::FocusThreat(true, true, 0, 0));
     EXPECT_FALSE(UkDrakeHall::FocusThreat(true, true, std::numeric_limits<float>::quiet_NaN(), 10));
+}
+
+TEST(PveDungeonGoalsTest, DrakeDeathDoesNotRemovePreviouslyAppliedRendFromTheFocusWindow)
+{
+    EXPECT_EQ(PveUkFocusRendTicks(1999, 40080), 0u);
+    EXPECT_EQ(PveUkFocusRendTicks(2000, 40080), 5u);
+    EXPECT_EQ(PveUkFocusRendTicks(2000, 4999), 0u);
+    EXPECT_EQ(PveUkFocusRendTicks(2000, 5000), 1u);
+    EXPECT_EQ(PveUkFocusRendTicks(16999, 40080), 5u);
+    EXPECT_EQ(PveUkFocusRendTicks(17000, 40080), 10u);
+    EXPECT_EQ(PveUkFocusRendTicks(27720, 40080), 10u);
+    EXPECT_EQ(PveUkFocusRendTicks(40080, 40080), 12u);
+    EXPECT_FALSE(PveUkFocusRendTicks(0, 40080));
+    EXPECT_FALSE(PveUkFocusRendTicks(40081, 40080));
+    EXPECT_FALSE(PveUkFocusRendTicks(1, 120001));
 }
 
 TEST(PveDungeonGoalsTest, PostForgeHandlerChargesThrowStrikeAndWhiteWithoutDrakeAbilityCredit)

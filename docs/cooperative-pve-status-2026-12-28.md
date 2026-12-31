@@ -1,8 +1,8 @@
-# Playerbots fejlesztési állapot — 2026-12-31 02:01 UTC
+# Playerbots fejlesztési állapot — 2026-12-31 02:12 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1467 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 53 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 34 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1470 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 55 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 34 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -267,6 +267,12 @@ A legutóbbi lezárt ötfős futásban a bejárat után három harcban négy ell
 A sárkánypárnál a felszerelt próbatank páncélja 20 586, védekezése 524 volt. A 40,08 másodperces korrigált becslés 100 504 sebzés, ezen belül a normál közelharci ütések 58 362-t tesznek ki. A mintavett iránnyal és védekezéssel súlyozva az összeg 86 113. A súlyozás csak mérés. A három mágus célpontválasztása a tankon lévő első ellenfelet részesítheti előnyben. A tényleges páros harcot még igazolni kell.
 
 Az RDF nyitóharcának külön erőforrás-mérése a tank képességeit, a közös dühköltséget, a három mágus és az első közvetlen gyógyítás fedezetét figyeli. Ez nem igazol teljes példányt.
+
+## Papi pajzs, Fear Ward és a sárkánypár sorrendje
+
+A szerveres próbában a Power Word: Shield kezdetben 2230 pontnyi sebzést tudott elnyelni. Az első százpontos találat után 2130 maradt. A lejáratot és a felhasználást a napló külön kezeli, jövőbeli újrapajzsozást nem számít. A normál műhelyben kizárólag a fegyverkovácsok és fémmunkások ellen hagyható figyelmen kívül a tisztán félelem elleni védelem lejárata. A Commanding Shout és a többi hatás továbbra is korlátozza az előrejelzést.
+
+A felszerelt próbatanknál azonos, előre megadott mágussorozattal 84 782 a becsült terhelés, ha a sárkány esik ki elsőnek, és 72 549, ha az idomár. A második ellenfél végig aktív, az időben már felkerült vérzés a halál után is számít. Az idomár elsőként történő legyőzésekor hat hátralökéssel kell számolni. A mérés egyik sorrendet sem engedélyezi önmagában.
 
 ## Ötfős és raidcsapatok
 

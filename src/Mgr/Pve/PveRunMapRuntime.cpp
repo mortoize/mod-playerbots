@@ -52,27 +52,37 @@
 
 namespace PlayerbotPve
 {
-namespace
+PveUkAuraWindow ObservePveUkAuraWindow(std::span<Player* const> players, bool smithsOnly)
 {
-std::optional<std::uint32_t> ObservePartyAuraLifetime(std::span<Player* const> players, PveRunMapReadiness& report)
-{
+    if (players.size() != 5)
+        return {};
     std::uint32_t lifetime = std::numeric_limits<std::uint32_t>::max();
     std::uint32_t id = 0;
     std::uint64_t actor = 0;
     for (auto const* player : players)
     {
         if (!player || player->GetAppliedAuras().size() > 256)
-            return std::nullopt;
+            return {};
         for (auto const& [spell, application] : player->GetAppliedAuras())
         {
             auto const* aura = application ? application->GetBase() : nullptr;
             if (!aura)
-                return std::nullopt;
+                return {};
             auto remaining = aura->GetDuration();
             if (remaining == -1)
                 continue;
             if (remaining <= 0)
-                return std::nullopt;
+                return {};
+            // Fear Ward contributes neither stats nor a damage modifier to
+            // these two normal trash profiles. Retain every other effect.
+            if (smithsOnly && spell == 6346)
+            {
+                auto const* info = aura->GetSpellInfo();
+                if (info && info->Id == spell && info->Effects[0].IsEffect(SPELL_EFFECT_APPLY_AURA) &&
+                    info->Effects[0].ApplyAuraName == SPELL_AURA_MECHANIC_IMMUNITY &&
+                    info->Effects[0].MiscValue == MECHANIC_FEAR && !info->Effects[1].Effect && !info->Effects[2].Effect)
+                    continue;
+            }
             if (static_cast<std::uint32_t>(remaining) < lifetime)
             {
                 lifetime = static_cast<std::uint32_t>(remaining);
@@ -81,12 +91,8 @@ std::optional<std::uint32_t> ObservePartyAuraLifetime(std::span<Player* const> p
             }
         }
     }
-    report.LimitingAuraSpell = id;
-    report.LimitingAuraActor = actor;
-    return std::uint32_t{lifetime};
+    return {id, actor, lifetime};
 }
-
-}  // namespace
 
 Readiness ObservePveUkFrostboltTarget(Player const& caster, Creature& recipient, SpellInfo const& info,
                                       PveReadinessSnapshot const& snapshot)
@@ -695,7 +701,10 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
         }
     if (frame.ProfileId == 574 && frame.ProfileVersion == 1)
     {
-        result.PartyAuraLifetimeMs = ObservePartyAuraLifetime(players, result);
+        auto const window = ObservePveUkAuraWindow(players, false);
+        result.PartyAuraLifetimeMs = window.LifetimeMs;
+        result.LimitingAuraSpell = window.Spell;
+        result.LimitingAuraActor = window.Actor;
         result.OpeningActorControl = Readiness::Ready;
         for (std::size_t index = 0; index < players.size(); ++index)
         {

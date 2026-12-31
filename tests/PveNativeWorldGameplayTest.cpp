@@ -32,6 +32,7 @@
 #include "BattlegroundMgr.h"
 #include "CharacterCache.h"
 #include "CharacterChangeMgr.h"
+#include "CombatManager.h"
 #include "Config.h"
 #include "Creature.h"
 #include "CreatureAI.h"
@@ -94,6 +95,7 @@
 #include "PveRunStatements.h"
 #include "PveUkDrakeDamage.h"
 #include "PveUkPrince.h"
+#include "PveUkShield.h"
 #include "PveWaterPreparation.h"
 #include "QueryCallback.h"
 #include "QuestDef.h"
@@ -2515,6 +2517,25 @@ protected:
         ASSERT_EQ(survivors, 5u);
     }
 
+    static void TraceUkPriestShield(std::ostream& out, Player& tank, ObjectGuid expectedPriest,
+                                    PlayerbotPve::PveUkDrakePull const* pull = nullptr)
+    {
+        auto shield = PlayerbotPve::ObservePveUkShield(tank);
+        if (!shield)
+        {
+            out << ",pws=unknown";
+            return;
+        }
+        out << ",pws=" << shield->Spell << ",pwsOwner=" << shield->Priest
+            << ",pwsAssigned=" << (shield->Priest == expectedPriest.GetRawValue())
+            << ",pwsRemaining=" << shield->Remaining << ",pwsMs=" << shield->DurationMs
+            << ",pwsOtherAbsorbs=" << shield->OtherAbsorbs;
+        // Duration only, relative to this observation. Contact delay and earlier hits remain unknown.
+        if (shield->Spell && pull && pull->Healing && pull->Damage)
+            out << ",pwsTimePastFirstHeal=" << shield->LastsThrough(pull->Healing->FirstHealAtMs)
+                << ",pwsTimePastHorizon=" << shield->LastsThrough(pull->Damage->HorizonMs);
+    }
+
     // Continue the same normal RDF run after the three ordered forge proofs. The owner and
     // ordinary world ticks drive every action. No observer placement, engagement or boss-state writes.
     void CheckNativeOwnedPrince(std::function<bool()> const& updateOwner, std::uint32_t instance)
@@ -2528,6 +2549,7 @@ protected:
         trace << "ms\tevent\tinstance\tboss\tspawn\tentry\thealth\tstate\tactor\tx\ty\tz\tinfo\n";
         ASSERT_TRUE(_combatCapture->Begin("/pve-runtime/owned-prince-packets.tsv", _characters.front(), started));
         ASSERT_TRUE(_priestCapture->Begin("/pve-runtime/owned-prince-priest-packets.tsv", _characters[1], started));
+        std::set<std::uint64_t> previousDrakes;
         ObjectGuid prince;
         std::string_view failure;
         std::uint64_t elapsed = 0, nextSample = 0;
@@ -2607,6 +2629,33 @@ protected:
                 if (living != 5)
                     return fail("party-death");
 
+                // Observe actual contact on every owner update, independently of the slower route samples.
+                std::set<std::uint64_t> activeDrakes;
+                for (auto const& [guid, combat] : tank->GetCombatManager().GetPvECombatRefs())
+                {
+                    auto* unit = combat ? combat->GetOther(tank) : nullptr;
+                    auto* source = unit ? unit->ToCreature() : nullptr;
+                    if (!source || source->GetGUID() != guid || source->FindMap() != map ||
+                        (source->GetEntry() != 24082 && source->GetEntry() != 24083) || !source->IsInCombatWith(tank) ||
+                        !source->GetCreatureData() ||
+                        source->GetCreatureData() != sObjectMgr->GetCreatureData(source->GetSpawnId()) ||
+                        std::none_of(PveUkDrakeSources.begin(), PveUkDrakeSources.end(),
+                                     [&](auto const& entry) {
+                                         return entry.Source.Spawn == source->GetSpawnId() &&
+                                                entry.Source.Entry == source->GetEntry();
+                                     }))
+                        continue;
+                    activeDrakes.insert(guid.GetRawValue());
+                    if (previousDrakes.contains(guid.GetRawValue()))
+                        continue;
+                    row("drake-contact", *tank);
+                    trace << "source=" << guid.GetRawValue() << ",spawn=" << source->GetSpawnId()
+                          << ",entry=" << source->GetEntry() << ",hp=" << tank->GetHealth();
+                    TraceUkPriestShield(trace, *tank, _characters[1]);
+                    trace << std::endl;
+                }
+                previousDrakes.swap(activeDrakes);
+
                 if (state == NOT_STARTED && !engaged)
                 {
                     if (!prince && boss && IsPveUkPrinceSource(*boss, tank->GetPhaseMask()))
@@ -2670,6 +2719,7 @@ protected:
                             trace << ",drake=" << drake.Reason << ",spawn=" << drake.Source.Spawn
                                   << ",blockers=" << drake.Blockers.size() << ",spread=" << bool(drake.Spread)
                                   << ",throw=" << bool(drake.Throw) << ",clear=" << int(drake.PrinceClearance);
+                            TraceUkPriestShield(trace, *tank, _characters[1], drake.Pull ? &*drake.Pull : nullptr);
                             if (auto const& pull = drake.Pull; pull)
                             {
                                 trace << ",admission=" << pull->Admission << ",auraSpell=" << pull->AuraSpell

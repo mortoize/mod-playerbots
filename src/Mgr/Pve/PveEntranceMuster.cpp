@@ -299,6 +299,16 @@ std::optional<PveForgeContactEstimate> ObserveForgeContact(Map& map, PveStagedRu
     estimate.LimitingAuraSpell = report.LimitingAuraSpell;
     estimate.LimitingAuraActor = report.LimitingAuraActor;
     estimate.AuraLifetimeMs = report.PartyAuraLifetimeMs;
+    if (report.LimitingAuraSpell == 6346 && report.PartyAuraLifetimeMs && frame.ProfileId == 574 &&
+        frame.ProfileVersion == 1 && frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL && !targets.empty() &&
+        std::all_of(targets.begin(), targets.end(),
+                    [](auto* unit) { return unit && (unit->GetEntry() == 24078 || unit->GetEntry() == 24080); }))
+    {
+        auto window = ObservePveUkAuraWindow(players, true);
+        estimate.LimitingAuraSpell = window.Spell;
+        estimate.LimitingAuraActor = window.Actor;
+        estimate.AuraLifetimeMs = window.LifetimeMs;
+    }
     estimate.Healing = ForecastPveUkForgeHealing(report, frame, MonotonicNow(), horizon);
     if (!estimate.Healing)
         return estimate;
@@ -315,8 +325,8 @@ std::optional<PveForgeContactEstimate> ObserveForgeContact(Map& map, PveStagedRu
     { return stages.PhysicalStage + stages.FireStageWithCritical; };
     estimate.Budget =
         EvaluatePveForgeBudget(tank->GetHealth(), tank->GetMaxHealth(), total(*initial->Nominal), total(*full->Nominal),
-                               heal.PotentialHealingMinimum, estimate.Damage->State, horizon,
-                               report.PartyAuraLifetimeMs, now - std::min(report.SampledAt, sampled));
+                               heal.PotentialHealingMinimum, estimate.Damage->State, horizon, estimate.AuraLifetimeMs,
+                               now - std::min(report.SampledAt, sampled));
     return estimate;
 }
 
@@ -793,7 +803,7 @@ void UpdatePveEntranceMuster(Map& map)
             }
             auto blocker = capture.Drake ? capture.Drake->Blocker : 0;
             // Report failed admission even if no valid damage window or
-            // wall evidence exists. No extra map query and no per-tick logging.
+            // wall evidence exists. Sample conditional focus only at the same diagnostic cadence.
             if (map.GetId() == 574 && stop.Goal == 1 && !observation && !moving &&
                 (!progress.LastDrakeDiagnostic || current < progress.LastDrakeDiagnostic ||
                  current - progress.LastDrakeDiagnostic >= 5000))
@@ -801,6 +811,32 @@ void UpdatePveEntranceMuster(Map& map)
                 progress.LastDrakeDiagnostic = current;
                 auto const* hall = capture.Drake ? &*capture.Drake : nullptr;
                 auto const* pull = hall && hall->Pull ? &*hall->Pull : nullptr;
+                if (pull && pull->Damage && pull->Stages.size() == 2 && pull->Focus.size() == 2 &&
+                    pull->Stages.front().Guid == blocker && pull->Stages.front().Source.Spawn == pull->Focus.front() &&
+                    pull->Stages.back().Source.Spawn == pull->Focus.back() && capture.Report &&
+                    capture.Report->OpeningPackSource && frame.IsCurrent(MonotonicNow()))
+                {
+                    auto* first = map.GetCreature(ObjectGuid(pull->Stages.front().Guid));
+                    auto* second = map.GetCreature(ObjectGuid(pull->Stages.back().Guid));
+                    Player* tank = nullptr;
+                    for (auto const& ref : map.GetPlayers())
+                        if (auto* p = ref.GetSource(); p && p->GetGUID().GetRawValue() == hall->Tank.Guid)
+                            tank = p;
+                    if (first && second && tank && first->GetSpawnId() == pull->Focus.front() &&
+                        second->GetSpawnId() == pull->Focus.back())
+                    {
+                        auto phase = capture.Report->OpeningPackSource->Phase;
+                        auto exposure = ObservePveUkFocusExposure(*first, *second, *tank, phase, *pull->Damage);
+                        if (exposure)
+                            LOG_DEBUG("playerbots",
+                                      "PvE UK conditional focus instance={} first={} second={} firstMs={} ms={} "
+                                      "firstPressure={} secondPressure={} total={} weighted={} rendTicks={} knocks={}",
+                                      map.GetInstanceId(), first->GetSpawnId(), second->GetSpawnId(), exposure->FirstMs,
+                                      exposure->HorizonMs, exposure->First, exposure->Second,
+                                      exposure->First + exposure->Second, exposure->Weighted.value_or(-1.0),
+                                      exposure->RendTicks, exposure->Knocks);
+                    }
+                }
                 LOG_DEBUG("playerbots",
                           "PvE UK hall instance={} blocker={} entry={} spawn={} route={} observation={} forecast={} "
                           "admission={} ms={} knocks={} wall={} lanes={}",

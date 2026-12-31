@@ -8756,6 +8756,47 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Replay the observed blind approach of the first forge and the World test warrior equipment. Request a closer regroup while retaining all existing movement checks."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK conditional focus timing and remaining priest absorb",
+      "paths": [
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/spell_ranks.sql",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp",
+        "src/server/game/Spells/Auras/SpellAuras.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkDrakeDamage.h",
+        "src/Mgr/Pve/PveUkDrakeDamage.cpp",
+        "src/Mgr/Pve/PveUkShield.h",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "tests/PveDungeonGoalsTest.cpp"
+      ],
+      "behavior": "Measure conditional exposure for a supplied kill order, retaining the second target and Rend tail. Track remaining absorb and expiry separately without spending it twice."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK smith-only lifetime filter",
+      "paths": [
+        "data/sql/base/db_world/smart_scripts.sql",
+        "src/server/game/Spells/SpellInfo.cpp",
+        "src/server/game/Spells/Auras/SpellAuras.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Only omit pure Fear Ward expiry for normal weaponsmith and metalworker pulls. Preserve stat buffs and the general cohort observation."
     }
   ],
   "external_modules_added": [],

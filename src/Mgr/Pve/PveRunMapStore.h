@@ -19,6 +19,8 @@
 #include "PveRunModel.h"
 #include "SupportMageDamageTakenStage.h"
 
+class Player;
+
 namespace PlayerbotPve
 {
 // World-owned instance ownership, independent of living readiness or current map location.
@@ -383,6 +385,16 @@ struct PveOnyxiaTargetMetrics
     std::vector<PveOnyxiaTargetWindow> Healing;
     bool operator==(PveOnyxiaTargetMetrics const&) const = default;
 };
+
+struct PveUkAuraWindow
+{
+    std::uint32_t Spell = 0;
+    std::uint64_t Actor = 0;
+    std::optional<std::uint32_t> LifetimeMs;
+};
+
+// The narrow override is only for the paired normal 24078 and 24080 SmartAI rows.
+PveUkAuraWindow ObservePveUkAuraWindow(std::span<Player* const> players, bool smithsOnly);
 
 struct PveRunMapReadiness
 {

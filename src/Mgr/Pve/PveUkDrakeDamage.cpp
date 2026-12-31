@@ -20,14 +20,64 @@
 #include "Player.h"
 #include "PveNpcCombatInput.h"
 #include "PveUkFirstFloor.h"
+#include "PveUkShield.h"
 #include "SmartAI.h"
 #include "SmartScript.h"
+#include "SpellAuraEffects.h"
+#include "SpellAuras.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "Vehicle.h"
 
 namespace PlayerbotPve
 {
+std::optional<PveUkShield> ObservePveUkShield(Player& tank)
+{
+    if (!tank.IsInWorld() || !tank.IsAlive() || !tank.FindMap() || tank.IsDuringRemoveFromWorld() ||
+        tank.IsBeingTeleported() || tank.GetMapId() != 574 || !tank.GetInstanceId())
+        return std::nullopt;
+
+    // Original first_spell_id 17 from db_world/spell_ranks. The isolated fixture may load
+    // only rank 14, so verify the DBC identity independently of the optional rank chain.
+    constexpr std::array ranks{17u,    592u,   600u,   3747u,  6065u,  6066u,  10898u,
+                               10899u, 10900u, 10901u, 25217u, 25218u, 48065u, 48066u};
+    PveUkShield result;
+    result.Tank = tank.GetGUID().GetRawValue();
+    auto const& effects = tank.GetAuraEffectsByType(SPELL_AURA_SCHOOL_ABSORB);
+    if (!result.Tank || effects.size() > 64)
+        return std::nullopt;
+
+    for (auto const* effect : effects)
+    {
+        if (!effect)
+            return std::nullopt;
+        if (std::find(ranks.begin(), ranks.end(), effect->GetId()) == ranks.end())
+        {
+            ++result.OtherAbsorbs;
+            continue;
+        }
+        auto const* aura = effect->GetBase();
+        auto const* app = aura ? aura->GetApplicationOfTarget(tank.GetGUID()) : nullptr;
+        auto const* info = aura ? aura->GetSpellInfo() : nullptr;
+        // Unit::CalcAbsorbResist changes GetAmount in place after each hit. Never
+        // recalculate base points, multiply by stacks, or combine rank applications.
+        if (result.Spell || !app || app->GetRemoveMode() || !app->HasEffect(EFFECT_0) || aura->IsRemoved() ||
+            aura->GetOwner() != &tank || !aura->GetCasterGUID().IsPlayer() || aura->GetStackAmount() != 1 ||
+            aura->GetDuration() <= 0 || aura->GetDuration() > aura->GetMaxDuration() || effect->GetAmount() <= 0 ||
+            effect->GetEffIndex() != EFFECT_0 || aura->GetEffect(EFFECT_0) != effect || effect->GetMiscValue() != 127 ||
+            !info || info->SpellFamilyName != SPELLFAMILY_PRIEST ||
+            info->Effects[EFFECT_0].Effect != SPELL_EFFECT_APPLY_AURA ||
+            info->Effects[EFFECT_0].ApplyAuraName != SPELL_AURA_SCHOOL_ABSORB)
+            return std::nullopt;
+
+        result.Priest = aura->GetCasterGUID().GetRawValue();
+        result.Spell = effect->GetId();
+        result.Remaining = static_cast<std::uint32_t>(effect->GetAmount());
+        result.DurationMs = static_cast<std::uint32_t>(aura->GetDuration());
+    }
+    return result;
+}
+
 namespace
 {
 bool HallSource(Creature const& source)
@@ -332,6 +382,60 @@ std::optional<PveUkDrakeStage> ObservePveUkDrakeStage(Creature& source, Player& 
             return std::nullopt;
         result.RageSwingOpportunities = 1 + horizon / *reset;
     }
+    return result;
+}
+
+std::optional<PveUkFocusExposure> ObservePveUkFocusExposure(Creature& first, Creature& second, Player& tank,
+                                                            std::uint32_t phase, PveUkForgeDamageEstimate const& damage)
+{
+    auto horizon = damage.HorizonMs;
+    if (first.GetEntry() == second.GetEntry() || !tank.IsStandState() || damage.State != Readiness::Ready ||
+        damage.DefeatAtMs.size() != 2 || !damage.DefeatAtMs.front() || damage.DefeatAtMs.front() >= horizon ||
+        damage.DefeatAtMs.back() != horizon || damage.Damage.size() != 3 ||
+        damage.EnemyHealth != std::uint64_t{first.GetHealth()} + second.GetHealth())
+        return std::nullopt;
+    // Keep handlerPresent=true on both measures, including when the handler falls first.
+    auto a = ObservePveUkDrakeStage(first, tank, phase, damage.DefeatAtMs.front(), true);
+    auto b = ObservePveUkDrakeStage(second, tank, phase, horizon, true);
+    if (!a || !b)
+        return std::nullopt;
+    bool drakeFirst = first.GetEntry() == 24083;
+    auto firstRaw = drakeFirst ? PveUkRageIncoming(*a) : PveUkHandlerIncoming(*a);
+    auto secondRaw = drakeFirst ? PveUkHandlerIncoming(*b) : PveUkRageIncoming(*b);
+    if (!firstRaw || !secondRaw)
+        return std::nullopt;
+    auto const& dragon = drakeFirst ? *a : *b;
+    auto ticks = PveUkFocusRendTicks(dragon.HorizonMs, horizon);
+    if (!ticks || *ticks < dragon.Events.RendTicks)
+        return std::nullopt;
+    PveUkFocusExposure result;
+    result.FirstMs = a->HorizonMs;
+    result.HorizonMs = horizon;
+    result.RendTicks = *ticks;
+    result.Knocks = dragon.Events.Knocks;
+    result.First = *firstRaw - ObservePveUkPressureCorrection(first, tank, *a);
+    result.Second = *secondRaw - ObservePveUkPressureCorrection(second, tank, *b);
+    if (*ticks > dragon.Events.RendTicks)
+    {
+        // A 2-5s exposure can already have an application but no tick yet.
+        auto longStage = ObservePveUkDrakeStage(first, tank, phase, horizon, true);
+        if (!drakeFirst || first.GetSpellModOwner() || !longStage || !longStage->Events.RendTicks ||
+            !longStage->RendBase || longStage->RendBase % longStage->Events.RendTicks ||
+            *ticks > longStage->Events.RendTicks)
+            return std::nullopt;
+        auto tick = longStage->RendBase / longStage->Events.RendTicks;
+        if (dragon.RendBase != tick * dragon.Events.RendTicks)
+            return std::nullopt;
+        // SpellAuraEffects.cpp: CalcPeriodicCritChance = zero for this unowned NPC.
+        result.First += double(tick) * (*ticks - dragon.Events.RendTicks);
+    }
+    if (!std::isfinite(result.First) || !std::isfinite(result.Second) || result.First <= 0 || result.Second <= 0)
+        return std::nullopt;
+    auto left = ObservePveUkWhiteTable(first, tank, *a);
+    auto right = ObservePveUkWhiteTable(second, tank, *b);
+    if (left && right && left->AdjustedWhite <= result.First && right->AdjustedWhite <= result.Second)
+        result.Weighted = result.First + result.Second - left->AdjustedWhite - right->AdjustedWhite +
+                          left->WeightedWhite + right->WeightedWhite;
     return result;
 }
 

@@ -131,6 +131,7 @@
 #include "PveUkMetalworkerPotential.h"
 #include "PveUkMetalworkerWindow.h"
 #include "PveUkPrince.h"
+#include "PveUkShield.h"
 #include "PveUkSunderArmorPotential.h"
 #include "PveUkWeaponsmithWindow.h"
 #include "PveWaterPreparation.h"
@@ -1004,6 +1005,8 @@ public:
             }
             catalogSpells.insert(areaSpells.begin(), areaSpells.end());
         }
+        if (std::getenv("PLAYERBOTS_NATIVE_UK_DRAKE_DAMAGE_TEST"))
+            catalogSpells.insert({48066, 6788});  // Original Power Word: Shield rank 14 and Weakened Soul.
         if (std::getenv("PLAYERBOTS_NATIVE_SCALING_INPUT_TEST"))
         {
             auto ranks = WorldDatabase.Query("SELECT spell_id FROM spell_ranks WHERE first_spell_id=7294");
@@ -8090,6 +8093,103 @@ protected:
         RecordProperty("native_drake_pickup_spell", 355);
     }
 
+    void CheckUkDrakePriestShield(NativeUkPopulation& scene)
+    {
+        auto* drake = scene.Find(125953);
+        ASSERT_TRUE(drake && drake->GetEntry() == 24083);
+        auto const* info = sSpellMgr->GetSpellInfo(48066);
+        ASSERT_TRUE(info && info->Effects[EFFECT_0].ApplyAuraName == SPELL_AURA_SCHOOL_ABSORB);
+        for (unsigned index = 0; index < 4; ++index)
+        {
+            auto* p = CreateTestPlayer(989970 + index);
+            p->RemoveFromWorld();
+            p->ResetMap();
+            p->SetMap(_map.get());
+            p->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+            p->SetRaceForTest(RACE_HUMAN);
+            p->SetByteValue(UNIT_FIELD_BYTES_0, 1, index % 2 ? CLASS_PRIEST : CLASS_WARRIOR);
+            p->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+            p->SetLevel(80);
+            p->SetMaxHealth(100000);
+            p->SetHealth(100000);
+            p->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            p->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            p->SetObjectScale(1.0f);
+            p->Relocate(drake->GetPositionX() + 2.0f + index, drake->GetPositionY(), drake->GetPositionZ(), 0.0f);
+            _map->InsertFixtureObject<Player>(*p);
+            p->AddToWorld();
+            p->GetMapRef().link(_map.get(), p);
+            ObjectAccessor::AddObject<Player>(p);
+            p->GetMotionMaster()->Initialize();
+            _supportPlayers.push_back(p);
+            if (index % 2)
+            {
+                p->setPowerType(POWER_MANA);
+                p->SetCreateMana(3863);
+                p->SetMaxPower(POWER_MANA, 10000);
+                p->SetPower(POWER_MANA, 10000);
+                p->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+                ASSERT_TRUE(p->addSpell(48066, SPEC_MASK_ALL, true));
+            }
+        }
+        _player = static_cast<TestPlayer*>(_supportPlayers.front());
+        _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
+        for (auto* p : _supportPlayers)
+            p->SetGroup(_supportGroup.get(), 0);
+
+        // Independent supplied pairs avoid any cooldown reset or manual aura change.
+        for (unsigned i : {0u, 2u})
+        {
+            auto* tank = _supportPlayers.at(i);
+            auto* priest = _supportPlayers.at(i + 1);
+            auto absent = ObservePveUkShield(*tank);
+            ASSERT_TRUE(absent && !absent->Spell);
+            auto mana = priest->GetPower(POWER_MANA);
+            ASSERT_EQ(priest->CastSpell(tank, 48066, TRIGGERED_NONE), SPELL_CAST_OK);
+            ASSERT_LT(priest->GetPower(POWER_MANA), mana);
+            auto first = ObservePveUkShield(*tank);
+            ASSERT_TRUE(first);
+            ASSERT_EQ(first->Priest, priest->GetGUID().GetRawValue());
+            ASSERT_EQ(first->Tank, tank->GetGUID().GetRawValue());
+            ASSERT_EQ(first->Spell, 48066u);
+            ASSERT_EQ(first->OtherAbsorbs, 0u);
+            ASSERT_GT(first->Remaining, 100u);
+            ASSERT_GT(first->DurationMs, 1000u);
+            if (i)
+            {
+                NativeSupportSpellTick::Update(*tank, first->DurationMs - 1);
+                auto last = ObservePveUkShield(*tank);
+                ASSERT_TRUE(last);
+                EXPECT_EQ(last->DurationMs, 1u);
+                EXPECT_EQ(last->Remaining, first->Remaining);
+                NativeSupportSpellTick::Update(*tank, 1);
+                EXPECT_FALSE(tank->HasAura(48066));
+            }
+            else
+            {
+                DamageInfo partial(drake, tank, 100, nullptr, SPELL_SCHOOL_MASK_NORMAL, DIRECT_DAMAGE);
+                Unit::CalcAbsorbResist(partial);
+                ASSERT_EQ(partial.GetAbsorb(), 100u);
+                ASSERT_EQ(partial.GetDamage(), 0u);
+                auto left = ObservePveUkShield(*tank);
+                ASSERT_TRUE(left);
+                EXPECT_EQ(left->Remaining, first->Remaining - partial.GetAbsorb());
+                EXPECT_EQ(left->DurationMs, first->DurationMs);
+                DamageInfo finalHit(drake, tank, left->Remaining + 17, nullptr, SPELL_SCHOOL_MASK_NORMAL,
+                                    DIRECT_DAMAGE);
+                Unit::CalcAbsorbResist(finalHit);
+                EXPECT_EQ(finalHit.GetAbsorb(), left->Remaining);
+                EXPECT_EQ(finalHit.GetDamage(), 17u);
+                EXPECT_FALSE(tank->HasAura(48066));
+                RecordProperty("native_uk_pws_initial", static_cast<int>(first->Remaining));
+                RecordProperty("native_uk_pws_after_hit", static_cast<int>(left->Remaining));
+                RecordProperty("native_uk_pws_duration_ms", static_cast<int>(first->DurationMs));
+            }
+            auto after = ObservePveUkShield(*tank);
+            ASSERT_TRUE(after && !after->Spell && !after->Remaining);
+        }
+    }
+
     void CheckUkDrakeHall(NativeUkPopulation& scene, std::uint8_t difficulty)
     {
         // Original active rows (event/pool rows already excluded by NativeUkPopulation).
@@ -8356,6 +8456,54 @@ protected:
                            std::to_string(geared - white + dt->WeightedWhite + ht->WeightedWhite));
             RecordProperty("native_uk_kit_breath", std::to_string(gearedDrake->FireStage));
             RecordProperty("native_uk_kit_rend", std::to_string(gearedDrake->RendBase));
+            // Equipped native tank and live NPC health. This fixture has no three real
+            // mages. Supply the same 12 + 6 volley stress case in both orders, calibrated
+            // to world56's total 40080 ms. These are not measured mage cast parameters.
+            std::array<PveUkOpeningDamageContribution, 3> sample{};
+            for (std::size_t i = 0; i < sample.size(); ++i)
+            {
+                sample[i].Caster = {90001 + i, 3, 5, false};
+                sample[i].LearnedSpell = 42842;
+                sample[i].Input = {1, 1000, 15000, 15000, Readiness::Ready, 350, 2060, 1500, 0, 0};
+            }
+            auto fixtureTarget = [](Creature& source, unsigned rounds)
+            {
+                auto hp = source.GetHealth();
+                auto bolt = (hp * 5 + 12 * rounds - 1) / (12 * rounds);
+                return PveUkForgeDamageTarget{source.GetGUID().GetRawValue(), hp, {bolt, bolt, bolt}};
+            };
+            std::array order{fixtureTarget(*drake, 12), fixtureTarget(*handler, 6)};
+            for (bool dragonFirst : {true, false})
+            {
+                if (!dragonFirst)
+                    std::swap(order[0], order[1]);
+                auto forecast = EstimatePveUkForgeDamage(sample, order);
+                ASSERT_TRUE(forecast);
+                ASSERT_EQ(forecast->State, Readiness::Ready);
+                ASSERT_EQ(forecast->HorizonMs, 40080u);
+                auto& first = dragonFirst ? *drake : *handler;
+                auto& second = dragonFirst ? *handler : *drake;
+                auto exposure = ObservePveUkFocusExposure(first, second, *_player, 1, *forecast);
+                ASSERT_TRUE(exposure && exposure->Weighted);
+                EXPECT_EQ(exposure->FirstMs, dragonFirst ? 27720u : 15360u);
+                EXPECT_EQ(exposure->RendTicks, dragonFirst ? 10u : 12u);
+                EXPECT_EQ(exposure->Knocks, dragonFirst ? 4u : 6u);
+                auto secondRaw = dragonFirst ? PveUkHandlerIncoming(*gearedHandler) : PveUkRageIncoming(*gearedDrake);
+                ASSERT_TRUE(secondRaw);
+                auto const& fullStage = dragonFirst ? *gearedHandler : *gearedDrake;
+                EXPECT_EQ(exposure->Second, *secondRaw - ObservePveUkPressureCorrection(second, *_player, fullStage));
+                EXPECT_LT(exposure->First + exposure->Second, geared);
+                EXPECT_GT(*exposure->Weighted, 0.0);
+                EXPECT_LE(*exposure->Weighted, exposure->First + exposure->Second);
+                auto key = std::string("native_uk_kit_focus_") + std::to_string(first.GetSpawnId());
+                RecordProperty(key + "_first_ms", int(exposure->FirstMs));
+                RecordProperty(key + "_corrected", std::to_string(exposure->First + exposure->Second));
+                RecordProperty(key + "_weighted", std::to_string(*exposure->Weighted));
+                RecordProperty(key + "_rend_ticks", int(exposure->RendTicks));
+                RecordProperty(key + "_knocks", int(exposure->Knocks));
+                forecast->DefeatAtMs.front() = forecast->HorizonMs;
+                EXPECT_FALSE(ObservePveUkFocusExposure(first, second, *_player, 1, *forecast));
+            }
         }
         else if (difficulty != DUNGEON_DIFFICULTY_NORMAL)
             EXPECT_FALSE(IsPveUkDrakeDamageSource(*drake, 1));
@@ -8486,6 +8634,11 @@ protected:
         ASSERT_TRUE(_map->GetMapCollisionData().GetMMapData().GetNavMesh());
         ASSERT_TRUE(_map->GetMapCollisionData().GetStaticTreeSharedPtr());
         ASSERT_NO_FATAL_FAILURE(scene.Spawn(*_map));
+        if (assistance == 7)
+        {
+            ASSERT_NO_FATAL_FAILURE(CheckUkDrakePriestShield(scene));
+            return;
+        }
         if (assistance == 6)
         {
             ASSERT_NO_FATAL_FAILURE(CheckUkDrakeHall(scene, difficulty));
@@ -15942,6 +16095,27 @@ TEST_F(PveNativeEncounterDatabaseTest, AssignedNativeDivineSacrificeKeepsItsDama
     CheckNativeDivineSacrifice(true);
 }
 
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkOnlyNormalSmithsIgnorePureFearWardLifetime)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+    auto* ward = _player->AddAura(6346, _player);
+    ASSERT_TRUE(ward);
+    ward->SetDuration(150);
+    auto* stat = _player->AddAura(47440, _player);
+    ASSERT_TRUE(stat);
+    stat->SetDuration(15000);
+    auto ordinary = ObservePveUkAuraWindow(_supportPlayers, false);
+    auto smiths = ObservePveUkAuraWindow(_supportPlayers, true);
+    EXPECT_EQ(ordinary.Spell, 6346u);
+    EXPECT_EQ(ordinary.LifetimeMs, 150u);
+    EXPECT_EQ(smiths.Spell, 47440u);
+    EXPECT_EQ(smiths.LifetimeMs, 15000u);
+    EXPECT_EQ(smiths.Actor, _player->GetGUID().GetRawValue());
+    EXPECT_FALSE(ObservePveUkAuraWindow(std::span{_supportPlayers}.first(4), true).LifetimeMs);
+    _player->RemoveAurasDueToSpell(6346);
+    _player->RemoveAurasDueToSpell(47440);
+}
+
 TEST_F(PveNativeEncounterDatabaseTest, NativeHumanDivineSacrificeBlocksOnlyCoveredClassRedirect)
 {
     ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
@@ -20110,6 +20284,13 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalForgeUsesNativeDelayedAndPe
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkHeroicForgeUsesNativeDelayedAndPeriodicAssistance)
 {
     CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_HEROIC, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalDrakePriestShieldConsumesOrExpiresWithoutAdmission)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_UK_DRAKE_DAMAGE_TEST"))
+        GTEST_SKIP() << "Requires the isolated original drake and shield fixture";
+    CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_NORMAL, 7);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalDrakeHallUsesHandlerRageAndMeleeFrontal)

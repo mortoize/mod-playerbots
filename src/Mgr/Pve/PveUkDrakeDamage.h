@@ -300,6 +300,34 @@ inline std::uint32_t PveUkHandlerThrowLimit(std::uint32_t horizon, std::uint32_t
 // Correction to a validated, doubled pressure sample from this map tick.
 double ObservePveUkPressureCorrection(Creature& source, Player& tank, PveUkDrakeStage const& stage);
 
+// Diagnostics only. An assumed death cannot grant a pull or modify the full-window budget.
+// utgarde_keep.cpp: earliest Rend at 2 s and every 15 s. Keep all five possible ticks
+// from each application up to the report horizon, including ticks after the assumed death.
+inline std::optional<unsigned> PveUkFocusRendTicks(unsigned aliveMs, unsigned horizonMs)
+{
+    if (!aliveMs || aliveMs > horizonMs || horizonMs > 120000)
+        return std::nullopt;
+    unsigned ticks = 0;
+    for (unsigned cast = 2000; cast <= aliveMs; cast += 15000)
+        ticks += std::min(5u, (horizonMs - cast) / 3000u);
+    return ticks;
+}
+
+struct PveUkFocusExposure
+{
+    std::uint32_t FirstMs = 0;
+    std::uint32_t HorizonMs = 0;
+    unsigned RendTicks = 0;
+    unsigned Knocks = 0;
+    double First = 0;
+    double Second = 0;
+    std::optional<double> Weighted;
+};
+
+std::optional<PveUkFocusExposure> ObservePveUkFocusExposure(Creature& first, Creature& second, Player& tank,
+                                                            std::uint32_t phase,
+                                                            PveUkForgeDamageEstimate const& damage);
+
 // Only the native helper of the rejected caller. A second direct obstacle
 // farther along the route is not permission to start an additional fight.
 inline std::optional<std::uint64_t> PveUkMixedHelper(std::span<PveUkDrakePresence const> scene, std::uint64_t caller,
