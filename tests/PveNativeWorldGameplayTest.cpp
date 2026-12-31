@@ -2360,6 +2360,14 @@ protected:
                                   << ",reserve=" << forge.Budget.AfterReserve << ",spawns=";
                             for (auto spawn : forge.Spawns)
                                 trace << spawn << '/';
+                            if (forge.Damage)
+                            {
+                                trace << ",enemyHp=" << forge.Damage->EnemyHealth << ",magePlan=";
+                                for (auto const& row : forge.Damage->Damage)
+                                    trace << row.Caster.Guid << ':' << row.LearnedSpell << ':' << row.MinimumDamage
+                                          << ':' << row.FirstDamageAtMs << ':' << row.IntervalMs << ':'
+                                          << row.PlannedCasts << ':' << row.PlannedMana << '/';
+                            }
                         }
                     }
                     trace << '\n';

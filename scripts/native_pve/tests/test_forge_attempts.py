@@ -23,9 +23,56 @@ class ForgeAttemptTest(unittest.TestCase):
     def measure(self):
         return match(self.rows, self.events, self.roles, 1)['matched']
 
+    def bolt(self, ms=1550, actor=3, target=99, overkill=100):
+        self.events.append(dict(milliseconds=ms, recipient=1, source=actor, target=target,
+                                spell=42842, kind='spell_damage', amount=800, overkill=overkill))
+
+    def test_effective_frostbolt_window(self):
+        self.rows[0]['info'] = self.rows[0]['info'].replace('8000', '1000')
+        self.bolt(1049)
+        self.bolt(1051, actor=1)
+        self.bolt(1052, target=100)
+        self.bolt()
+        self.bolt(1800, actor=4)
+        self.bolt(2050, actor=5)
+        self.bolt(2051, actor=5)
+        window = self.measure()[0]['frostbolt_window']
+        self.assertIsNone(window['forecast'])
+        self.assertEqual(window['logged_effective'], 2100)
+        self.assertEqual(window['all_mages_first_hit_across_pack_ms'], 1000)
+        self.assertEqual(window['targets']['99']['actors']['3'],
+                         dict(hits=1, first_ms=500, last_ms=500, effective=700, overkill=100))
+
+    def test_target_death_censors_late_logs(self):
+        self.rows.insert(2, dict(ms=1060, event='engaged', guid=100, spawn=125905, entry=24079))
+        self.rows.insert(-2, dict(ms=1500, event='death', guid=100, spawn=125905, health=0))
+        self.rows[0]['info'] = self.rows[0]['info'].replace('125904/', '125904/125905/')
+        self.bolt(1501, target=100)
+        self.bolt(1500, target=100, actor=4)
+        self.bolt(1800, actor=5, overkill=800)
+        window = self.measure()[0]['frostbolt_window']
+        self.assertEqual(window['logged_effective'], 700)
+        self.assertIsNone(window['targets']['100']['actors']['3'])
+        self.assertIsNone(window['all_mages_first_hit_across_pack_ms'])
+
+    def test_invalid_frostbolt_overkill(self):
+        self.bolt(overkill=801)
+        with self.assertRaisesRegex(ValueError, 'overkill'):
+            self.measure()
+
+    def test_planned_inflight_is_not_a_landing(self):
+        self.rows[0]['info'] += ',enemyHp=4000,magePlan=' + ''.join(
+            f'{a}:42842:900:5600:2400:3:1500/' for a in (3, 4, 5))
+        window = self.measure()[0]['frostbolt_window']
+        self.assertEqual(window['forecast']['actors']['4']['forecast_landings'], 2)
+        self.assertIsNone(window['logged_effective'])
+        self.rows[0]['info'] = self.rows[0]['info'].replace('5:42842', '4:42842')
+        with self.assertRaisesRegex(ValueError, 'different mage plan'):
+            self.measure()
+
     def test_exact_observed_effects_only(self):
         self.events += [dict(milliseconds=2000, recipient=1, source=3, target=99, spell=42842,
-                             kind='spell_damage', amount=812),
+                             kind='spell_damage', amount=812, overkill=0),
                         dict(milliseconds=2010, recipient=1, source=2, target=1, spell=48071,
                              kind='spell_heal', amount=1800, effective=1140)]
         result, = self.measure()

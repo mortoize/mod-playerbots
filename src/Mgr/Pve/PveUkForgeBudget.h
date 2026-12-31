@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <string_view>
 
 #include "PveOrderedPackGoals.h"
@@ -34,6 +35,30 @@ struct PveForgePullWindow
 // Noncombat regroup has no boss, contact, spell or pull semantics. It must
 // never become a shared destination for the other four actors.
 inline constexpr std::uint16_t PveForgeRegroupGoal = 8;
+// A five-yard worker exit leaves seven yards of the shared twelve-yard
+// path budget. Close the formation before trying to round the first corner.
+inline bool PveFirstForgeCorner(std::array<float, 3> tank, float gap, float tankToGoal, float memberToGoal)
+{
+    return tank[0] >= 250 && tank[0] <= 270 && tank[1] >= -58 && tank[1] <= -35 && tank[2] >= 24 && tank[2] <= 25 &&
+           gap > 7 && gap <= 35 && std::isfinite(tankToGoal) && std::isfinite(memberToGoal) && tankToGoal > 0 &&
+           memberToGoal > tankToGoal;
+}
+
+// If the direct approach clips a worker margin, try two short planar
+// alternatives. Neither grants movement without a native path and clearance.
+inline constexpr std::array<float, 6> PveForgeOffsets{-1.0f, -2.0f, -3.0f, 1.0f, 2.0f, 3.0f};
+inline std::optional<std::array<float, 3>> PveForgeSideStep(std::array<float, 3> start, std::array<float, 3> tank,
+                                                            unsigned side)
+{
+    float dx = tank[0] - start[0], dy = tank[1] - start[1];
+    float gap = std::hypot(dx, dy);
+    if (side >= PveForgeOffsets.size() || !std::isfinite(gap) || gap <= 10 || gap > 35 || !std::isfinite(start[2]) ||
+        !std::isfinite(tank[2]) || std::abs(tank[2] - start[2]) > 0.75f)
+        return {};
+    float lateral = PveForgeOffsets[side];
+    return std::array{start[0] + (3 * dx - lateral * dy) / gap, start[1] + (3 * dy + lateral * dx) / gap, start[2]};
+}
+
 inline bool PveForgeTrailingSupport(float separation, float tankToGoal, float memberToGoal, float elevation = 0)
 {
     // At the first forge ramp, a six-yard advance by the tank can put the shared destination

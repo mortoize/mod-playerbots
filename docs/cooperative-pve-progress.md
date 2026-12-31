@@ -1,10 +1,10 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2026-12-31 00:45 UTC
+Frissítve 2026-12-31 00:58 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1451 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba, nyolc Onyxia-próba, két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A húsz Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1452 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba, nyolc Onyxia-próba, két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 24 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -227,6 +227,14 @@ A világteszt a lezárt harcok után a ténylegesen kiírt csomag- és útvonaln
 A már alkalmas jelöltekből a szabad sebzőhelyekre előnyt kap a Misdirection és a Tricks of the Trade egy-egy használója, 25 főnél lehetőség szerint tartalékkal. A kötelező szerepek és az egyéb képességek lefedése megmarad. A periódikus statisztika külön jelzi a tankot, gyógyítót, sebzőt, egyéb szerepet és az ismeretlen kiosztást. A besoroláshoz egyező aktuális karakter, munkamenet, csapat, térkép, példány és nehézség kell.
 
 Az első 25 fős Onyxia-összehasonlításban 271,5 tankfenyegetés után az őr EVADE állapotba került, a cél és a fenyegetés eltűnt. Az ismétlés sikeres volt, az eredeti hibát külön megőriztük. Az ötfős UK-futásban a 125895-ös munkásnál 150 másodpercig mindenki állt, 389 rálátási elutasítással. Az izolált próbát leállítottuk, mind az öt karakter élt. Ez a futás sikertelen.
+
+## Az első műhely kanyarja és a felszerelt raidtank
+
+A 125895-ös munkás mellett feljegyzett ötfős helyzetben az első 4,24 yardos kerülőpont járhatatlan volt. A hat rövid jelölt közül a módosított első 3,16 yardos útvonal tartotta a munkástól mért távolodást. Öt felzárkózó lépés után a gyógyító és a három mágus is elérte a kanyart legfeljebb 12 yardos natív úton. Ez a pálya geometriáját ellenőrzi. Az aktív ellenségek és a járőrök vizsgálata minden lépés előtt külön fut.
+
+Az Onyxia előtti őrnél a tank hat eredeti tárggyal 9531 helyett 16 361 maximális életerőt és 226 helyett 16 225 páncélt kapott. Mindkét létszámnál túlélte a mérést. Tíz főnél a dobás célt tévesztett, 25 főnél 349-et sebzett. A szándékosan korai összehasonlító Frostbolt 901 és 941 fenyegetéssel mindkétszer átvette az őrt. A varázslatrangok hiányos tesztadata miatt ebből még nem állapítható meg, hogy a tiltást önmagában a fenyegetési határ okozta-e.
+
+A műhelyharcok naplója mostantól mágusonként tartalmazza a célzott lövések, a mana és az időzítés tervét. A kiértékelés a tank találatától a célpont haláláig vagy a tervezett időhatárig számol, a célpont fennmaradó életerejét meghaladó sebzést levonja.
 
 ## Ötfős és raidcsapatok
 

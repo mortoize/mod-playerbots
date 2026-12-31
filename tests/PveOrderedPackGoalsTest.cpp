@@ -107,6 +107,26 @@ TEST(PveOrderedPackGoalsTest, RegroupRequiresSameIdleObstructionAndBacksOffAfter
     EXPECT_FALSE(probe.Due(9600, 4, 5, 0, "member-state-or-health", true));
 }
 
+TEST(PveOrderedPackGoalsTest, FirstForgeSidestepClosesOnTankWithoutCuttingTheCorner)
+{
+    std::array start{245.772f, -38.0487f, 24.6786f}, tank{259.631f, -50.8263f, 24.6786f};
+    EXPECT_TRUE(PveFirstForgeCorner(tank, 8.52f, 90, 98));
+    EXPECT_FALSE(PveFirstForgeCorner(tank, 7, 90, 98));
+    EXPECT_FALSE(PveFirstForgeCorner(tank, 8.52f, 98, 90));
+    EXPECT_FALSE(PveFirstForgeCorner({300, -50, 24}, 8.52f, 90, 98));
+    auto exit = PveForgeSideStep(start, tank, 0);
+    ASSERT_TRUE(exit);
+    EXPECT_LT(std::hypot((*exit)[0] - tank[0], (*exit)[1] - tank[1]), 17.0f);
+    EXPECT_TRUE(PveForgeOutwardRegroup({254.023f, -27.6519f, 24.7646f}, 10, start, std::array{start, *exit}));
+    EXPECT_FALSE(PveForgeSideStep(start, tank, PveForgeOffsets.size()));
+    EXPECT_FALSE(PveForgeSideStep(start, start, 0));
+    tank[2] += 1;
+    EXPECT_FALSE(PveForgeSideStep(start, tank, 0));
+    tank[0] += 40;
+    tank[2] = start[2];
+    EXPECT_FALSE(PveForgeSideStep(start, tank, 0));
+}
+
 TEST(PveOrderedPackGoalsTest, TrailingMageMayLeaveTheStationaryWorkerMarginWithoutClosing)
 {
     using Point = std::array<float, 3>;

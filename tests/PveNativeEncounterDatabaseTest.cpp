@@ -2134,6 +2134,47 @@ protected:
         EXPECT_FALSE(ObservePveWarderExposure(*tank, enemy, _supportPlayers, 10001));
     }
 
+    void EquipWarderRaidTank(Player& tank)
+    {
+        // Original ilvl 200 plate and shield in the isolated db_world fixture. The sword remains
+        // unchanged. Stats, armor mitigation, defense, crit rolls and threat use normal core rules.
+        auto const originalHealth = tank.GetMaxHealth();
+        auto const originalArmor = tank.GetArmor();
+        tank.SetSkill(SKILL_PLATE_MAIL, 0, 1, 1);
+        tank.SetSkill(SKILL_SHIELD, 0, 400, 400);
+        tank.SetSkill(SKILL_DEFENSE, 0, 400, 400);
+        constexpr std::array<std::pair<std::uint8_t, std::uint32_t>, 6> gear{{
+            {EQUIPMENT_SLOT_HEAD, 41387},
+            {EQUIPMENT_SLOT_CHEST, 37658},
+            {EQUIPMENT_SLOT_LEGS, 47171},
+            {EQUIPMENT_SLOT_FEET, 41392},
+            {EQUIPMENT_SLOT_WRISTS, 37620},
+            {EQUIPMENT_SLOT_OFFHAND, 43085},
+        }};
+        for (auto [slot, id] : gear)
+        {
+            auto const* info = sObjectMgr->GetItemTemplate(id);
+            ASSERT_TRUE(info) << id;
+            ASSERT_EQ(info->ItemLevel, 200u);
+            ASSERT_GT(info->Armor, 0u);
+            std::uint16_t dest = 0;
+            ASSERT_EQ(tank.CanEquipNewItem(slot, dest, id, false), EQUIP_ERR_OK) << id;
+            auto* equipped = tank.EquipNewItem(dest, id, true);
+            ASSERT_TRUE(equipped) << id;
+            ASSERT_EQ(tank.GetItemByPos(INVENTORY_SLOT_BAG_0, slot), equipped);
+        }
+        ASSERT_TRUE(tank.UpdateAllStats());
+        ASSERT_GT(tank.GetMaxHealth(), originalHealth);
+        ASSERT_GT(tank.GetArmor(), originalArmor);
+        ASSERT_GE(tank.GetDefenseSkillValue(), 400u);
+        RecordProperty("native_warder_tank_unarmored_health", static_cast<int>(originalHealth));
+        RecordProperty("native_warder_tank_unarmored_armor", static_cast<int>(originalArmor));
+        RecordProperty("native_warder_tank_equipped_health", static_cast<int>(tank.GetMaxHealth()));
+        RecordProperty("native_warder_tank_equipped_armor", static_cast<int>(tank.GetArmor()));
+        RecordProperty("native_warder_tank_defense", static_cast<int>(tank.GetDefenseSkillValue()));
+        RecordProperty("native_warder_tank_attack_power", std::to_string(tank.GetTotalAttackPowerValue(BASE_ATTACK)));
+    }
+
     void CheckWarderRaidBolt(Creature& enemy, std::function<void()> const& advance)
     {
         auto* tank = _supportPlayers.front();
@@ -2183,12 +2224,35 @@ protected:
         WarderBoltImpact::Impacts.clear();
         // One deliberately unguarded fixture shot also measures the unsafe outcome after a missed throw.
         // This is not a production move or permission to fire. All actors stay at their supplied positions.
+        unsigned clockMs = 0;
+        unsigned deathMs = 0;
+        unsigned evadeMs = 0;
+        unsigned lostMs = 0;
+        auto const initialTankThreat = ledger.GetThreat(tank);
+        auto const initialHealth = tank->GetHealth();
+        ASSERT_GT(initialHealth, 0u);
+        ASSERT_FALSE(enemy.IsEvadingAttacks());
+        RecordProperty("native_warder_bolt_initial_tank_health", static_cast<int>(initialHealth));
+        auto observe = [&]
+        {
+            advance();
+            clockMs += 25;
+            if (!deathMs && !tank->IsAlive())
+                deathMs = clockMs;
+            if (!evadeMs && enemy.IsEvadingAttacks())
+                evadeMs = clockMs;
+            if (!lostMs && initialTankThreat > 0 && !ledger.GetLastVictim())
+                lostMs = clockMs;
+        };
         auto result = mage->CastSpell(&enemy, info->Id, TRIGGERED_NONE);
         RecordProperty("native_warder_bolt_attempt", static_cast<int>(result));
         ASSERT_EQ(static_cast<unsigned>(result), static_cast<unsigned>(SPELL_CAST_OK));
         unsigned elapsed = 0;
         for (; elapsed < 6000 && launches.empty(); elapsed += 25)
-            advance();
+            observe();
+        RecordProperty("native_warder_bolt_launch_tank_health", static_cast<int>(tank->GetHealth()));
+        RecordProperty("native_warder_bolt_launch_tank_threat", std::to_string(ledger.GetThreat(tank)));
+        RecordProperty("native_warder_bolt_launch_evading", enemy.IsEvadingAttacks() ? 1 : 0);
         ASSERT_EQ(launches.size(), 1u) << "elapsed=" << elapsed << " range=" << mage->GetExactDist(&enemy);
         auto const bolt = launches.front();
         ASSERT_EQ(bolt.Caster, mage->GetGUID());
@@ -2207,7 +2271,15 @@ protected:
         RecordProperty("native_warder_bolt_roll", static_cast<int>(bolt.Roll));
         unsigned flight = 0;
         for (; flight < bolt.Delay + 150 && WarderBoltImpact::Impacts.empty(); flight += 25)
-            advance();
+            observe();
+        RecordProperty("native_warder_bolt_tank_death_ms", static_cast<int>(deathMs));
+        RecordProperty("native_warder_bolt_victim_lost_ms", static_cast<int>(lostMs));
+        RecordProperty("native_warder_bolt_evade_ms", static_cast<int>(evadeMs));
+        RecordProperty("native_warder_bolt_final_tank_health", static_cast<int>(tank->GetHealth()));
+        EXPECT_EQ(deathMs, 0u);
+        EXPECT_EQ(lostMs, 0u);
+        EXPECT_EQ(evadeMs, 0u);
+        EXPECT_EQ(healersInRange(), expectedHealers);
         ASSERT_EQ(WarderBoltImpact::Impacts.size(), 1u);
         auto const impact = WarderBoltImpact::Impacts.front();
         ASSERT_EQ(impact.Caster, bolt.Caster);
@@ -2227,6 +2299,8 @@ protected:
         ASSERT_TRUE(std::isfinite(after));
         ASSERT_TRUE(std::isfinite(tankThreat));
         RecordProperty("native_warder_bolt_after_threat", std::to_string(after));
+        if (initialTankThreat > 0)
+            EXPECT_FLOAT_EQ(tankThreat, initialTankThreat);
         RecordProperty("native_warder_bolt_after_tank_threat", std::to_string(tankThreat));
         recordGuid("native_warder_bolt_after_victim", victim);
         recordGuid("native_warder_bolt_ai_victim", enemy.GetVictim());
@@ -2280,7 +2354,6 @@ protected:
         EXPECT_EQ(tank->GetCreateHealth(), 8121u);
         EXPECT_EQ(tank->GetCreateStat(STAT_STRENGTH), 174);
         tank->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
-        tank->SetFullHealth();
         tank->SetRaidDifficulty(static_cast<Difficulty>(difficulty));
         tank->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
         tank->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
@@ -2290,6 +2363,9 @@ protected:
         ASSERT_EQ(tank->CanEquipNewItem(EQUIPMENT_SLOT_MAINHAND, dest, 25, false), EQUIP_ERR_OK);
         ASSERT_TRUE(tank->EquipNewItem(dest, 25, true));
         ASSERT_TRUE(tank->HasMainhandWeaponForAttack());
+        if (raid)
+            ASSERT_NO_FATAL_FAILURE(EquipWarderRaidTank(*tank));
+        tank->SetFullHealth();
         // Single supplied entry position. After this point only the core
         // advances actors. No raid authorization or scripted boss state.
         tank->Relocate(landing->target_X, landing->target_Y, landing->target_Z, landing->target_Orientation);
@@ -4183,6 +4259,62 @@ protected:
             }
             EXPECT_GT(exits, 0u);
             RecordProperty("native_uk_forge_worker_exit_paths", exits);
+            {
+                std::array start{245.772f, -38.0487f, 24.6786f}, lead{259.631f, -50.8263f, 24.6786f};
+                _player->Relocate(start[0], start[1], start[2], 0);
+                std::optional<PveGroundPathObservation> step;
+                PveGroundPathDiagnostic report;
+                std::ostringstream blocked;
+                for (unsigned side = 0; side < PveForgeOffsets.size(); ++side)
+                {
+                    auto q = PveForgeSideStep(start, lead, side);
+                    ASSERT_TRUE(q);
+                    (*q)[2] = _map->GetHeight(_player->GetPhaseMask(), (*q)[0], (*q)[1], start[2] + 2, true, 4);
+                    auto path = ObservePveLivingRouteStep(*_player, *q, &report);
+                    if (path && std::abs((*q)[2] - start[2]) <= 0.75f &&
+                        PveForgeOutwardRegroup(worker, 10, start, path->Points))
+                    {
+                        step = std::move(path);
+                        RecordProperty("native_uk_worker_exit_index", side);
+                        break;
+                    }
+                    blocked << side << " z=" << (*q)[2] << " " << report.Reason << " ";
+                }
+                ASSERT_TRUE(step) << blocked.str();
+                EXPECT_GT(step->Length, 1);
+                EXPECT_LE(step->Length, 6);
+                EXPECT_TRUE(PveForgeOutwardRegroup(worker, 10, start, step->Points));
+                EXPECT_LT(distance(step->Destination, lead) + 0.25f, distance(start, lead));
+                RecordProperty("native_uk_worker_sidestep", std::to_string(step->Length));
+                std::array followers{step->Destination, std::array{252.081f, -46.3463f, 24.6786f},
+                                     std::array{252.854f, -45.6645f, 24.6786f},
+                                     std::array{252.854f, -45.6645f, 24.6786f}};
+                auto turn = PveForgeWorkerExit(lead, worker, master, 0);
+                ASSERT_TRUE(turn);
+                (*turn)[2] = _map->GetHeight(_player->GetPhaseMask(), (*turn)[0], (*turn)[1], lead[2] + 2, true, 4);
+                unsigned count = 0;
+                for (auto pos : followers)
+                {
+                    for (int n = 0; n < 6 && PveFirstForgeCorner(lead, distance(pos, lead), distance(lead, master),
+                                                                 distance(pos, master));
+                         ++n)
+                    {
+                        _player->Relocate(pos[0], pos[1], pos[2], 0);
+                        auto leg = ObservePveLivingRouteStep(*_player, lead);
+                        ASSERT_TRUE(leg);
+                        ASSERT_LE(leg->Length, 6);
+                        ASSERT_LT(distance(leg->Destination, lead) + 0.25f, distance(pos, lead));
+                        pos = leg->Destination;
+                        ++count;
+                    }
+                    _player->Relocate(pos[0], pos[1], pos[2], 0);
+                    auto shared = ObservePveGroundPath(*_player, *turn);
+                    ASSERT_TRUE(shared);
+                    EXPECT_LE(shared->Length, 12);
+                }
+                EXPECT_GE(count, 4u);
+                RecordProperty("native_uk_worker_closing_steps", count);
+            }
             // Recorded after the fourth Weaponsmith. Replay short member steps
             // against the actual collision map, never change the tank position.
             using Point = std::array<float, 3>;

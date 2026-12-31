@@ -54,6 +54,58 @@ def properties(row):
     return dict(item.split('=', 1) for item in row['info'].split(',') if '=' in item)
 
 
+def mage_forecast(plan, mages, targets):
+    """PveUkForgeDamage.cpp reserves one extra in-flight cast per target."""
+    if 'magePlan' not in plan and 'enemyHp' not in plan:
+        return None
+    require('magePlan' in plan and int(plan.get('enemyHp', 0)) > 0, 'partial mage plan')
+    actors = {}
+    for value in plan['magePlan'].rstrip('/').split('/'):
+        actor, spell, minimum, first, interval, casts, mana = map(int, value.split(':'))
+        require(actor in mages and str(actor) not in actors and spell == 42842 and
+                min(minimum, first, interval, mana) > 0 and casts >= targets, 'different mage plan')
+        actors[str(actor)] = dict(minimum_across_pack=minimum, first_ms=first, interval_ms=interval,
+                                  forecast_landings=casts - targets, reserved_casts=casts, planned_mana=mana)
+    require(len(actors) == len(mages), 'missing mage plan')
+    return dict(enemy_health=int(plan['enemyHp']), actors=actors)
+
+
+def frostbolt_window(plan, packets, roles, enemies, deaths, hit_ms):
+    """Count landed logs, never inferred casts. Death may censor later planned landings.
+    This window starts at the tank hit, not the earlier planning sample or dispatch.
+    A pack minimum is not a per-target prediction. No inference from missing hits.
+    """
+    mages = sorted(a for a, role in roles.items() if role == 3)
+    forecast = mage_forecast(plan, mages, len(enemies))
+    deadline = hit_ms + int(plan['horizon'])
+    end = {int(row['guid']): int(row['ms']) for row in deaths}
+    totals, first, targets = [], {}, {}
+    for guid, spawn in enemies.items():
+        by_actor = {}
+        for actor in mages:
+            hits = [e for e in packets if e['source'] == actor and e['target'] == guid
+                    and e['kind'] == 'spell_damage' and e['spell'] == 42842 and
+                    hit_ms <= e['milliseconds'] <= min(deadline, end[guid]) and e['amount'] > 0]
+            # Unit::SendSpellNonMeleeDamageLog emits damage and excess over current HP.
+            # Absorbed, resisted and blocked damage must not be subtracted again.
+            require(all(0 <= e.get('overkill', -1) <= e['amount'] for e in hits), 'invalid Frostbolt overkill')
+            hits = [e for e in hits if e['amount'] > e['overkill']]
+            by_actor[str(actor)] = None
+            if not hits:
+                continue
+            times = [e['milliseconds'] - hit_ms for e in hits]
+            effective = sum(e['amount'] - e['overkill'] for e in hits)
+            totals.append(effective)
+            first[actor] = min(first.get(actor, min(times)), min(times))
+            by_actor[str(actor)] = dict(hits=len(times), first_ms=min(times), last_ms=max(times),
+                                        effective=effective, overkill=sum(e['overkill'] for e in hits))
+        targets[str(guid)] = dict(spawn=spawn, observed_death_ms_after_hit=end[guid] - hit_ms,
+                                  actors=by_actor)
+    return dict(forecast=forecast, targets=targets, observed_mages=len(first),
+                all_mages_first_hit_across_pack_ms=max(first.values()) if len(first) == len(mages) else None,
+                logged_effective=sum(totals) if totals else None)
+
+
 def match(rows, events, roles, tank):
     """Match only complete quiet-bounded packs to one observed stationary tank opening."""
     require({int(row['guid']) for row in rows if row['event'] == 'player'} == roles.keys(), 'different roster')
@@ -138,6 +190,8 @@ def match(rows, events, roles, tank):
         result.append(dict(**summary, task=int(plan['task']), sample_ms=sampled, hit_ms=hit['milliseconds'],
                            target=hit['target'], target_spawn=enemies[hit['target']], observed_death_ms=death,
                            forecast_ms=int(plan['horizon']), hit_to_last_death_ms=death - hit['milliseconds'],
+                           frostbolt_window=frostbolt_window(plan, packets, roles, enemies, deaths,
+                                                             hit['milliseconds']),
                            planned_heals=int(plan['heals']), actors=players))
     return dict(matched=result, unmatched=omitted,
                 unfinished_contacts=any(row['event'] == 'engaged' for row in rows[offset:]), limits=LIMITS)

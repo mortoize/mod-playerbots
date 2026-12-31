@@ -8500,6 +8500,42 @@
         "tests/BotActivityStatsTest.cpp"
       ],
       "behavior": "Prefer verified active raid threat redirect providers from the admitted pool while preserving fixed roles and ability coverage. Report leased roles only for the matching current actor, group, instance, mode and map."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "First forge trailing party and lateral clearance",
+      "paths": [
+        "src/server/game/Movement/MovementGenerators/PointMovementGenerator.cpp",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkForgeBudget.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "tests/PveOrderedPackGoalsTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Use five measured member positions after the fourth Weaponsmith to validate the first worker corridor. Close separately before the shared turn and recheck every lateral path against the native map and idle worker."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Warder tank mitigation and caster damage measurement",
+      "paths": [
+        "data/sql/base/db_world/item_template.sql",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Combat/ThreatManager.cpp"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/forge_attempts.py",
+        "scripts/native_pve/tests/test_forge_attempts.py"
+      ],
+      "behavior": "Use original equipment, skill and defense mechanics in the isolated warder comparison. Track health, aggro and evade across the cast. Compare each assigned UK mage budget with spell damage, excluding overkill and censored hits."
     }
   ],
   "external_modules_added": [],

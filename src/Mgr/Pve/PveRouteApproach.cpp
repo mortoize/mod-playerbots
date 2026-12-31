@@ -3897,8 +3897,9 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
             float gap = p->GetExactDist(tank);
             if (m.Role != Role::Tank && gap > farthest &&
                 (repair ? (occluded[i] && gap > 1.0f)
-                        : PveForgeTrailingSupport(gap, distance(*tank), distance(*p),
-                                                  routeGoal == 4 ? p->GetPositionZ() - rally[2] : 0.0f)))
+                        : (routeGoal == 4 && PveFirstForgeCorner(rally, gap, distance(*tank), distance(*p))) ||
+                              PveForgeTrailingSupport(gap, distance(*tank), distance(*p),
+                                                      routeGoal == 4 ? p->GetPositionZ() - rally[2] : 0.0f)))
             {
                 farthest = gap;
                 trailing = i;
@@ -3913,14 +3914,35 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
                 member.IsNonMeleeSpellCast(false) || !member.GetMaxHealth() ||
                 std::uint64_t{member.GetHealth()} * 10 < std::uint64_t{member.GetMaxHealth()} * 9)
                 return fail("regroup-state");
-            auto step = ObservePveLivingRouteStep(member, rally);
-            if (step && step->Length > 1 && step->Length <= 6 && inside(step->Start) && inside(step->Destination) &&
-                (!postForge || (inLastForge(step->Start) && inLastForge(step->Destination) &&
-                                std::all_of(step->Points.begin(), step->Points.end(), inLastForge))) &&
-                std::all_of(step->Points.begin(), step->Points.end(), inside) &&
-                tank->GetExactDist(step->Destination[0], step->Destination[1], step->Destination[2]) + 0.25f <
-                    farthest &&
-                Clear(member, *step, frame.Group, nullptr, {}, true, true))
+            auto attempt = [&](std::array<float, 3> const& point)
+            {
+                auto step = ObservePveLivingRouteStep(member, point);
+                if (step && step->Length > 1 && step->Length <= 6 && inside(step->Start) && inside(step->Destination) &&
+                    (!postForge || (inLastForge(step->Start) && inLastForge(step->Destination) &&
+                                    std::all_of(step->Points.begin(), step->Points.end(), inLastForge))) &&
+                    std::all_of(step->Points.begin(), step->Points.end(), inside) &&
+                    tank->GetExactDist(step->Destination[0], step->Destination[1], step->Destination[2]) + 0.25f <
+                        farthest &&
+                    Clear(member, *step, frame.Group, nullptr, {}, true, true))
+                {
+                    return step;
+                }
+                return decltype(step){};
+            };
+            auto step = attempt(rally);
+            if (!step && routeGoal == 4 && !repair)
+            {
+                std::array start{member.GetPositionX(), member.GetPositionY(), member.GetPositionZ()};
+                for (unsigned side = 0; side < PveForgeOffsets.size() && !step && frame.IsCurrent(MonotonicNow());
+                     ++side)
+                    if (auto q = PveForgeSideStep(start, rally, side))
+                    {
+                        (*q)[2] = map.GetHeight(member.GetPhaseMask(), (*q)[0], (*q)[1], start[2] + 2, true, 4);
+                        if (std::isfinite((*q)[2]) && std::abs((*q)[2] - start[2]) <= 0.75f && inside(*q))
+                            step = attempt(*q);
+                    }
+            }
+            if (step)
             {
                 PveEntranceMusterObservation regroup;
                 regroup.Source = frame;
