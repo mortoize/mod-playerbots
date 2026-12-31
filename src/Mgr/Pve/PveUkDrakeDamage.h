@@ -303,6 +303,13 @@ struct PveUkDrakePull
     Readiness SupportGeometry = Readiness::Unknown;
     PveUkDrakeWall Wall;
     unsigned Knocks = 0;
+    // Diagnostic snapshot, never a movement or pull authority.
+    std::optional<double> IncomingBeforeHeal;
+    std::optional<double> IncomingTotal;
+    std::optional<double> HealthBeforeHeal;
+    std::optional<double> HealthAfterReserve;
+    std::uint32_t AuraSpell = 0;
+    std::uint32_t AuraMs = 0;
     std::string_view Admission = "not-assessed";
     std::string_view Reason = "source";
 };

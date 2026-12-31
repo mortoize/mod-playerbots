@@ -291,6 +291,8 @@ std::optional<PveForgeContactEstimate> ObserveForgeContact(Map& map, PveStagedRu
                 2 + (horizon + PveUkOpeningPartyEstimate{}.ApproachAllowanceMs + 999) / 1000)
             return estimate;
     auto const& report = *capture.Report;
+    estimate.LimitingAuraSpell = report.LimitingAuraSpell;
+    estimate.LimitingAuraActor = report.LimitingAuraActor;
     estimate.AuraLifetimeMs = report.PartyAuraLifetimeMs;
     estimate.Healing = ForecastPveUkForgeHealing(report, frame, MonotonicNow(), horizon);
     if (!estimate.Healing)
@@ -819,11 +821,14 @@ void UpdatePveEntranceMuster(Map& map)
                 progress.LastRouteReport = current;
                 LOG_DEBUG("playerbots",
                           "PvE forge waiting map={} instance={} goal={} actor={} obstacle={} step={} supporter={} "
-                          "secondary={} waitMs={}",
+                          "secondary={} waitMs={} auraSpell={} auraActor={} auraMs={}",
                           map.GetId(), map.GetInstanceId(), stop.Goal, stop.Actor, stop.Blocker,
                           progress.Forge ? progress.Forge->Step : std::string_view{"unobserved"},
                           progress.Forge ? progress.Forge->SupportBlocker : 0,
-                          progress.Forge ? progress.Forge->SecondaryBlocker : 0, current - progress.BlockedSince);
+                          progress.Forge ? progress.Forge->SecondaryBlocker : 0, current - progress.BlockedSince,
+                          progress.Forge ? progress.Forge->LimitingAuraSpell : 0,
+                          progress.Forge ? progress.Forge->LimitingAuraActor : 0,
+                          progress.Forge ? progress.Forge->AuraLifetimeMs.value_or(0) : 0);
             }
             if (!observation)
                 progress.Stop = stop;

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2026-12-31T01:26:28.578737+00:00",
+  "at": "2026-12-31T01:36:12.143334+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "uk_raid_and_externals_log58",
+  "latest_verified_checkpoint": "uk_raid_and_externals_log59",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -48090,6 +48090,1103 @@
       "Chase geometry uses current positions only",
       "Only priest direct healing against a single original warder, controlled role fixtures",
       "No full clear or automatic launch"
+    ],
+    "full_feature_complete": false
+  },
+  "uk_first_drake_pair_56": {
+    "at": "2026-12-31T01:29:53.446989+00:00",
+    "proofs": [
+      {
+        "kind": "world56",
+        "receipt": "native-full-world-integration-20261231T010759337962/receipt.json",
+        "receipt_sha256": "92246d2e00bcccef3297ad395ec4b745be05ffe86c17734dff34777e5f2c9cfb",
+        "tests": null,
+        "binary_sha256": "5a6c40bfe6121b1b028304b966e35f9423a3fcf08af143475a6373963d98665a",
+        "exit_code": 137,
+        "process_return_code": null
+      }
+    ],
+    "notes": [
+      "After the initial guards, ten completed workshop packs including all three original forge masters and all five survivors. Paired seven samples with both packet views. No direct healing on the tank in these windows. 95.25 percent or higher minimum sampled HP. One unexpected 125900 secondary engagement during 125907 return.",
+      "Five players reached 359.703,127.234,30.7468 in the drake hall. 146 stationary route denials for 125953 over 150 seconds; two blockers total. Repeated drake-tank-budget with 40080ms and six knocks. Isolated test stopped without a clear."
+    ],
+    "full_feature_complete": false
+  },
+  "uk_raid_and_externals_log59": {
+    "at": "2026-12-31T01:36:12.143334+00:00",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20261231T012859057755/validation/receipt.json",
+        "receipt_sha256": "13a20bd2a3aec27124a405c5568cae18ae17f68301a5c4880378095468eeea9b",
+        "tests": {
+          "tests": 1455,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "29.953s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e"
+      },
+      {
+        "kind": "native",
+        "receipt": "source-native-encounter-debug-20261231T013307553294/validation/receipt.json",
+        "receipt_sha256": "fae86cc134b2b4bba6973c4855ea2487f58a69ce8dffdf10d2c39283793fcc68",
+        "tests": {
+          "tests": 52,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "97.806s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e",
+        "observations": {
+          "DemandTideUsesAnActualNativeSummonAndAllFourNativePulses": {
+            "native_tide_live_source_unknown_radius_preserved": "1",
+            "native_tide_measured_mana_change": "24000"
+          },
+          "FinalNativeTideCastWaitsForItsRequiredHealerWithoutSpendingTheCooldown": {
+            "native_tide_final_unknown_source_radius_rejections": "2",
+            "native_tide_final_unknown_mana_spent": "0"
+          },
+          "NativeOwnedFoodRefreshmentUsesActualItemsAndYoungerRecipientUsability": {
+            "native_warrior_refreshment_no_mana_wait": "1"
+          },
+          "NativeNormalUkDpsRescuesTheActualHumanPrisonerWithoutTakingTheTankAway": {
+            "native_frost_tomb_root_cast_attempts": "1"
+          },
+          "NativeHeroicUkDpsRescuesTheActualHumanPrisonerWithoutTakingTheTankAway": {
+            "native_frost_tomb_root_cast_attempts": "1"
+          },
+          "NativeNormalUkSkeletonWaveResurrectionAndTankPickupSelection": {
+            "native_skeleton_pickup_spell": "56222"
+          },
+          "NativeHeroicUkSkeletonWaveResurrectionAndTankPickupSelection": {
+            "native_skeleton_pickup_spell": "56222"
+          },
+          "NativeNormalOwnedUkRescueRequiresTheExactPartyAndPrisoner": {
+            "native_frost_tomb_root_cast_attempts": "2"
+          },
+          "NativeHeroicOwnedUkRescueRequiresTheExactPartyAndPrisoner": {
+            "native_frost_tomb_root_cast_attempts": "1"
+          },
+          "NativeUkNormalOwnedGuardianHasItsOwnNativeProximityInput": {
+            "native_forge_supplied_corpse_pending": "125906",
+            "native_forge_party_proximity_recipients": "7",
+            "native_forge_party_proximity_unique_candidates": "2",
+            "native_forge_party_proximity_incomplete_rejected": "1",
+            "native_forge_guardian_proximity_sources": "17",
+            "native_forge_guardian_proximity_candidates": "2",
+            "native_forge_guardian_proximity_level": "80",
+            "native_forge_guardian_owner_proximity_candidates": "0",
+            "native_forge_guardian_native_main_guardian_without_pet_pointer": "1",
+            "native_forge_guardian_proximity_supplied_summon_and_position": "1",
+            "native_forge_guardian_proximity_supplied_attacks_or_casts": "0",
+            "native_forge_guardian_proximity_actual_follow_arrival": "0"
+          },
+          "NativeUkHeroicOwnedGuardianHasItsOwnNativeProximityInput": {
+            "native_forge_supplied_corpse_pending": "125906",
+            "native_forge_party_proximity_recipients": "7",
+            "native_forge_party_proximity_unique_candidates": "4",
+            "native_forge_party_proximity_incomplete_rejected": "1",
+            "native_forge_guardian_proximity_sources": "17",
+            "native_forge_guardian_proximity_candidates": "4",
+            "native_forge_guardian_proximity_level": "80",
+            "native_forge_guardian_owner_proximity_candidates": "0",
+            "native_forge_guardian_native_main_guardian_without_pet_pointer": "1",
+            "native_forge_guardian_proximity_supplied_summon_and_position": "1",
+            "native_forge_guardian_proximity_supplied_attacks_or_casts": "0",
+            "native_forge_guardian_proximity_actual_follow_arrival": "0"
+          },
+          "NativeUkNormalDrakeHallUsesHandlerRageAndMeleeFrontal": {
+            "native_uk_125953_1971381_gap": "9.294835",
+            "native_uk_assist_from_125953_count": "1",
+            "native_uk_assist_from_125953_spawn": "1971381",
+            "native_uk_assist_from_125953_health": "71856",
+            "native_uk_assist_from_125953_los": "1",
+            "native_uk_assist_from_125953_eligible": "1",
+            "native_uk_assist_from_125953_tank_yards": "2.000000",
+            "native_uk_assist_from_125953_mesh_yards": "2.002410",
+            "native_uk_assist_from_1971381_count": "1",
+            "native_uk_assist_from_1971381_spawn": "125953",
+            "native_uk_assist_from_1971381_health": "35928",
+            "native_uk_assist_from_1971381_los": "1",
+            "native_uk_assist_from_1971381_eligible": "1",
+            "native_uk_assist_from_1971381_tank_yards": "10.997000",
+            "native_uk_assist_from_1971381_mesh_yards": "10.998123",
+            "native_uk_40080_drake_incoming": "261556.000000",
+            "native_uk_40080_handler_incoming": "274732.000000",
+            "native_uk_40080_both_incoming": "536288.000000",
+            "native_drake_pickup_spell": "355"
+          },
+          "NativeUkHeroicDrakeHallUsesHandlerRageAndMeleeFrontal": {
+            "native_drake_pickup_spell": "355"
+          },
+          "NativeUkNormalFirstForgeMasterUsesMeleeAndMarksEngagementBeforeDeath": {
+            "native_forge_master_damage": "5895",
+            "native_forge_master_reset_ms": "2000"
+          },
+          "NativeUkNormalOrderedMastersRequireTheirOwnHomesAndPriorDeaths": {
+            "native_forge_ordered_masters": "3"
+          },
+          "NativeUkNormalTwoOriginalMetalworkersShareOneSunderStackAura": {
+            "native_forge_mixed_nominal_physical_stage": "150405.450000",
+            "native_forge_mixed_nominal_fire_stage": "11200.000000",
+            "native_forge_mixed_crushing_nominal_unknown": "1",
+            "native_forge_mixed_minimum_armor": "15860",
+            "native_forge_mixed_action_loss_ms": "15000",
+            "native_forge_mixed_physical_stage": "1008540",
+            "native_forge_mixed_fire_stage": "37200",
+            "native_shared_sunder_quiescent_window_samples": "3",
+            "native_shared_sunder_pending_window_rejections": "20",
+            "native_shared_sunder_other_caster_pending_window_rejections": "10",
+            "native_shared_sunder_spawn_125894_casts": "5",
+            "native_shared_sunder_spawn_125895_casts": "5",
+            "native_shared_sunder_spell": "15572",
+            "native_shared_sunder_original_aura_caster": "17379391365984550933",
+            "native_shared_sunder_maximum_stacks": "5",
+            "native_shared_sunder_observed_stack_changes": "5",
+            "native_shared_sunder_foreign_single_caster_rejected": "1",
+            "native_shared_sunder_supplied_initial_aggro_casters": "2",
+            "native_shared_sunder_manual_npc_casts": "0",
+            "native_shared_sunder_full_workload": "0",
+            "native_shared_sunder_pull_permission": "0",
+            "native_shared_sunder_cohort_initial_uses_worst_source": "1",
+            "native_shared_sunder_cohort_initial_reference_caster": "17379391365984550933",
+            "native_shared_sunder_cohort_stack_snapshot_controls": "5"
+          },
+          "NativeUkHeroicTwoOriginalMetalworkersShareOneSunderStackAura": {
+            "native_forge_mixed_nominal_physical_stage": "555720.715144",
+            "native_forge_mixed_nominal_fire_stage": "11200.000000",
+            "native_forge_mixed_crushing_nominal_unknown": "1",
+            "native_forge_mixed_minimum_armor": "12500",
+            "native_forge_mixed_action_loss_ms": "15000",
+            "native_forge_mixed_physical_stage": "3661328",
+            "native_forge_mixed_fire_stage": "37200",
+            "native_shared_sunder_quiescent_window_samples": "3",
+            "native_shared_sunder_pending_window_rejections": "20",
+            "native_shared_sunder_other_caster_pending_window_rejections": "10",
+            "native_shared_sunder_spawn_125894_casts": "5",
+            "native_shared_sunder_spawn_125895_casts": "5",
+            "native_shared_sunder_spell": "59608",
+            "native_shared_sunder_original_aura_caster": "17379391365984550933",
+            "native_shared_sunder_maximum_stacks": "5",
+            "native_shared_sunder_observed_stack_changes": "5",
+            "native_shared_sunder_foreign_single_caster_rejected": "1",
+            "native_shared_sunder_supplied_initial_aggro_casters": "2",
+            "native_shared_sunder_manual_npc_casts": "0",
+            "native_shared_sunder_full_workload": "0",
+            "native_shared_sunder_pull_permission": "0",
+            "native_shared_sunder_cohort_initial_uses_worst_source": "1",
+            "native_shared_sunder_cohort_initial_reference_caster": "17379391365984550933",
+            "native_shared_sunder_cohort_stack_snapshot_controls": "5"
+          }
+        }
+      },
+      {
+        "kind": "stair_and_mage",
+        "receipt": "source-native-encounter-debug-20261231T013327551074/validation/receipt.json",
+        "receipt_sha256": "6e65453c2ec50fc093e186168e803eb66a563f8d0ea72db72aabc5efeea9c752",
+        "tests": {
+          "tests": 3,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.629s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e",
+        "observations": {
+          "NativeUkStairCatchUpUsesBoundedShortClimbChecks": {
+            "native_uk_forge_worker_exit_paths": "5",
+            "native_uk_worker_exit_index": "0",
+            "native_uk_worker_sidestep": "3.162277",
+            "native_uk_worker_closing_steps": "5",
+            "native_uk_post_patrol_regroup_steps": "1",
+            "native_uk_second_forge_regroup_steps": "2",
+            "native_uk_second_arch_regroup_steps": "2",
+            "native_uk_post_forge_regroup_steps": "2",
+            "native_uk_second_turn_legs": "7",
+            "native_uk_third_turn_legs": "2",
+            "native_uk_third_ledge_yards": "3.553238",
+            "native_uk_turn_pause2": " [359.976,3.5047,24.6786] [360.945,8.40994,24.6449] [361.914,13.3152,23.5485] [362.882,18.2187,22.7549] [364.043,24.0972,22.7549] [365.203,29.9725,22.7549] [366.17,34.8638,23.8507] [367.138,39.765,24.6786] [368.3,45.6513,24.6786]",
+            "native_uk_turn_pause2_worker_vertex_gap": "28.581671",
+            "native_uk_turn_pause5": " [359.976,3.5047,24.6786] [360.945,8.40994,24.6449] [361.914,13.3152,23.5485] [362.882,18.2187,22.7549] [364.043,24.0972,22.7549] [365.203,29.9725,22.7549] [366.17,34.8638,23.8507] [367.138,39.765,24.6786] [368.3,45.6513,24.6786]",
+            "native_uk_turn_pause5_worker_vertex_gap": "28.581671",
+            "native_uk_forge_turn_steps": "9",
+            "native_uk_forge_ledge_offset_milliyards": "446",
+            "native_uk_forge_ramp_support_starts": "2",
+            "native_uk_stair_climb_subdivisions": "5",
+            "native_uk_stair_supplied_positions": "1",
+            "native_uk_stair_observer_movement_or_pull_grants": "0"
+          },
+          "NativeNormalOwnedBotDefendsItsActuallyEngagedPartyWithoutPullingAQuietBoss": {
+            "native_owned_waiting_location_spells_rejected": "3",
+            "native_owned_waiting_location_casts_supplied": "0",
+            "native_owned_guardian_defense_phase_and_control_fences": "1",
+            "native_owned_guardian_defense_active_kinds": "4",
+            "native_owned_guardian_defense_direct_player_threat_sources": "0",
+            "native_owned_guardian_defense_melee_allowed": "1",
+            "native_owned_guardian_defense_spell_allowed": "1",
+            "native_owned_guardian_defense_attacker_discovered": "1",
+            "native_owned_guardian_defense_supplied_native_contact": "1",
+            "native_owned_guardian_defense_supplied_attacks_casts_damage": "0",
+            "native_uk_warrior_areas_checked": "4",
+            "native_owned_combat_unengaged_npc_spell_rejected": "1",
+            "native_owned_combat_unengaged_npc_melee_rejected": "1",
+            "native_owned_combat_supplied_contact_to_existing_enemy": "1",
+            "native_owned_combat_supplied_unengaged_probe": "1",
+            "native_owned_combat_probe_casts_or_attacks": "0",
+            "native_owned_defensive_party_engagement": "1",
+            "native_owned_defensive_observer_started_in_combat": "0",
+            "native_owned_defensive_supplied_observer_attacks": "0",
+            "native_owned_defensive_supplied_damage": "0"
+          },
+          "NativeHeroicOwnedBotDefendsItsActuallyEngagedPartyWithoutPullingAQuietBoss": {
+            "native_owned_waiting_location_spells_rejected": "3",
+            "native_owned_waiting_location_casts_supplied": "0",
+            "native_owned_guardian_defense_phase_and_control_fences": "1",
+            "native_owned_guardian_defense_active_kinds": "4",
+            "native_owned_guardian_defense_direct_player_threat_sources": "0",
+            "native_owned_guardian_defense_melee_allowed": "1",
+            "native_owned_guardian_defense_spell_allowed": "1",
+            "native_owned_guardian_defense_attacker_discovered": "1",
+            "native_owned_guardian_defense_supplied_native_contact": "1",
+            "native_owned_guardian_defense_supplied_attacks_casts_damage": "0",
+            "native_uk_warrior_areas_checked": "4",
+            "native_owned_combat_unengaged_npc_spell_rejected": "1",
+            "native_owned_combat_unengaged_npc_melee_rejected": "1",
+            "native_owned_combat_supplied_contact_to_existing_enemy": "1",
+            "native_owned_combat_supplied_unengaged_probe": "1",
+            "native_owned_combat_probe_casts_or_attacks": "0",
+            "native_owned_defensive_party_engagement": "1",
+            "native_owned_defensive_observer_started_in_combat": "0",
+            "native_owned_defensive_supplied_observer_attacks": "0",
+            "native_owned_defensive_supplied_damage": "0"
+          }
+        }
+      },
+      {
+        "kind": "lfg",
+        "receipt": "source-native-encounter-debug-20261231T013301000546/validation/receipt.json",
+        "receipt_sha256": "589a9894d3551129afe1f2bfc705eb485f3569662630aad3b351c4301d87d450",
+        "tests": {
+          "tests": 20,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "22.46s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e",
+        "observations": {
+          "ALevel68WrathNormalActorHasOnlyTheOriginalUkDestinationUnlocked": {
+            "native_normal_eligibility_level": "68",
+            "native_normal_eligibility_only_map": "574",
+            "native_normal_eligibility_override": "none; original DBC/native lock calculation"
+          }
+        }
+      },
+      {
+        "kind": "onyxia",
+        "receipt": "source-native-encounter-debug-20261231T013302500858/validation/receipt.json",
+        "receipt_sha256": "645929be9eef9176adfd2b6f775a3f5fbc2408bc22d560e5ae18f33afcd29ecd",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.656s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e",
+        "observations": {
+          "NativeOnyxiaTenRolesPortalPreflightAndRevokedOwner": {
+            "native_onyxia_survey_segments": "112",
+            "onyxia_native_leader_transfer_pending": "1",
+            "onyxia_autonomous_dispatch_proven": "0",
+            "onyxia_native_transit_rosters": "31",
+            "onyxia_native_session_arrivals": "10",
+            "onyxia_native_session_instance": "1",
+            "onyxia_durable_arrival_proven": "0"
+          },
+          "NativeOnyxiaTwentyFiveRolesPortalPreflightAndRevokedOwner": {
+            "native_onyxia_survey_segments": "112",
+            "onyxia_native_leader_transfer_pending": "1",
+            "onyxia_autonomous_dispatch_proven": "0",
+            "onyxia_native_transit_rosters": "76",
+            "onyxia_native_session_arrivals": "25",
+            "onyxia_native_session_instance": "2",
+            "onyxia_durable_arrival_proven": "0"
+          }
+        }
+      },
+      {
+        "kind": "warders",
+        "receipt": "source-native-encounter-debug-20261231T013307971483/validation/receipt.json",
+        "receipt_sha256": "e0044573bc5c77cf5b093af5a08a36a4e99ba594ed6bb0521b77a557db057e5f",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.436s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e",
+        "observations": {
+          "NativeOnyxiaTenOriginalWarderPatrolAndThreat": {
+            "native_warder_patrol_count": "3"
+          },
+          "NativeOnyxiaTwentyFiveOriginalWarderPatrolAndThreat": {
+            "native_warder_patrol_count": "3"
+          }
+        }
+      },
+      {
+        "kind": "hor",
+        "receipt": "source-native-encounter-debug-20261231T013302189774/validation/receipt.json",
+        "receipt_sha256": "6a8b1c527d05f9690fe10f91d9e2cb712f665020cd7f30b54308c68d8cfe5b01",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.484s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e",
+        "observations": {
+          "NativeHorNormalBossSourcesAndDispelResponse": {
+            "native_hor_early_dispel_requests": "2",
+            "native_hor_supplied_auras": "1",
+            "native_hor_boss_clears": "0"
+          },
+          "NativeHorHeroicBossSourcesAndDispelResponse": {
+            "native_hor_early_dispel_requests": "2",
+            "native_hor_supplied_auras": "1",
+            "native_hor_boss_clears": "0"
+          }
+        }
+      },
+      {
+        "kind": "tocr",
+        "receipt": "source-native-encounter-debug-20261231T013304222432/validation/receipt.json",
+        "receipt_sha256": "6ab07893616dc1b3f93b3acaae583c3de0fbeaaa910867b77483c9a14a0bb427",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.409s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e",
+        "observations": {}
+      },
+      {
+        "kind": "throw",
+        "receipt": "source-native-encounter-debug-20261231T013309904055/validation/receipt.json",
+        "receipt_sha256": "3c0490c76ccf6413c7f2667a30db16239d48bc14699a5360736127d22374180e",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.645s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e",
+        "observations": {
+          "NativeOnyxiaTenOriginalWarderApproachAndHeroicThrow": {
+            "native_warder_route_steps": "40",
+            "native_warder_throw_delay_ms": "650",
+            "native_warder_throw_roll": "0",
+            "native_warder_throw_damage": "181",
+            "native_warder_throw_threat": "271.500000",
+            "native_warder_throw_hit": "1"
+          },
+          "NativeOnyxiaTwentyFiveOriginalWarderApproachAndHeroicThrow": {
+            "native_warder_route_steps": "40",
+            "native_warder_throw_delay_ms": "650",
+            "native_warder_throw_roll": "0",
+            "native_warder_throw_damage": "181",
+            "native_warder_throw_threat": "271.500000",
+            "native_warder_throw_hit": "1"
+          }
+        }
+      },
+      {
+        "kind": "healing",
+        "receipt": "source-native-encounter-debug-20261231T013300347924/validation/receipt.json",
+        "receipt_sha256": "ca1ac4702003a0c269724d628990cf1904729b409a58cfbf064e7f4e889e91fe",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "15.869s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e",
+        "observations": {
+          "NativeOnyxiaTenOriginalWarderTankHeal": {
+            "native_warder_tank_unarmored_health": "9531",
+            "native_warder_tank_unarmored_armor": "226",
+            "native_warder_tank_equipped_health": "16361",
+            "native_warder_tank_equipped_armor": "16225",
+            "native_warder_tank_defense": "457",
+            "native_warder_tank_attack_power": "1118.000000",
+            "native_warder_rally_path": "10.795145",
+            "native_warder_first_throw_mages": "0",
+            "native_warder_first_throw_range": "32.990063",
+            "native_warder_first_throw_rear": "43.631981",
+            "native_warder_mage_catchup_splines": "10",
+            "native_warder_extra_tank_steps": "3",
+            "native_warder_formation_elapsed_ms": "4125",
+            "native_warder_party_frostbolt_facing_range_los": "5",
+            "native_warder_party_farthest_frostbolt": "27.131054",
+            "native_warder_party_pairs": "40",
+            "native_warder_party_visible": "10",
+            "native_warder_party_patrol_risks": "30",
+            "native_warder_party_max_tank_distance": "5.074955",
+            "native_warder_party_frostbolt_geometry": "5",
+            "native_warder_party_heal_geometry": "3",
+            "native_warder_party_permission": "0",
+            "native_warder_route_steps": "45",
+            "native_warder_throw_delay_ms": "512",
+            "native_warder_throw_roll": "0",
+            "native_warder_throw_damage": "349",
+            "native_warder_throw_threat": "523.500000",
+            "native_warder_throw_hit": "1",
+            "native_warder_slam_after_throw": "523.500000",
+            "native_warder_slam_budget_after_throw": "0",
+            "native_warder_slam_melee_ms": "2750",
+            "native_warder_slam_tank_hp": "13371",
+            "native_warder_slam_cast_result": "255",
+            "native_warder_slam_before": "643.500000",
+            "native_warder_slam_after": "2298.500000",
+            "native_warder_slam_roll": "0",
+            "native_warder_slam_damage": "885",
+            "native_warder_slam_rage_before": "313",
+            "native_warder_slam_rage_after": "113",
+            "native_warder_slam_budget_after": "1",
+            "native_warder_slam_budget_limit": "1888.000000",
+            "native_warder_safe_ps": "0",
+            "native_warder_safe_tank_start": "2298.500000",
+            "native_warder_safe_tank_hp_start": "13371",
+            "native_warder_safe_budget": "1",
+            "native_warder_heal_eligible": "1",
+            "native_warder_heal_actor": "974603",
+            "native_warder_safe_attempts": "1",
+            "native_warder_safe_mana_cost": "359",
+            "native_warder_safe_cast_ms": "3000",
+            "native_warder_safe_roll": "0",
+            "native_warder_safe_crit": "0",
+            "native_warder_safe_flight_ms": "200",
+            "native_warder_safe_damage": "837",
+            "native_warder_safe_impact_threat": "79.000000",
+            "native_warder_safe_mage_threat": "916.000000",
+            "native_warder_safe_tank_threat": "2313.500000",
+            "native_warder_safe_tank_hp_min": "7586",
+            "native_warder_safe_victim": "974582",
+            "native_warder_heal_count": "1",
+            "native_warder_heal_gain": "2082",
+            "native_warder_heal_ms": "1500",
+            "native_warder_heal_mana": "695",
+            "native_warder_heal_threat": "1120.000000",
+            "native_warder_safe_next_budget": "0"
+          },
+          "NativeOnyxiaTwentyFiveOriginalWarderTankHeal": {
+            "native_warder_tank_unarmored_health": "9531",
+            "native_warder_tank_unarmored_armor": "226",
+            "native_warder_tank_equipped_health": "16361",
+            "native_warder_tank_equipped_armor": "16225",
+            "native_warder_tank_defense": "457",
+            "native_warder_tank_attack_power": "1118.000000",
+            "native_warder_rally_path": "10.795145",
+            "native_warder_first_throw_mages": "0",
+            "native_warder_first_throw_range": "32.990063",
+            "native_warder_first_throw_rear": "43.631981",
+            "native_warder_mage_catchup_splines": "34",
+            "native_warder_extra_tank_steps": "3",
+            "native_warder_formation_elapsed_ms": "4125",
+            "native_warder_party_frostbolt_facing_range_los": "17",
+            "native_warder_party_farthest_frostbolt": "27.131054",
+            "native_warder_party_pairs": "100",
+            "native_warder_party_visible": "25",
+            "native_warder_party_patrol_risks": "75",
+            "native_warder_party_max_tank_distance": "5.074955",
+            "native_warder_party_frostbolt_geometry": "17",
+            "native_warder_party_heal_geometry": "6",
+            "native_warder_party_permission": "0",
+            "native_warder_route_steps": "45",
+            "native_warder_throw_delay_ms": "512",
+            "native_warder_throw_roll": "0",
+            "native_warder_throw_damage": "349",
+            "native_warder_throw_threat": "523.500000",
+            "native_warder_throw_hit": "1",
+            "native_warder_slam_after_throw": "523.500000",
+            "native_warder_slam_budget_after_throw": "0",
+            "native_warder_slam_melee_ms": "2750",
+            "native_warder_slam_tank_hp": "12323",
+            "native_warder_slam_cast_result": "255",
+            "native_warder_slam_before": "643.500000",
+            "native_warder_slam_after": "2278.500000",
+            "native_warder_slam_roll": "0",
+            "native_warder_slam_damage": "865",
+            "native_warder_slam_rage_before": "371",
+            "native_warder_slam_rage_after": "171",
+            "native_warder_slam_budget_after": "1",
+            "native_warder_slam_budget_limit": "1888.000000",
+            "native_warder_safe_ps": "1",
+            "native_warder_safe_tank_start": "2278.500000",
+            "native_warder_safe_tank_hp_start": "12323",
+            "native_warder_safe_budget": "1",
+            "native_warder_heal_eligible": "1",
+            "native_warder_heal_actor": "974703",
+            "native_warder_safe_attempts": "1",
+            "native_warder_safe_mana_cost": "359",
+            "native_warder_safe_cast_ms": "3000",
+            "native_warder_safe_roll": "0",
+            "native_warder_safe_crit": "0",
+            "native_warder_safe_flight_ms": "200",
+            "native_warder_safe_damage": "864",
+            "native_warder_safe_impact_threat": "79.000000",
+            "native_warder_safe_mage_threat": "943.000000",
+            "native_warder_safe_tank_threat": "2293.500000",
+            "native_warder_safe_tank_hp_min": "6429",
+            "native_warder_safe_victim": "974583",
+            "native_warder_heal_count": "1",
+            "native_warder_heal_gain": "2109",
+            "native_warder_heal_ms": "1500",
+            "native_warder_heal_mana": "695",
+            "native_warder_heal_threat": "1133.500000",
+            "native_warder_safe_next_budget": "0"
+          }
+        }
+      },
+      {
+        "kind": "budgeted",
+        "receipt": "source-native-encounter-debug-20261231T013251096178/validation/receipt.json",
+        "receipt_sha256": "6f518c6608b863c8963768711eb7942efee413b3ef0ce8979052ddcc065c1c9b",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "13.617s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e",
+        "observations": {
+          "NativeOnyxiaTenOriginalWarderShieldSlamBudget": {
+            "native_warder_tank_unarmored_health": "9531",
+            "native_warder_tank_unarmored_armor": "226",
+            "native_warder_tank_equipped_health": "16361",
+            "native_warder_tank_equipped_armor": "16225",
+            "native_warder_tank_defense": "457",
+            "native_warder_tank_attack_power": "1118.000000",
+            "native_warder_rally_path": "10.795145",
+            "native_warder_first_throw_mages": "0",
+            "native_warder_first_throw_range": "32.990063",
+            "native_warder_first_throw_rear": "43.631981",
+            "native_warder_mage_catchup_splines": "10",
+            "native_warder_extra_tank_steps": "3",
+            "native_warder_formation_elapsed_ms": "4125",
+            "native_warder_party_frostbolt_facing_range_los": "5",
+            "native_warder_party_farthest_frostbolt": "27.131054",
+            "native_warder_party_pairs": "40",
+            "native_warder_party_visible": "10",
+            "native_warder_party_patrol_risks": "30",
+            "native_warder_party_max_tank_distance": "5.074955",
+            "native_warder_party_frostbolt_geometry": "5",
+            "native_warder_party_heal_geometry": "3",
+            "native_warder_party_permission": "0",
+            "native_warder_route_steps": "45",
+            "native_warder_throw_delay_ms": "512",
+            "native_warder_throw_roll": "0",
+            "native_warder_throw_damage": "349",
+            "native_warder_throw_threat": "523.500000",
+            "native_warder_throw_hit": "1",
+            "native_warder_slam_after_throw": "523.500000",
+            "native_warder_slam_budget_after_throw": "0",
+            "native_warder_slam_melee_ms": "2750",
+            "native_warder_slam_tank_hp": "15062",
+            "native_warder_slam_cast_result": "255",
+            "native_warder_slam_before": "643.500000",
+            "native_warder_slam_after": "2293.500000",
+            "native_warder_slam_roll": "0",
+            "native_warder_slam_damage": "880",
+            "native_warder_slam_rage_before": "220",
+            "native_warder_slam_rage_after": "20",
+            "native_warder_slam_budget_after": "1",
+            "native_warder_slam_budget_limit": "1888.000000",
+            "native_warder_safe_ps": "0",
+            "native_warder_safe_tank_start": "2293.500000",
+            "native_warder_safe_tank_hp_start": "15062",
+            "native_warder_safe_budget": "1",
+            "native_warder_safe_attempts": "1",
+            "native_warder_safe_mana_cost": "359",
+            "native_warder_safe_cast_ms": "3000",
+            "native_warder_safe_roll": "0",
+            "native_warder_safe_crit": "0",
+            "native_warder_safe_flight_ms": "200",
+            "native_warder_safe_damage": "834",
+            "native_warder_safe_impact_threat": "79.000000",
+            "native_warder_safe_mage_threat": "913.000000",
+            "native_warder_safe_tank_threat": "2308.500000",
+            "native_warder_safe_tank_hp_min": "7160",
+            "native_warder_safe_victim": "974582",
+            "native_warder_safe_next_budget": "0"
+          },
+          "NativeOnyxiaTwentyFiveOriginalWarderShieldSlamBudget": {
+            "native_warder_tank_unarmored_health": "9531",
+            "native_warder_tank_unarmored_armor": "226",
+            "native_warder_tank_equipped_health": "16361",
+            "native_warder_tank_equipped_armor": "16225",
+            "native_warder_tank_defense": "457",
+            "native_warder_tank_attack_power": "1118.000000",
+            "native_warder_rally_path": "10.795145",
+            "native_warder_first_throw_mages": "0",
+            "native_warder_first_throw_range": "32.990063",
+            "native_warder_first_throw_rear": "43.631981",
+            "native_warder_mage_catchup_splines": "34",
+            "native_warder_extra_tank_steps": "3",
+            "native_warder_formation_elapsed_ms": "4125",
+            "native_warder_party_frostbolt_facing_range_los": "17",
+            "native_warder_party_farthest_frostbolt": "27.131054",
+            "native_warder_party_pairs": "100",
+            "native_warder_party_visible": "25",
+            "native_warder_party_patrol_risks": "75",
+            "native_warder_party_max_tank_distance": "5.074955",
+            "native_warder_party_frostbolt_geometry": "17",
+            "native_warder_party_heal_geometry": "6",
+            "native_warder_party_permission": "0",
+            "native_warder_route_steps": "45",
+            "native_warder_throw_delay_ms": "512",
+            "native_warder_throw_roll": "0",
+            "native_warder_throw_damage": "349",
+            "native_warder_throw_threat": "523.500000",
+            "native_warder_throw_hit": "1",
+            "native_warder_slam_after_throw": "523.500000",
+            "native_warder_slam_budget_after_throw": "0",
+            "native_warder_slam_melee_ms": "2750",
+            "native_warder_slam_tank_hp": "12195",
+            "native_warder_slam_cast_result": "255",
+            "native_warder_slam_before": "643.500000",
+            "native_warder_slam_after": "2278.500000",
+            "native_warder_slam_roll": "0",
+            "native_warder_slam_damage": "865",
+            "native_warder_slam_rage_before": "378",
+            "native_warder_slam_rage_after": "178",
+            "native_warder_slam_budget_after": "1",
+            "native_warder_slam_budget_limit": "1888.000000",
+            "native_warder_safe_ps": "1",
+            "native_warder_safe_tank_start": "2278.500000",
+            "native_warder_safe_tank_hp_start": "12195",
+            "native_warder_safe_budget": "1",
+            "native_warder_safe_attempts": "1",
+            "native_warder_safe_mana_cost": "359",
+            "native_warder_safe_cast_ms": "3000",
+            "native_warder_safe_roll": "0",
+            "native_warder_safe_crit": "0",
+            "native_warder_safe_flight_ms": "200",
+            "native_warder_safe_damage": "862",
+            "native_warder_safe_impact_threat": "79.000000",
+            "native_warder_safe_mage_threat": "941.000000",
+            "native_warder_safe_tank_threat": "2293.500000",
+            "native_warder_safe_tank_hp_min": "4247",
+            "native_warder_safe_victim": "974583",
+            "native_warder_safe_next_budget": "0"
+          }
+        }
+      },
+      {
+        "kind": "rotation",
+        "receipt": "source-native-encounter-debug-20261231T013301549864/validation/receipt.json",
+        "receipt_sha256": "d32aafccadde79547cf9da418b48833e708378fd7a62b632ecb2b192641834f6",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "8.113s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e",
+        "observations": {
+          "NativeOnyxiaTenOriginalWarderShieldSlamBudget": {
+            "native_warder_tank_unarmored_health": "9531",
+            "native_warder_tank_unarmored_armor": "226",
+            "native_warder_tank_equipped_health": "16361",
+            "native_warder_tank_equipped_armor": "16225",
+            "native_warder_tank_defense": "457",
+            "native_warder_tank_attack_power": "1118.000000",
+            "native_warder_rally_path": "10.795145",
+            "native_warder_first_throw_mages": "0",
+            "native_warder_first_throw_range": "32.990063",
+            "native_warder_first_throw_rear": "43.631981",
+            "native_warder_mage_catchup_splines": "10",
+            "native_warder_extra_tank_steps": "3",
+            "native_warder_formation_elapsed_ms": "4125",
+            "native_warder_party_frostbolt_facing_range_los": "5",
+            "native_warder_party_farthest_frostbolt": "27.131054",
+            "native_warder_party_pairs": "40",
+            "native_warder_party_visible": "10",
+            "native_warder_party_patrol_risks": "30",
+            "native_warder_party_max_tank_distance": "5.074955",
+            "native_warder_party_frostbolt_geometry": "5",
+            "native_warder_party_heal_geometry": "3",
+            "native_warder_party_permission": "0",
+            "native_warder_route_steps": "45",
+            "native_warder_throw_delay_ms": "512",
+            "native_warder_throw_roll": "0",
+            "native_warder_throw_damage": "349",
+            "native_warder_throw_threat": "523.500000",
+            "native_warder_throw_hit": "1",
+            "native_warder_slam_after_throw": "523.500000",
+            "native_warder_slam_budget_after_throw": "0",
+            "native_warder_slam_melee_ms": "2750",
+            "native_warder_slam_tank_hp": "13258",
+            "native_warder_slam_cast_result": "255",
+            "native_warder_slam_before": "643.500000",
+            "native_warder_slam_after": "2301.500000",
+            "native_warder_slam_roll": "0",
+            "native_warder_slam_damage": "888",
+            "native_warder_slam_rage_before": "319",
+            "native_warder_slam_rage_after": "119",
+            "native_warder_slam_budget_after": "1",
+            "native_warder_slam_budget_limit": "1888.000000"
+          },
+          "NativeOnyxiaTwentyFiveOriginalWarderShieldSlamBudget": {
+            "native_warder_tank_unarmored_health": "9531",
+            "native_warder_tank_unarmored_armor": "226",
+            "native_warder_tank_equipped_health": "16361",
+            "native_warder_tank_equipped_armor": "16225",
+            "native_warder_tank_defense": "457",
+            "native_warder_tank_attack_power": "1118.000000",
+            "native_warder_rally_path": "10.795145",
+            "native_warder_first_throw_mages": "0",
+            "native_warder_first_throw_range": "32.990063",
+            "native_warder_first_throw_rear": "43.631981",
+            "native_warder_mage_catchup_splines": "34",
+            "native_warder_extra_tank_steps": "3",
+            "native_warder_formation_elapsed_ms": "4125",
+            "native_warder_party_frostbolt_facing_range_los": "17",
+            "native_warder_party_farthest_frostbolt": "27.131054",
+            "native_warder_party_pairs": "100",
+            "native_warder_party_visible": "25",
+            "native_warder_party_patrol_risks": "75",
+            "native_warder_party_max_tank_distance": "5.074955",
+            "native_warder_party_frostbolt_geometry": "17",
+            "native_warder_party_heal_geometry": "6",
+            "native_warder_party_permission": "0",
+            "native_warder_route_steps": "45",
+            "native_warder_throw_delay_ms": "512",
+            "native_warder_throw_roll": "0",
+            "native_warder_throw_damage": "349",
+            "native_warder_throw_threat": "523.500000",
+            "native_warder_throw_hit": "1",
+            "native_warder_slam_after_throw": "523.500000",
+            "native_warder_slam_budget_after_throw": "0",
+            "native_warder_slam_melee_ms": "2750",
+            "native_warder_slam_tank_hp": "11752",
+            "native_warder_slam_cast_result": "255",
+            "native_warder_slam_before": "643.500000",
+            "native_warder_slam_after": "643.500000",
+            "native_warder_slam_roll": "1",
+            "native_warder_slam_damage": "0",
+            "native_warder_slam_rage_before": "402",
+            "native_warder_slam_rage_after": "369",
+            "native_warder_slam_budget_after": "0",
+            "native_warder_slam_budget_limit": "1888.000000"
+          }
+        }
+      },
+      {
+        "kind": "raidshot",
+        "receipt": "source-native-encounter-debug-20261231T013307973194/validation/receipt.json",
+        "receipt_sha256": "04262875718dbbc242545bd09757bca2217924ff715d34d6933035580da50b6c",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.568s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e",
+        "observations": {
+          "NativeOnyxiaTenOriginalWarderRaidAndHeroicThrow": {
+            "native_warder_tank_unarmored_health": "9531",
+            "native_warder_tank_unarmored_armor": "226",
+            "native_warder_tank_equipped_health": "16361",
+            "native_warder_tank_equipped_armor": "16225",
+            "native_warder_tank_defense": "457",
+            "native_warder_tank_attack_power": "1118.000000",
+            "native_warder_rally_path": "10.795145",
+            "native_warder_first_throw_mages": "0",
+            "native_warder_first_throw_range": "32.990063",
+            "native_warder_first_throw_rear": "43.631981",
+            "native_warder_mage_catchup_splines": "10",
+            "native_warder_extra_tank_steps": "3",
+            "native_warder_formation_elapsed_ms": "4125",
+            "native_warder_party_frostbolt_facing_range_los": "5",
+            "native_warder_party_farthest_frostbolt": "27.131054",
+            "native_warder_party_pairs": "40",
+            "native_warder_party_visible": "10",
+            "native_warder_party_patrol_risks": "30",
+            "native_warder_party_max_tank_distance": "5.074955",
+            "native_warder_party_frostbolt_geometry": "5",
+            "native_warder_party_heal_geometry": "3",
+            "native_warder_party_permission": "0",
+            "native_warder_route_steps": "45",
+            "native_warder_throw_delay_ms": "512",
+            "native_warder_throw_roll": "0",
+            "native_warder_throw_damage": "349",
+            "native_warder_throw_threat": "523.500000",
+            "native_warder_throw_hit": "1",
+            "native_warder_bolt_before_threat": "0.000000",
+            "native_warder_bolt_before_victim": "974582",
+            "native_warder_bolt_mage": "974609",
+            "native_warder_bolt_tank": "974582",
+            "native_warder_bolt_range": "27.592283",
+            "native_warder_bolt_healers": "3",
+            "native_warder_bolt_permission": "0",
+            "native_warder_bolt_initial_tank_health": "16361",
+            "native_warder_bolt_attempt": "255",
+            "native_warder_bolt_launch_tank_health": "14741",
+            "native_warder_bolt_launch_tank_threat": "523.500000",
+            "native_warder_bolt_launch_evading": "0",
+            "native_warder_bolt_cast_ms": "3000",
+            "native_warder_bolt_mana_spent": "359",
+            "native_warder_bolt_launch_threat": "0.000000",
+            "native_warder_bolt_delay_ms": "178",
+            "native_warder_bolt_roll": "0",
+            "native_warder_bolt_tank_death_ms": "0",
+            "native_warder_bolt_victim_lost_ms": "0",
+            "native_warder_bolt_evade_ms": "0",
+            "native_warder_bolt_final_tank_health": "14741",
+            "native_warder_bolt_impact_ms": "200",
+            "native_warder_bolt_impact_victim": "974582",
+            "native_warder_bolt_impact_threat": "79.000000",
+            "native_warder_bolt_damage": "855",
+            "native_warder_bolt_after_threat": "934.000000",
+            "native_warder_bolt_after_tank_threat": "523.500000",
+            "native_warder_bolt_after_victim": "974609",
+            "native_warder_bolt_ai_victim": "974609",
+            "native_warder_bolt_tank_alive": "1",
+            "native_warder_bolt_healers_after": "3"
+          },
+          "NativeOnyxiaTwentyFiveOriginalWarderRaidAndHeroicThrow": {
+            "native_warder_tank_unarmored_health": "9531",
+            "native_warder_tank_unarmored_armor": "226",
+            "native_warder_tank_equipped_health": "16361",
+            "native_warder_tank_equipped_armor": "16225",
+            "native_warder_tank_defense": "457",
+            "native_warder_tank_attack_power": "1118.000000",
+            "native_warder_rally_path": "10.795145",
+            "native_warder_first_throw_mages": "0",
+            "native_warder_first_throw_range": "32.990063",
+            "native_warder_first_throw_rear": "43.631981",
+            "native_warder_mage_catchup_splines": "34",
+            "native_warder_extra_tank_steps": "3",
+            "native_warder_formation_elapsed_ms": "4125",
+            "native_warder_party_frostbolt_facing_range_los": "17",
+            "native_warder_party_farthest_frostbolt": "27.131054",
+            "native_warder_party_pairs": "100",
+            "native_warder_party_visible": "25",
+            "native_warder_party_patrol_risks": "75",
+            "native_warder_party_max_tank_distance": "5.074955",
+            "native_warder_party_frostbolt_geometry": "17",
+            "native_warder_party_heal_geometry": "6",
+            "native_warder_party_permission": "0",
+            "native_warder_route_steps": "45",
+            "native_warder_throw_delay_ms": "512",
+            "native_warder_throw_roll": "0",
+            "native_warder_throw_damage": "349",
+            "native_warder_throw_threat": "523.500000",
+            "native_warder_throw_hit": "1",
+            "native_warder_bolt_before_threat": "0.000000",
+            "native_warder_bolt_before_victim": "974583",
+            "native_warder_bolt_mage": "974724",
+            "native_warder_bolt_tank": "974583",
+            "native_warder_bolt_range": "27.592283",
+            "native_warder_bolt_healers": "6",
+            "native_warder_bolt_permission": "0",
+            "native_warder_bolt_initial_tank_health": "16361",
+            "native_warder_bolt_attempt": "255",
+            "native_warder_bolt_launch_tank_health": "13359",
+            "native_warder_bolt_launch_tank_threat": "523.500000",
+            "native_warder_bolt_launch_evading": "0",
+            "native_warder_bolt_cast_ms": "3000",
+            "native_warder_bolt_mana_spent": "359",
+            "native_warder_bolt_launch_threat": "0.000000",
+            "native_warder_bolt_delay_ms": "178",
+            "native_warder_bolt_roll": "0",
+            "native_warder_bolt_tank_death_ms": "0",
+            "native_warder_bolt_victim_lost_ms": "0",
+            "native_warder_bolt_evade_ms": "0",
+            "native_warder_bolt_final_tank_health": "13359",
+            "native_warder_bolt_impact_ms": "200",
+            "native_warder_bolt_impact_victim": "974583",
+            "native_warder_bolt_impact_threat": "79.000000",
+            "native_warder_bolt_damage": "815",
+            "native_warder_bolt_after_threat": "894.000000",
+            "native_warder_bolt_after_tank_threat": "523.500000",
+            "native_warder_bolt_after_victim": "974724",
+            "native_warder_bolt_ai_victim": "974724",
+            "native_warder_bolt_tank_alive": "1",
+            "native_warder_bolt_healers_after": "6"
+          }
+        }
+      },
+      {
+        "kind": "mimiron",
+        "receipt": "source-native-encounter-debug-20261231T013307644508/validation/receipt.json",
+        "receipt_sha256": "caf5a8f456760bdbab46ef4642c2872de9e6ea14598ae6876947acd89bad798e",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.468s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e",
+        "observations": {
+          "NativeMimironMagneticCore10": {
+            "native_mimiron_impact_ms": "425"
+          },
+          "NativeMimironMagneticCore25": {
+            "native_mimiron_impact_ms": "425"
+          }
+        }
+      },
+      {
+        "kind": "loot",
+        "receipt": "source-native-encounter-debug-20261231T013309183728/validation/receipt.json",
+        "receipt_sha256": "f9cff286edc82e0186ac1d026573c070383f300a5910f42379e23bf5d05edbdb",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.444s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e",
+        "observations": {
+          "NativeMimironLootMagneticCore10": {
+            "native_mimiron_loot_entry": "34057",
+            "native_mimiron_loot_slot": "0",
+            "native_mimiron_inventory_after_loot": "1",
+            "native_mimiron_impact_ms": "425",
+            "native_mimiron_inventory_after_use": "0"
+          },
+          "NativeMimironLootMagneticCore25": {
+            "native_mimiron_loot_entry": "34115",
+            "native_mimiron_loot_slot": "0",
+            "native_mimiron_inventory_after_loot": "1",
+            "native_mimiron_impact_ms": "425",
+            "native_mimiron_inventory_after_use": "0"
+          }
+        }
+      },
+      {
+        "kind": "nroute",
+        "receipt": "source-native-encounter-debug-20261231T013306299568/validation/receipt.json",
+        "receipt_sha256": "cc5e108319137817ae32eef67261b91505bef6f0229cc84b148b21dede50a7fd",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.385s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e",
+        "observations": {
+          "NativeNexusNormalSphereInteractions": {
+            "native_nexus_steps_65548": "9",
+            "native_nexus_yards_65548": "48.125195",
+            "native_nexus_steps_65549": "5",
+            "native_nexus_yards_65549": "26.999889"
+          },
+          "NativeNexusHeroicSphereInteractions": {
+            "native_nexus_steps_65548": "9",
+            "native_nexus_yards_65548": "48.125195",
+            "native_nexus_steps_65549": "5",
+            "native_nexus_yards_65549": "26.999889"
+          }
+        }
+      },
+      {
+        "kind": "ncold",
+        "receipt": "source-native-encounter-debug-20261231T013309645914/validation/receipt.json",
+        "receipt_sha256": "e4cdf66a8c65b51026471601a601b371d270501c8c9056fc470a5d406166784b",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.466s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e",
+        "observations": {
+          "NativeNexusNormalSphereInteractions": {
+            "native_nexus_steps_65548": "9",
+            "native_nexus_yards_65548": "48.125195",
+            "native_nexus_steps_65549": "5",
+            "native_nexus_yards_65549": "26.999889",
+            "native_nexus_dispel": "527",
+            "native_nexus_jump_height": "1.236476"
+          },
+          "NativeNexusHeroicSphereInteractions": {
+            "native_nexus_steps_65548": "9",
+            "native_nexus_yards_65548": "48.125195",
+            "native_nexus_steps_65549": "5",
+            "native_nexus_yards_65549": "26.999889",
+            "native_nexus_dispel": "4987",
+            "native_nexus_jump_height": "1.340459"
+          }
+        }
+      },
+      {
+        "kind": "heroism",
+        "receipt": "source-native-encounter-debug-20261231T013301348874/validation/receipt.json",
+        "receipt_sha256": "5ee99b5a3858adfb3da497ef0bd4229d1e0630baec766406e1bf538f4df0447d",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.66s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e",
+        "observations": {}
+      },
+      {
+        "kind": "nexus",
+        "receipt": "source-native-encounter-debug-20261231T013304822885/validation/receipt.json",
+        "receipt_sha256": "e6a106b72a2d4adcf9a80d7bd98dc67ae1ee97c070b014f38a5bde441c190fdb",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.405s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e",
+        "observations": {}
+      },
+      {
+        "kind": "repository",
+        "receipt": "source-pve-repository-raid-20261231T013220358143/validation/receipt.json",
+        "receipt_sha256": "4bbe9e79a742575b282fb4c57188157eff106fd33746367bb6885b600cdfa3e4",
+        "tests": {
+          "tests": 98,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "20.25s"
+        },
+        "binary_sha256": "a14ffc573b7b0c645392033f89a6354b8c0a4109a7727161478a11fd30f8ce6e",
+        "observations": {}
+      }
+    ],
+    "source_files": 1997,
+    "scope": "Identify limiting aura, model both directions of drake assistance and report the exact budget veto.",
+    "limits": [
+      "No new live run. The previous five-bot party stopped before the first drake pull.",
+      "No full instance clear or positive matchmaking capacity calibration."
     ],
     "full_feature_complete": false
   }

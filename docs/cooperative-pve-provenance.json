@@ -8613,6 +8613,28 @@
         "tests/PveOrderedPackGoalsTest.cpp"
       ],
       "behavior": "Check assistant reach throughout a returning weaponsmith path, including the native assistance period and delayed engagement. Use explicit main tank and healer roles, in-flight heal and native threat to select a single eligible priest."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK drake pair and limiting aura measurements",
+      "paths": [
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkDrakeDamage.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRunMapStore.h",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Correlate the shortest finite aura with owner, threat source, assistance, damage and mana windows at the first drake pair."
     }
   ],
   "external_modules_added": [],

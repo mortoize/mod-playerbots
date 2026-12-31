@@ -1,6 +1,6 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2026-12-31 01:26 UTC
+Frissítve 2026-12-31 01:36 UTC
 
 ## Legutóbbi ellenőrzött változat
 
@@ -259,6 +259,12 @@ A két nézőpontból lezárt résznaplók ellenőrzőösszege az elemzett bájt
 A szerverpróbán a 125907-es kovács után 5,1 másodperccel lépett be a 125900-as munkás. Az üldözés közben a két ellenfél a három másodpercenként ismételt segítséghívás tíz yardos körén belülre került. Az időzítés a két másodperces késleltetéssel is egyezik. A javítás a dobás előtt az üldöző teljes pillanatnyi útvonalát ellenőrzi. Az időközben változó pályát ez sem garantálja.
 
 Az Onyxia előtti egyetlen őrnél a Playerbots közös támogatási stratégiája az aktuális beosztású papok közül választ. A kijelölt tankra már érkező gyógyítás, kézi feladat, elégtelen mana vagy fenyegetési előny kizárja az új indítást. A két natív próbában a regisztrált AI-akció 1500 ms alatt egy-egy Flash Healt fejezett be, 695 manáért. A ténylegesen visszatöltött életerő 2040 és 2887 volt. A tartalék pap nem duplázott. A tank minimuma 7532 és 6858 volt. A csoportot a teszt állította össze, a teljes raid még nincs igazolva.
+
+## Az első sárkánypár és a megállás oka
+
+Az ötfős próba a három kohó után a sárkányterem előtt állt meg. A natív adatbázisos mérésben a 125953 és 1971381 azonosítójú ellenfelek egymástól 9,294835 yardra állnak. Mindkét irányban pontosan egy segítő felelt meg a szerver feltételeinek. A két ellenfélre együtt 40,08 másodperc alatt 536 288 a felszerelés nélküli próbatankra számított terhelés. Ez a modell felső becslése. A csapat még nem kezdte meg ezt a harcot.
+
+Az útvonalnapló külön mutatja a túl rövid aurát, az elavult mérést, az első gyógyítás előtti veszélyt és a teljes harcra elégtelen tartalékot. A legrövidebb véges aurához a karakter és a varázslat azonosítóját is tároljuk.
 
 ## Ötfős és raidcsapatok
 

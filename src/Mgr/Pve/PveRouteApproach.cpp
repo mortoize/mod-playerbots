@@ -1646,13 +1646,36 @@ std::optional<PveEntranceMusterObservation> ObserveDrakeThrow(Map& map, PveStage
             return std::nullopt;
     }
     auto now = MonotonicNow();
-    pull.Admission = "drake-tank-budget";
-    if (!prefix || !total || now < report.SampledAt || now < contact.SampledAt ||
-        EvaluatePveForgeBudget(tank.GetHealth(), tank.GetMaxHealth(), *prefix, *total, heal.PotentialHealingMinimum,
-                               pull.Damage->State, window, report.PartyAuraLifetimeMs,
-                               now - std::min(report.SampledAt, contact.SampledAt))
-                .State != Readiness::Ready)
+    pull.IncomingBeforeHeal = prefix;
+    pull.IncomingTotal = total;
+    pull.AuraMs = report.PartyAuraLifetimeMs.value_or(0);
+    pull.AuraSpell = report.LimitingAuraSpell;
+    pull.Admission = "drake-pressure-missing";
+    if (!prefix || !total)
         return std::nullopt;
+    pull.Admission = "drake-stale-window";
+    if (now < report.SampledAt || now < contact.SampledAt)
+        return std::nullopt;
+    auto age = now - std::min(report.SampledAt, contact.SampledAt);
+    auto budget =
+        EvaluatePveForgeBudget(tank.GetHealth(), tank.GetMaxHealth(), *prefix, *total, heal.PotentialHealingMinimum,
+                               pull.Damage->State, window, report.PartyAuraLifetimeMs, age);
+    if (budget.State == Readiness::Unknown)
+    {
+        if (age <= 500)
+            pull.Admission = !report.PartyAuraLifetimeMs ||
+                                     pull.AuraMs < age + window + PveUkOpeningPartyEstimate{}.ApproachAllowanceMs
+                                 ? "drake-aura-window"
+                                 : "drake-unknown-budget";
+        return std::nullopt;
+    }
+    pull.HealthBeforeHeal = budget.BeforeFirstHeal;
+    pull.HealthAfterReserve = budget.AfterReserve;
+    if (budget.State != Readiness::Ready)
+    {
+        pull.Admission = budget.BeforeFirstHeal <= 0 ? "drake-before-heal" : "drake-reserve";
+        return std::nullopt;
+    }
     pull.Admission = "drake-throw";
     auto* ai = sPlayerbotsMgr.GetLifecycleAI(&tank);
     auto const* info = sSpellMgr->GetSpellInfo(PveHeroicThrow);

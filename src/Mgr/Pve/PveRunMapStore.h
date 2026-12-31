@@ -413,6 +413,9 @@ struct PveRunMapReadiness
     std::optional<PveUkOpeningSupportForecast> OpeningSupportForecast;
     // Minimum remaining lifetime of current applied auras across this exact sampled party.
     // UINT32_MAX means no finite aura. Unknown or expired-without-cleanup state stays absent.
+    // Diagnostic only. Zero means no finite limiting aura was observed.
+    std::uint32_t LimitingAuraSpell = 0;
+    std::uint64_t LimitingAuraActor = 0;
     std::optional<std::uint32_t> PartyAuraLifetimeMs;
     std::optional<PveUkOpeningPartyEstimate> OpeningPartyEstimate;
     Readiness OpeningActorControl = Readiness::Unknown;

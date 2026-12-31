@@ -40,6 +40,7 @@
 #include "GameObjectAIFactory.h"
 #include "GameTime.h"
 #include "GenericTriggers.h"
+#include "GridNotifiers.h"
 #include "Group.h"
 #include "GroupMgr.h"
 #include "GroupRosterRuntime.h"
@@ -8130,6 +8131,57 @@ protected:
             EXPECT_GT(stage->FireStage, 0u);
             EXPECT_GT(stage->WhiteStage, 0u);
             EXPECT_GT(stage->RageSwingOpportunities, stage->SwingOpportunities);
+            // World56, normal: original ground pair in db_world.creature, not a formation.
+            // Evaluate both native assistance directions against the same receiver. Varying
+            // tank position cannot change the caller-to-helper range or their mutual LOS.
+            {
+                constexpr float radius = 10.0f;  // world56 CreatureFamilyAssistanceRadius
+                auto const gap = drake->GetExactDist(handler);
+                ASSERT_NEAR(gap, 9.295f, 0.02f);
+                ASSERT_FALSE(drake->GetFormation());
+                ASSERT_FALSE(handler->GetFormation());
+                RecordProperty("native_uk_125953_1971381_gap", std::to_string(gap));
+                for (auto* caller : {drake, handler})
+                {
+                    auto* other = caller == drake ? handler : drake;
+                    auto key = std::string("native_uk_assist_from_") + std::to_string(caller->GetSpawnId());
+                    SCOPED_TRACE(key);
+                    Acore::AnyAssistCreatureInRangeCheck check(caller, _player, radius);
+                    Acore::AnyAssistCreatureInRangeCheck outside(caller, _player, gap - 0.1f);
+                    EXPECT_FALSE(outside(other));
+                    EXPECT_TRUE(other->CanAssistTo(caller, _player));
+                    EXPECT_TRUE(caller->IsWithinLOSInMap(other));
+                    EXPECT_TRUE(check(other));
+                    std::vector<std::uint32_t> helpers;
+                    for (auto const& unit : scene.Creatures)
+                        if (check(unit.get()))
+                            helpers.push_back(unit->GetSpawnId());
+                    EXPECT_EQ(helpers, std::vector<std::uint32_t>{other->GetSpawnId()});
+                    RecordProperty(key + "_count", int(helpers.size()));
+                    RecordProperty(key + "_spawn", helpers.size() == 1 ? int(helpers.front()) : 0);
+                    RecordProperty(key + "_health", int(caller->GetHealth()));
+                    RecordProperty(key + "_los", int(caller->IsWithinLOSInMap(other)));
+                    RecordProperty(key + "_eligible", int(check(other)));
+                    auto const nativePath = ObservePveGroundPath(
+                        *_player, {caller->GetPositionX(), caller->GetPositionY(), caller->GetPositionZ()});
+                    RecordProperty(key + "_tank_yards", std::to_string(_player->GetExactDist(caller)));
+                    RecordProperty(key + "_mesh_yards", nativePath ? std::to_string(nativePath->Length) : "unknown");
+                    EXPECT_FALSE(caller->IsInCombat());
+                    EXPECT_FALSE(caller->GetVictim());
+                }
+                // Compare positions from the actual DB, stages against this fixture's tank.
+                // This is a fixed interval from the report, not a prediction of either kill.
+                auto dragon = ObservePveUkDrakeStage(*drake, *_player, 1, 40080, true);
+                auto keeper = ObservePveUkDrakeStage(*handler, *_player, 1, 40080, true);
+                ASSERT_TRUE(dragon && keeper);
+                ASSERT_EQ(dragon->Events.Knocks, 6u);
+                auto mixed = PveUkMixedIncoming(*dragon, *keeper);
+                ASSERT_TRUE(mixed);
+                EXPECT_EQ(mixed, PveUkMixedIncoming(*keeper, *dragon));
+                RecordProperty("native_uk_40080_drake_incoming", std::to_string(*PveUkRageIncoming(*dragon)));
+                RecordProperty("native_uk_40080_handler_incoming", std::to_string(*PveUkHandlerIncoming(*keeper)));
+                RecordProperty("native_uk_40080_both_incoming", std::to_string(*mixed));
+            }
             auto beforeWall = _player->GetPosition();
             auto wall = ObservePveUkDrakeWall(*_player, *drake, *stage);
             EXPECT_NE(wall.Reason, "not-probed");
@@ -9905,6 +9957,19 @@ protected:
             EXPECT_FLOAT_EQ(*healRange, _supportPlayers[1]->GetSpellMaxRangeForTarget(_supportPlayers[0], nativeHeal));
             RecordProperty("native_uk_opening_original_spell_range_references", 7);
             ASSERT_TRUE(observed->PartyAuraLifetimeMs);
+            if (*observed->PartyAuraLifetimeMs != std::numeric_limits<std::uint32_t>::max())
+            {
+                auto source = std::find_if(_supportPlayers.begin(), _supportPlayers.end(), [&](auto* p)
+                                           { return p->GetGUID().GetRawValue() == observed->LimitingAuraActor; });
+                ASSERT_NE(source, _supportPlayers.end());
+                EXPECT_TRUE((*source)->HasAura(observed->LimitingAuraSpell));
+                RecordProperty("native_uk_opening_limiting_aura", observed->LimitingAuraSpell);
+            }
+            else
+            {
+                EXPECT_EQ(observed->LimitingAuraActor, 0u);
+                EXPECT_EQ(observed->LimitingAuraSpell, 0u);
+            }
             ASSERT_TRUE(observed->OpeningPartyEstimate);
             EXPECT_GT(observed->OpeningPartyEstimate->HorizonMs, 0u);
             EXPECT_EQ(observed->OpeningPartyEstimate->Damage.size(), 3u);

@@ -58,6 +58,9 @@ struct PveForgeContactEstimate
     std::uint64_t WorkerHelper = 0;
     std::uint64_t SupportBlocker = 0;
     std::uint64_t SecondaryBlocker = 0;
+    // Diagnostic only. Zero means no finite limiting aura was observed.
+    std::uint32_t LimitingAuraSpell = 0;
+    std::uint64_t LimitingAuraActor = 0;
     std::optional<std::uint32_t> AuraLifetimeMs;
     std::uint32_t ThrowCooldownMs = 0;
     std::size_t MovingPatrols = 0;

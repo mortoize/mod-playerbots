@@ -54,9 +54,11 @@ namespace PlayerbotPve
 {
 namespace
 {
-std::optional<std::uint32_t> ObservePartyAuraLifetime(std::span<Player* const> players)
+std::optional<std::uint32_t> ObservePartyAuraLifetime(std::span<Player* const> players, PveRunMapReadiness& report)
 {
     std::uint32_t lifetime = std::numeric_limits<std::uint32_t>::max();
+    std::uint32_t id = 0;
+    std::uint64_t actor = 0;
     for (auto const* player : players)
     {
         if (!player || player->GetAppliedAuras().size() > 256)
@@ -71,9 +73,16 @@ std::optional<std::uint32_t> ObservePartyAuraLifetime(std::span<Player* const> p
                 continue;
             if (remaining <= 0)
                 return std::nullopt;
-            lifetime = std::min(lifetime, static_cast<std::uint32_t>(remaining));
+            if (static_cast<std::uint32_t>(remaining) < lifetime)
+            {
+                lifetime = static_cast<std::uint32_t>(remaining);
+                id = spell;
+                actor = player->GetGUID().GetRawValue();
+            }
         }
     }
+    report.LimitingAuraSpell = id;
+    report.LimitingAuraActor = actor;
     return std::uint32_t{lifetime};
 }
 
@@ -686,7 +695,7 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
         }
     if (frame.ProfileId == 574 && frame.ProfileVersion == 1)
     {
-        result.PartyAuraLifetimeMs = ObservePartyAuraLifetime(players);
+        result.PartyAuraLifetimeMs = ObservePartyAuraLifetime(players, result);
         result.OpeningActorControl = Readiness::Ready;
         for (std::size_t index = 0; index < players.size(); ++index)
         {

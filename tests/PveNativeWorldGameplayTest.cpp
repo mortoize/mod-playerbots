@@ -2376,10 +2376,12 @@ protected:
                                 EXPECT_FALSE(AllowPveRunWaitingSpell(*ai, PveHeroicThrow, enemy));
                             trace << ",blocker=" << forge.Blocker << ",budget=" << int(forge.Budget.State)
                                   << ",aura=" << forge.AuraLifetimeMs.value_or(0)
-                                  << ",throwCd=" << forge.ThrowCooldownMs << ",step=" << forge.Step
-                                  << ",support=" << forge.SupportBlocker << ",secondary=" << forge.SecondaryBlocker
-                                  << ",direct=" << forge.Direct << ",helpers=" << forge.Helpers
-                                  << ",worker=" << forge.WorkerHelper << ",patrol=" << bool(forge.FirstPatrolContactMs)
+                                  << ",auraSpell=" << forge.LimitingAuraSpell
+                                  << ",auraActor=" << forge.LimitingAuraActor << ",throwCd=" << forge.ThrowCooldownMs
+                                  << ",step=" << forge.Step << ",support=" << forge.SupportBlocker
+                                  << ",secondary=" << forge.SecondaryBlocker << ",direct=" << forge.Direct
+                                  << ",helpers=" << forge.Helpers << ",worker=" << forge.WorkerHelper
+                                  << ",patrol=" << bool(forge.FirstPatrolContactMs)
                                   << ",horizon=" << (forge.Damage ? forge.Damage->HorizonMs : 0)
                                   << ",heals=" << (forge.Healing ? int(forge.Healing->Casts) : -1)
                                   << ",prefix=" << forge.Budget.BeforeFirstHeal
@@ -2630,8 +2632,28 @@ protected:
                         {
                             auto const& drake = *capture.Drake;
                             trace << ",drake=" << drake.Reason << ",spawn=" << drake.Source.Spawn
-                                  << ",helpers=" << drake.Blockers.size() << ",spread=" << bool(drake.Spread)
+                                  << ",blockers=" << drake.Blockers.size() << ",spread=" << bool(drake.Spread)
                                   << ",throw=" << bool(drake.Throw) << ",clear=" << int(drake.PrinceClearance);
+                            if (auto const& pull = drake.Pull; pull)
+                            {
+                                trace << ",admission=" << pull->Admission << ",auraSpell=" << pull->AuraSpell
+                                      << ",auraMs=" << pull->AuraMs << ",knocks=" << pull->Knocks;
+                                if (pull->IncomingBeforeHeal && pull->IncomingTotal)
+                                    trace << ",beforeHealDamage=" << *pull->IncomingBeforeHeal
+                                          << ",totalDamage=" << *pull->IncomingTotal;
+                                if (pull->HealthBeforeHeal && pull->HealthAfterReserve)
+                                    trace << ",beforeHealHp=" << *pull->HealthBeforeHeal
+                                          << ",afterReserveHp=" << *pull->HealthAfterReserve;
+                                if (pull->Healing)
+                                    trace << ",healCount=" << pull->Healing->Casts
+                                          << ",healingCapacity=" << pull->Healing->PotentialHealingMinimum;
+                                if (pull->Damage && pull->Damage->DefeatAtMs.size() == pull->Focus.size())
+                                {
+                                    trace << ",focus=";
+                                    for (std::size_t i = 0; i < pull->Focus.size(); ++i)
+                                        trace << pull->Focus[i] << ':' << pull->Damage->DefeatAtMs[i] << '/';
+                                }
+                            }
                         }
                     }
                 }
