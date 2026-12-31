@@ -12,6 +12,21 @@
 
 bool AllowUkDrakeResponse(PlayerbotAI* ai);
 
+class UkDrakeReturnTrigger : public Trigger
+{
+public:
+    UkDrakeReturnTrigger(PlayerbotAI* ai) : Trigger(ai, "uk drake return") {}
+    bool IsActive() override;
+};
+
+class UkDrakeReturnAction : public MovementAction
+{
+public:
+    UkDrakeReturnAction(PlayerbotAI* ai) : MovementAction(ai, "uk drake return") {}
+    bool isUseful() override;
+    bool Execute(Event event) override;
+};
+
 class UkHandlerRescueTrigger : public Trigger
 {
 public:

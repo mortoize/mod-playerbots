@@ -393,8 +393,14 @@ struct PveUkAuraWindow
     std::optional<std::uint32_t> LifetimeMs;
 };
 
-// The narrow override is only for the paired normal 24078 and 24080 SmartAI rows.
-PveUkAuraWindow ObservePveUkAuraWindow(std::span<Player* const> players, bool smithsOnly);
+enum class PveUkAuraScope
+{
+    Party,
+    NormalSmiths,
+    NormalDrakePair
+};
+
+PveUkAuraWindow ObservePveUkAuraWindow(std::span<Player* const> players, PveUkAuraScope scope);
 
 struct PveRunMapReadiness
 {
@@ -433,6 +439,7 @@ struct PveRunMapReadiness
     Readiness OpeningActorControl = Readiness::Unknown;
     std::optional<PveOnyxiaTargetSample> OnyxiaTargets;
     std::optional<PveOnyxiaTargetMetrics> OnyxiaMetrics;
+    PveUkAuraWindow NormalDrakePairWindow;
 };
 
 std::optional<PveOnyxiaTargetMetrics> MeasurePveOnyxiaTargets(PveRunMapReadiness const& report,

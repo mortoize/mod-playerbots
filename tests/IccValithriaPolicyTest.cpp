@@ -9,6 +9,55 @@
 
 using namespace IccValithriaPolicy;
 
+TEST(IccValithriaPolicyTest, TenPlayerPortalNeedsOneOutsideHealerWhoCanReachBothTanks)
+{
+    std::vector<Healer> raid{{1, 0, true, 1}, {2, 1, true, 2}, {3, 3, true, 3}};
+    EXPECT_EQ(AssignOutside(raid, false, {1}, 3), (std::set<std::uint64_t>{3}));
+    raid.pop_back();
+    EXPECT_TRUE(AssignOutside(raid, false, {1}, 3).empty());
+    EXPECT_FALSE(MayEnterPortal(2, 0, false, false));
+}
+
+TEST(IccValithriaPolicyTest, TwentyFivePlayerPortalPreservesComplementaryFlanks)
+{
+    std::vector<Healer> raid{{1, 0, true, 1}, {2, 0, true, 1}, {3, 3, true, 2}, {4, 3, true, 2}};
+    auto expected = std::set<std::uint64_t>{1, 3};
+    EXPECT_EQ(AssignOutside(raid, true, {1, 2}, 3), expected);
+    std::reverse(raid.begin(), raid.end());
+    EXPECT_EQ(AssignOutside(raid, true, {1, 2}, 3), expected);
+    EXPECT_EQ(AssignOutside(raid, true, {2, 4}, 3), (std::set<std::uint64_t>{2, 4}));
+}
+
+TEST(IccValithriaPolicyTest, KitingOrUnfundedHealerDoesNotKeepAStaleOutsideSlot)
+{
+    std::vector<Healer> raid{{1, 0, false, 3}, {2, 0, true, 0}, {3, 2, true, 3}, {4, 3, true, 2}};
+    EXPECT_EQ(AssignOutside(raid, true, {1, 2}, 3), (std::set<std::uint64_t>{3, 4}));
+    raid.pop_back();
+    EXPECT_TRUE(AssignOutside(raid, true, {1, 2}, 3).empty());
+    EXPECT_TRUE(AssignOutside({{1, 0, true, 3}, {1, 0, true, 3}}, true, {}, 3).empty());
+}
+
+TEST(IccValithriaPolicyTest, PendingManaCannotBeSpentAgainOnTankCoverage)
+{
+    EXPECT_TRUE(CanFundNextHeal(1000, 400, 600));
+    EXPECT_FALSE(CanFundNextHeal(999, 400, 600));
+    EXPECT_FALSE(CanFundNextHeal(1000, 1001, 1));
+    EXPECT_FALSE(CanFundNextHeal(1000, std::nullopt, 1));
+    EXPECT_FALSE(CanFundNextHeal(1000, 1, 0xffffffffu));
+}
+
+TEST(IccValithriaPolicyTest, LiveLossOfOneFlankReturnsDragonHealersToTheRaid)
+{
+    RaidPressure pressure;
+    pressure.Observe(true, 60.0f);
+    EXPECT_TRUE(HealDragon(pressure, false, CanLeaveOutside(2, true, 3, 3), false));
+    EXPECT_FALSE(HealDragon(pressure, false, CanLeaveOutside(2, true, 3, 1), false));
+    EXPECT_FALSE(HealDragon(pressure, false, CanLeaveOutside(1, true, 3, 3), false));
+    EXPECT_FALSE(CanLeaveOutside(2, true, 0, 0));
+    EXPECT_FALSE(CanLeaveOutside(0, false, 1, 1));
+    EXPECT_TRUE(CanLeaveOutside(1, false, 1, 1));
+}
+
 TEST(IccValithriaPolicyTest, SoleHealerKeepsOutsideDutyAndCannotEnter)
 {
     EXPECT_EQ(AssignOutside({{1, 0, true}}, false), (std::set<std::uint64_t>{1}));

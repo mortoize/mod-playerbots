@@ -575,6 +575,26 @@ Creature* UkRescueHandler(PlayerbotAI* ai)
 }
 }  // namespace
 
+bool UkDrakeReturnTrigger::IsActive()
+{
+    return botAI->GetBot()->getClass() == CLASS_WARRIOR && AllowUkRoleResponse(botAI, UkPartyRole::Tank) &&
+           PlayerbotPve::UkDrakeReturnPoint(*botAI, false).has_value();
+}
+
+bool UkDrakeReturnAction::isUseful()
+{
+    return AllowUkRoleResponse(botAI, UkPartyRole::Tank) && PlayerbotPve::UkDrakeReturnPoint(*botAI, false).has_value();
+}
+
+bool UkDrakeReturnAction::Execute(Event)
+{
+    if (!AllowUkRoleResponse(botAI, UkPartyRole::Tank))
+        return false;
+    auto point = PlayerbotPve::UkDrakeReturnPoint(*botAI, true);
+    return point && MoveTo(574, (*point)[0], (*point)[1], (*point)[2], false, false, true, true,
+                           MovementPriority::MOVEMENT_COMBAT);
+}
+
 bool UkHandlerRescueTrigger::IsActive() { return UkRescueHandler(botAI) != nullptr; }
 Unit* UkHandlerRescueAction::GetTarget() { return UkRescueHandler(botAI); }
 bool UkHandlerRescueAction::isUseful() { return GetTarget() != nullptr; }

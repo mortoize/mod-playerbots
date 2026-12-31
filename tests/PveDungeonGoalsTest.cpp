@@ -16,7 +16,9 @@
 #include "PveNexusOpening.h"
 #include "PveNexusSpheres.h"
 #include "PveOnyxiaRoute.h"
+#include "PveRouteApproach.h"
 #include "PveUkDrakeDamage.h"
+#include "PveUkDrakeRecovery.h"
 #include "PveUkFirstFloor.h"
 #include "PveUkForgeBudget.h"
 #include "PveUkGallery.h"
@@ -410,6 +412,31 @@ TEST(PveDungeonGoalsTest, RepeatedDrakeWallStopsCannotAccumulateToleranceOrSwapW
     for (unsigned n = 1; n < waves.size(); ++n)
         waves[n][2].Repeat += 0.015f * n;
     EXPECT_FALSE(PveUkDrakeWallSeriesAligned(waves, knocks));
+}
+
+TEST(PveDungeonGoalsTest, DrakeReturnCycleChargesFlightReactionAndRealSpeed)
+{
+    EXPECT_EQ(UkReturnCycleMs(1.94, 14.54, 7), 5018u);
+    EXPECT_EQ(UkReturnCycleMs(2, 16, 4), 7000u);  // tie cannot beat a new cast
+    EXPECT_GT(*UkReturnCycleMs(1.94, 14.54, 3.5), 7000u);
+    EXPECT_FALSE(UkReturnCycleMs(1.94, 14.54, 0));
+    EXPECT_FALSE(UkReturnCycleMs(1.94, 16.1, 7));
+    EXPECT_FALSE(UkReturnCycleMs(std::numeric_limits<double>::quiet_NaN(), 10, 7));
+}
+
+TEST(PveDungeonGoalsTest, DrakeHeldHandlerKeepsBothTransitionsAndRejectsAnEarlyBreak)
+{
+    auto held = UkHeldWindow(27720, 40080, 2000, 50000);
+    ASSERT_TRUE(held);
+    EXPECT_EQ(held->Before, 2000u);
+    EXPECT_EQ(held->Held, 25720u);
+    EXPECT_EQ(held->After, 14360u);
+    EXPECT_TRUE(UkHeldWindow(27720, 40080, 2000, 25720));
+    EXPECT_FALSE(UkHeldWindow(27720, 40080, 2000, 25719));
+    EXPECT_FALSE(UkHeldWindow(27720, 40080, 1499, 50000));
+    EXPECT_FALSE(UkHeldWindow(27720, 40080, 3001, 50000));
+    EXPECT_FALSE(UkHeldWindow(52001, 80000, 2000, 50000));
+    EXPECT_FALSE(UkHeldWindow(40080, 40080, 2000, 50000));
 }
 
 TEST(PveDungeonGoalsTest, DrakeRearForecastRestoresCritSlotsSuppressedByFrontalBlock)
@@ -1740,6 +1767,51 @@ TEST(PveDungeonGoalsTest, AnomalusShieldDoesNotAuthorizeUnrelatedRifts)
     EXPECT_FALSE(NexRift::Matches(26918, 0, 0, true));
     EXPECT_FALSE(NexRift::Matches(26918, 123, 123, false));
     EXPECT_FALSE(NexRift::Matches(26763, 123, 123, true));
+}
+
+TEST(PveDungeonGoalsTest, OnlyTheActiveDrakeReturnMayCrossItsOwnCombat)
+{
+    PveOwnedRunFrame owner;
+    owner.ProfileId = 574;
+    owner.Members.resize(5);
+    for (unsigned i = 0; i < 5; ++i)
+        owner.Members[i].Actor.Guid = i + 1;
+    std::array<std::uint64_t, 2> pair{6, 7};
+    EXPECT_FALSE(IsUkReturnCombatant(nullptr, pair, 1, true, false));
+    EXPECT_TRUE(IsUkReturnCombatant(&owner, pair, 1, true, false));
+    EXPECT_TRUE(IsUkReturnCombatant(&owner, pair, 6, false, true));
+    EXPECT_TRUE(IsUkReturnCombatant(&owner, pair, 7, false, true));
+    EXPECT_FALSE(IsUkReturnCombatant(&owner, pair, 8, false, true));
+    EXPECT_FALSE(IsUkReturnCombatant(&owner, pair, 8, true, false));
+    EXPECT_FALSE(IsUkReturnCombatant(&owner, pair, 1, false, true));
+    EXPECT_FALSE(IsUkReturnCombatant(&owner, pair, 6, true, false));
+    EXPECT_FALSE(IsUkReturnCombatant(&owner, {}, 1, true, false));
+    owner.Difficulty = 1;
+    EXPECT_FALSE(IsUkReturnCombatant(&owner, pair, 1, true, false));
+}
+
+TEST(PveDungeonGoalsTest, KnockReturnStaysOnTheObservedRearLane)
+{
+    UkDrakeHall::KnockReturn sample{{360, 127, 30}, 0, -1, 200};
+    EXPECT_TRUE(sample.InLane({360, 113, 30.2f}, 2));
+    EXPECT_FALSE(sample.InLane({360, 130, 30}, 2));
+    EXPECT_FALSE(sample.InLane({361, 114, 30}, 2));
+    EXPECT_FALSE(sample.InLane({360, 114, 31}, 2));
+    EXPECT_FALSE(sample.InLane({360, 111, 30}, 2));
+    EXPECT_FALSE(sample.InLane(sample.Launch, 2));
+    EXPECT_TRUE(sample.InLane(sample.Launch, -0.5f));
+}
+
+TEST(PveDungeonGoalsTest, KnockReturnLeavesReactionTimeBeforeAnotherCast)
+{
+    UkDrakeHall::KnockReturn sample{{360, 127, 30}, 0, -1, 200};
+    EXPECT_TRUE(sample.Timely(2200, 14.55f, 7));
+    EXPECT_FALSE(sample.Timely(200, 14, 7));
+    EXPECT_FALSE(sample.Timely(4200, 14, 7));
+    EXPECT_FALSE(sample.Timely(2200, 14, 3));
+    EXPECT_FALSE(sample.Timely(2200, 17, 7));
+    sample = {};
+    EXPECT_FALSE(sample.Timely(2200, 14, 7));
 }
 
 TEST(PveDungeonGoalsTest, HandlerRescueChoosesOneAvailableCasterAcrossRosterOrders)

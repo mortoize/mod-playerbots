@@ -10,6 +10,7 @@
 void WotlkDungeonUKStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     triggers.push_back(new TriggerNode("uk loose drake hall", {NextAction("uk drake pickup", ACTION_RAID + 1)}));
+    triggers.push_back(new TriggerNode("uk drake return", {NextAction("uk drake return", ACTION_MOVE + 2)}));
     triggers.push_back(new TriggerNode("uk handler rescue", {NextAction("uk handler rescue", ACTION_RAID)}));
     triggers.push_back(new TriggerNode("uk drake rage", {NextAction("uk drake tranquilize", ACTION_RAID + 1)}));
     triggers.push_back(new TriggerNode("uk drake frontal", {NextAction("uk drake flank", ACTION_MOVE + 1)}));

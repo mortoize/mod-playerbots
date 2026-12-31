@@ -240,6 +240,17 @@ inline unsigned EscapePriority(unsigned entry, bool healer, bool tank, bool loos
     return entry == Witch ? 4 : entry == Abomination ? 3 : 2;
 }
 
+// Save a threatened healer before a damage dealer. Witch doctors stay
+// on the interrupt path. Never compete with a taunt or a human order.
+inline unsigned EscapePickupRank(unsigned entry, std::uint64_t guid, bool healer, bool meleeVictim, bool covered,
+                                 bool controlled, bool humanLed, std::uint64_t order)
+{
+    if ((entry != Ghoul && entry != Abomination) || !meleeVictim || covered ||
+        !MayFocus(guid, controlled, humanLed, order))
+        return 0;
+    return EscapePriority(entry, healer, true, true, false);
+}
+
 struct Priority
 {
     std::uint64_t Guid = 0;

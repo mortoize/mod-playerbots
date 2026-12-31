@@ -17,6 +17,7 @@
 #include "PlayerbotMgr.h"
 #include "PveActorClaims.h"
 #include "PveDeathOrigin.h"
+#include "PveEntranceMuster.h"
 #include "PveGroundMovement.h"
 #include "PveReadinessRuntime.h"
 #include "PveRestDelay.h"
@@ -412,7 +413,11 @@ public:
     void OnSpellCast(Spell* spell, Unit* caster, SpellInfo const* info, bool) override
     {
         if (caster && caster->IsCreature() && info)
+        {
+            if (info->Id == 49722)
+                ObserveUkDrakeKnock(*caster);
             GroupSupportMgr::Instance().EnemyCast(spell, EnemyCastLifecycle::Executed);
+        }
         if (caster && info &&
             (info->Id == ManaTideOuterPulse || SupportResourceForSpell(info->Id) || SupportResourceForPulse(info->Id) ||
              info->HasEffect(SPELL_EFFECT_HEAL) || info->HasEffect(SPELL_EFFECT_HEAL_PCT) ||

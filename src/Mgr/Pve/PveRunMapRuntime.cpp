@@ -52,7 +52,7 @@
 
 namespace PlayerbotPve
 {
-PveUkAuraWindow ObservePveUkAuraWindow(std::span<Player* const> players, bool smithsOnly)
+PveUkAuraWindow ObservePveUkAuraWindow(std::span<Player* const> players, PveUkAuraScope scope)
 {
     if (players.size() != 5)
         return {};
@@ -74,13 +74,25 @@ PveUkAuraWindow ObservePveUkAuraWindow(std::span<Player* const> players, bool sm
             if (remaining <= 0)
                 return {};
             // Fear Ward contributes neither stats nor a damage modifier to
-            // these two normal trash profiles. Retain every other effect.
-            if (smithsOnly && spell == 6346)
+            // the normal smiths or the drake and handler.
+            if (scope != PveUkAuraScope::Party && spell == 6346)
             {
                 auto const* info = aura->GetSpellInfo();
                 if (info && info->Id == spell && info->Effects[0].IsEffect(SPELL_EFFECT_APPLY_AURA) &&
                     info->Effects[0].ApplyAuraName == SPELL_AURA_MECHANIC_IMMUNITY &&
                     info->Effects[0].MiscValue == MECHANIC_FEAR && !info->Effects[1].Effect && !info->Effects[2].Effect)
+                    continue;
+            }
+            // The handler applies 43664 to the drake. Its shadow ticks never
+            // contribute to the party damage budget. Player-directed damage
+            // is physical (43931/49722/38621/54983) or fire (50653).
+            if (scope == PveUkAuraScope::NormalDrakePair && spell == 48169)
+            {
+                auto const* info = aura->GetSpellInfo();
+                if (info && info->Id == spell && info->Effects[0].IsEffect(SPELL_EFFECT_APPLY_AURA) &&
+                    info->Effects[0].ApplyAuraName == SPELL_AURA_MOD_RESISTANCE_EXCLUSIVE &&
+                    info->Effects[0].MiscValue == SPELL_SCHOOL_MASK_SHADOW && !info->Effects[1].Effect &&
+                    !info->Effects[2].Effect)
                     continue;
             }
             if (static_cast<std::uint32_t>(remaining) < lifetime)
@@ -701,7 +713,11 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
         }
     if (frame.ProfileId == 574 && frame.ProfileVersion == 1)
     {
-        auto const window = ObservePveUkAuraWindow(players, false);
+        auto const window = ObservePveUkAuraWindow(players, PveUkAuraScope::Party);
+        if (frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL)
+            result.NormalDrakePairWindow = window.Spell == 6346 || window.Spell == 48169
+                                               ? ObservePveUkAuraWindow(players, PveUkAuraScope::NormalDrakePair)
+                                               : window;
         result.PartyAuraLifetimeMs = window.LifetimeMs;
         result.LimitingAuraSpell = window.Spell;
         result.LimitingAuraActor = window.Actor;

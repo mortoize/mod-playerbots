@@ -19,6 +19,22 @@ class Player;
 
 namespace PlayerbotPve
 {
+inline bool IsUkReturnCombatant(PveOwnedRunFrame const* owner, std::span<std::uint64_t const> pair, std::uint64_t guid,
+                                bool player, bool creature)
+{
+    if (!owner || owner->ProfileId != 574 || owner->Difficulty || owner->Members.size() != 5 || pair.size() != 2 ||
+        !pair[0] || !pair[1] || pair[0] == pair[1] || !guid || player == creature)
+        return false;
+    if (creature)
+        return guid == pair[0] || guid == pair[1];
+    for (auto const& member : owner->Members)
+        if (member.Actor.Guid == guid)
+            return true;
+    return false;
+}
+
+bool ClearUkDrakeReturn(Player& tank, PveGroundPathObservation const& path, PveOwnedRunFrame const& owner,
+                        std::uint64_t drake, std::uint64_t handler);
 bool HasWarderBoltBudget(Player& actor, Creature& enemy, std::uint32_t spell);
 
 struct PveOpeningApproachObservation

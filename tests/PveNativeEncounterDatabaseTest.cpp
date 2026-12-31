@@ -67,6 +67,7 @@
 #include "MoveSpline.h"
 #include "MoveSplineInit.h"
 #include "MovementGenerator.h"
+#include "MovementTypedefs.h"
 #include "MySQLThreading.h"
 #include "NativeMapParty.h"
 #include "NativeResurrectRequest.h"
@@ -126,6 +127,7 @@
 #include "PveRunMapStore.h"
 #include "PveRunRuntime.h"
 #include "PveUkDrakeDamage.h"
+#include "PveUkDrakeRecovery.h"
 #include "PveUkForgeAssistance.h"
 #include "PveUkForgeBudget.h"
 #include "PveUkForgePatrol.h"
@@ -945,6 +947,9 @@ public:
         catalogSpells.insert(642);           // Divine Shield is a client spell.
         if (sSpellStore.LookupEntry(61988))  // Only present when the server spell_dbc table was loaded.
             catalogSpells.insert(61988);
+        catalogSpells.insert(53909);  // Original Wild Magic aura, supplied burst input.
+        catalogSpells.insert(12042);  // Arcane Power conflicts with Power Infusion in native group 1123.
+        catalogSpells.insert(48169);  // Shadow Protection for the drake-pair aura window.
         catalogSpells.insert(2061);  // Original Flash Heal preparing-cast observation input.
         // Original ground-spell roots used by the shared owned-waiting location policy controls.
         catalogSpells.insert({10, 5740, 16914});
@@ -8474,6 +8479,88 @@ protected:
             auto const& end = path.Points.back();
             return std::hypot(end[0] - target[0], end[1] - target[1], end[2] - target[2]) <= 0.5f;
         };
+        // Alternative to a passive wall: measure ONE knock and a complete native return
+        // to the same lane. No repeated-cycle assumption, clearance or permission.
+        // SpellEffects::EffectKnockBack, MotionMaster::MoveKnockbackFrom, Spell.dbc 49722.
+        bool probeReturns = true;
+        std::map<std::string, unsigned> returns;
+        unsigned fullCycles = 0, returnCandidates = 0, sampledArcs = 0;
+        float closestReturn = std::numeric_limits<float>::max();
+        std::string bestReturn = "none";
+        auto recovery = [&](Point const& anchor) -> std::string
+        {
+            auto const old = _player->GetPosition();
+            struct RestoreProbe
+            {
+                Player& Actor;
+                Position Saved;
+                ~RestoreProbe() { Actor.Relocate(Saved); }
+            } undo{*_player, old};
+            auto axis = PveUkDrakeRearPoint(anchor, dragon, 1);
+            if (!axis)
+                return "axis";
+            float dx = ((*axis)[0] - anchor[0]) / 16.0f;
+            float dy = ((*axis)[1] - anchor[1]) / 16.0f;
+            unsigned worst = 0;
+            float longest = 0;
+            auto speed = _player->GetSpeed(MOVE_RUN);
+            for (int lane = -2; lane <= 2; ++lane)
+            {
+                Point launch{anchor[0] - dy * lane, anchor[1] + dx * lane, anchor[2]};
+                auto floor = _map->GetHeight(_player->GetPhaseMask(), launch[0], launch[1], launch[2] + 1, true, 3);
+                if (!std::isfinite(floor) || std::abs(floor - anchor[2]) > 0.5f)
+                    return "launch-floor";
+                launch[2] = floor;
+                // Base points 112 plus die 1..75. Reject a clipped lane: it belongs to
+                // the separate verified wall experiment. No credit for ceiling clipping.
+                for (int amount = 187; amount >= 113; --amount)
+                {
+                    ++sampledArcs;
+                    place(launch);
+                    float half = float(amount * 0.1f / ::Movement::gravity);
+                    auto distance = 2.0f * half * 7.5f;
+                    auto hit = _player->GetPosition();
+                    _player->MovePositionToFirstCollision(hit, distance,
+                                                          std::atan2(dy, dx) - _player->GetOrientation());
+                    Point landing{hit.GetPositionX(), hit.GetPositionY(), hit.GetPositionZ()};
+                    if (std::hypot(landing[0] - launch[0] - dx * distance, landing[1] - launch[1] - dy * distance) >
+                            0.05f ||
+                        std::abs(landing[2] - launch[2]) > 0.5f)
+                        return "clipped";
+                    place(landing);
+                    auto back = ObservePveGroundPath(*_player, launch);
+                    if (!back || !endpoint(*back, launch))
+                        return "return-path";
+                    for (auto const& q : back->Points)
+                    {
+                        float x = q[0] - launch[0], y = q[1] - launch[1];
+                        if (std::abs(x * dy - y * dx) > 0.5f || std::abs(q[2] - launch[2]) > 0.5f ||
+                            x * dx + y * dy < -0.5f || x * dx + y * dy > distance + 0.5f)
+                            return "return-bent";
+                    }
+                    // Launch-to-landing may exceed the horizontal length on sloped ground.
+                    auto seconds =
+                        std::max(2.0 * half, double(hit.GetExactDist(launch[0], launch[1], launch[2])) / 7.5);
+                    auto cycle = UkReturnCycleMs(seconds, back->Length, speed);
+                    if (!cycle || *cycle >= 7000)
+                        return "return-time";
+                    longest = std::max(longest, back->Length);
+                    worst = std::max(worst, *cycle);
+                }
+            }
+            ++fullCycles;
+            float delta = std::hypot(anchor[0] - origin[0], anchor[1] - origin[1]);
+            if (delta < closestReturn)
+            {
+                closestReturn = delta;
+                std::ostringstream out;
+                out.precision(9);
+                out << anchor[0] << "/" << anchor[1] << "/" << anchor[2] << ",run=" << speed << ",maxPath=" << longest
+                    << ",maxCycleMs=" << worst << ",slackMs=" << 7000 - worst;
+                bestReturn = out.str();
+            }
+            return "timing-only";
+        };
         std::map<std::string, unsigned> rawChecks, eligibleChecks;
         std::map<std::string, std::pair<float, std::string>> samples;
         unsigned explainedEdge = 0, explainedRay = 0;
@@ -8585,6 +8672,11 @@ protected:
                 return "drake-path";
             if (!helper || helper->Length > 40.0f || !endpoint(*helper, keeper))
                 return "handler-path";
+            if (probeReturns)
+            {
+                ++returnCandidates;
+                ++returns[recovery(p)];
+            }
             if (!wall.Rear)
             {
                 // Same population as the top-level wall-edge and wall-raycast counts.
@@ -8674,6 +8766,19 @@ protected:
             eligibleChecks.clear();
             explainedEdge = explainedRay = 0;
         };
+        probeReturns = false;
+        EXPECT_GT(returnCandidates, 0u);
+        EXPECT_LE(returnCandidates, checked);
+        EXPECT_EQ(returns["timing-only"], fullCycles);
+        EXPECT_GE(sampledArcs, fullCycles * 5u * 75u);
+        EXPECT_LE(sampledArcs, returnCandidates * 5u * 75u);
+        EXPECT_EQ(bestReturn != "none", fullCycles > 0);
+        RecordProperty("native_uk_return_grid_candidates", int(returnCandidates));
+        RecordProperty("native_uk_return_grid_complete", int(fullCycles));
+        RecordProperty("native_uk_return_grid_arcs", int(sampledArcs));
+        RecordProperty("native_uk_return_grid_reasons", histogram(returns));
+        RecordProperty("native_uk_return_grid_closest", bestReturn);
+        RecordProperty("native_uk_return_grid_permission", 0);
         report("native_uk_wall_grid");
         RecordProperty("native_uk_wall_origin", center);
         RecordProperty("native_uk_wall_grid_points", int(checked));
@@ -9058,6 +9163,21 @@ protected:
                 EXPECT_GT(*exposure->Weighted, 0.0);
                 EXPECT_LE(*exposure->Weighted, exposure->First + exposure->Second);
                 auto key = std::string("native_uk_kit_focus_") + std::to_string(first.GetSpawnId());
+                if (dragonFirst)
+                {
+                    auto held = UkHeldPressure(first, second, *_player, 1, *forecast);
+                    ASSERT_TRUE(held);
+                    EXPECT_EQ(held->Drake, exposure->First);
+                    EXPECT_GT(held->Early, 0.0);
+                    EXPECT_GT(held->Released, 0.0);
+                    EXPECT_LT(held->Total(), exposure->First + exposure->Second);
+                    EXPECT_FALSE(UkHeldPressure(second, first, *_player, 1, *forecast));
+                    RecordProperty("native_uk_hold_early", std::to_string(held->Early));
+                    RecordProperty("native_uk_hold_drake", std::to_string(held->Drake));
+                    RecordProperty("native_uk_hold_released", std::to_string(held->Released));
+                    RecordProperty("native_uk_hold_total", std::to_string(held->Total()));
+                    RecordProperty("native_uk_hold_required_ms", int(held->Interval.Held));
+                }
                 auto shortStage = ObservePveUkDrakeStage(first, *_player, 1, exposure->FirstMs, true);
                 ASSERT_TRUE(shortStage);
                 auto shortTable = ObservePveUkWhiteTable(first, *_player, *shortStage);
@@ -15652,6 +15772,261 @@ protected:
         EXPECT_TRUE(caster->GetSpellHistory()->HasCooldown(6940));
     }
 
+    enum class InfusionBurstCase
+    {
+        Human,
+        Bot,
+        NoProc,
+        TooShort,
+        Threat,
+        Stopped,
+        Healing,
+        LateHealing
+    };
+
+    void CheckBurstInfusion(InfusionBurstCase example)
+    {
+        ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+        // CanCastSpell checks configured sight separately from the spell range.
+        _blizzardPreviousSight = sPlayerbotAIConfig.SightDistance;
+        sPlayerbotAIConfig.SightDistance = 60.0f;
+        struct Thresholds
+        {
+            uint32 Critical = sPlayerbotAIConfig.CriticalHealth;
+            uint32 Medium = sPlayerbotAIConfig.MediumHealth;
+            ~Thresholds()
+            {
+                sPlayerbotAIConfig.CriticalHealth = Critical;
+                sPlayerbotAIConfig.MediumHealth = Medium;
+            }
+        } restore;
+        sPlayerbotAIConfig.CriticalHealth = 25;
+        sPlayerbotAIConfig.MediumHealth = 65;
+        for (auto const& actor : _supportAis)
+        {
+            auto* p = actor->GetBot();
+            p->removeSpell(16190, SPEC_MASK_ALL, false);
+            p->SetPower(POWER_MANA, p->GetMaxPower(POWER_MANA));
+        }
+
+        auto& priest = *_supportAis.front();
+        auto* caster = priest.GetBot();
+        caster->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+        ASSERT_TRUE(caster->addSpell(10060, SPEC_MASK_ALL, true));
+        auto* mage = _supportPlayers[3];
+        auto* healer = _supportPlayers[4];
+        mage->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+        mage->SetCreateMana(3268);
+        mage->Relocate(_source->GetPositionX() - 8.0f, _source->GetPositionY(), _source->GetPositionZ());
+        mage->SetOrientation(mage->GetAngle(_source));
+        if (example == InfusionBurstCase::Human)
+            mage->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        ASSERT_TRUE(mage->addSpell(42842, SPEC_MASK_ALL, true));
+        healer->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+        ASSERT_TRUE(healer->addSpell(2061, SPEC_MASK_ALL, true));
+        _supportGroup->SetLfgRoles(healer->GetGUID(), lfg::PLAYER_ROLE_HEALER);
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        _source->GetThreatMgr().AddThreat(_player, 100000.0f, nullptr, true);
+        _source->GetThreatMgr().AddThreat(mage, 1000.0f, nullptr, true);
+        ASSERT_EQ(_source->GetVictim(), _player);
+        if (example != InfusionBurstCase::NoProc)
+        {
+            // Use the original DBC aura as an observed input, without simulating a potion inventory.
+            auto* burst = mage->AddAura(53909, mage);
+            ASSERT_TRUE(burst);
+            if (example == InfusionBurstCase::TooShort)
+                burst->SetDuration(1000);
+        }
+        ASSERT_EQ(mage->CastSpell(_source, 42842, TRIGGERED_NONE), SPELL_CAST_OK);
+        auto* bolt = mage->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        ASSERT_TRUE(bolt);
+        ASSERT_EQ(bolt->getState(), SPELL_STATE_PREPARING);
+        auto remaining = bolt->GetCastTimeRemaining();
+        ASSERT_GT(remaining, 0);
+        auto before = PreviewSupportCastTime(*mage, *bolt->GetSpellInfo());
+        ASSERT_TRUE(before);
+        ASSERT_GT(*before, 0u);
+        auto healing = [&]()
+        {
+            _supportPlayers[2]->SetHealth(50000);
+            mage->SetHealth(60000);
+            ASSERT_EQ(healer->CastSpell(_supportPlayers[2], 2061, false), SPELL_CAST_OK);
+            ASSERT_TRUE(healer->GetCurrentSpell(CURRENT_GENERIC_SPELL));
+        };
+        if (example == InfusionBurstCase::Healing)
+            ASSERT_NO_FATAL_FAILURE(healing());
+
+        ASSERT_TRUE(priest.CanCastSpell(10060, mage));
+        GroupSupportMgr::Instance().UpdateMap(_map.get());
+        auto ledger = priest.GetSupportState().Reservations();
+        ASSERT_TRUE(ledger);
+        auto tasks = ledger->Snapshot();
+        if (example == InfusionBurstCase::NoProc || example == InfusionBurstCase::TooShort)
+        {
+            EXPECT_TRUE(tasks.empty());
+            EXPECT_FALSE(priest.GetSupportState().DueIntent());
+            mage->InterruptNonMeleeSpells(true);
+            return;
+        }
+
+        ASSERT_EQ(tasks.size(), 1u);
+        auto const& task = tasks.front();
+        ASSERT_EQ(task.Family, AbilityFamily::PowerInfusion);
+        auto* expected = example == InfusionBurstCase::Healing ? healer : mage;
+        ASSERT_EQ(task.TargetGuid, expected->GetGUID().GetRawValue());
+        auto due = priest.GetSupportState().DueIntent();
+        ASSERT_TRUE(due);
+        if (example == InfusionBurstCase::Threat)
+        {
+            _source->GetThreatMgr().AddThreat(mage, 80000.0f, nullptr, true);
+            ASSERT_EQ(_source->GetVictim(), _player);
+        }
+        if (example == InfusionBurstCase::Stopped)
+            mage->InterruptNonMeleeSpells(true);
+        if (example == InfusionBurstCase::LateHealing)
+            ASSERT_NO_FATAL_FAILURE(healing());
+
+        bool const spend = example == InfusionBurstCase::Human || example == InfusionBurstCase::Bot ||
+                           example == InfusionBurstCase::Healing;
+        {
+            SupportExecutionScope scope(priest.GetSupportState(), due);
+            AssignedSupportCastAction cast(&priest);
+            EXPECT_EQ(cast.Execute(Event{}), spend);
+        }
+        auto cooldown = caster->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(10060));
+        EXPECT_EQ(cooldown > 0, spend);
+        EXPECT_EQ(expected->HasAura(10060, caster->GetGUID()), spend);
+        EXPECT_FALSE((expected == mage ? healer : mage)->HasAura(10060));
+        if (example != InfusionBurstCase::Stopped)
+        {
+            ASSERT_EQ(mage->GetCurrentSpell(CURRENT_GENERIC_SPELL), bolt);
+            EXPECT_EQ(bolt->GetCastTimeRemaining(), remaining);
+            auto after = PreviewSupportCastTime(*mage, *bolt->GetSpellInfo());
+            ASSERT_TRUE(after);
+            if (spend && expected == mage)
+                EXPECT_LT(*after, *before);
+            else
+                EXPECT_EQ(*after, *before);
+        }
+        if (spend)
+        {
+            GroupSupportMgr::Instance().Observer(_map.get())->Update(_map.get());
+            auto* observed = ledger->FindObservation(task.Token);
+            ASSERT_TRUE(observed);
+            EXPECT_TRUE(observed->ObservedEvidence & EVIDENCE_CAST_EXECUTED);
+            EXPECT_TRUE(observed->ObservedEvidence & EVIDENCE_AURA);
+            EXPECT_TRUE(observed->HasExactCoverage(MonotonicNow()));
+        }
+        mage->InterruptNonMeleeSpells(true);
+        healer->InterruptNonMeleeSpells(true);
+    }
+
+    void CheckAutomaticPowerInfusion(bool humanHealer, uint32 takeover = 0, bool recovered = false)
+    {
+        ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+        struct Thresholds
+        {
+            uint32 Critical = sPlayerbotAIConfig.CriticalHealth;
+            uint32 Medium = sPlayerbotAIConfig.MediumHealth;
+            ~Thresholds()
+            {
+                sPlayerbotAIConfig.CriticalHealth = Critical;
+                sPlayerbotAIConfig.MediumHealth = Medium;
+            }
+        } restore;
+        sPlayerbotAIConfig.CriticalHealth = 25;
+        sPlayerbotAIConfig.MediumHealth = 65;
+        for (auto const& actor : _supportAis)
+        {
+            auto* p = actor->GetBot();
+            p->removeSpell(16190, SPEC_MASK_ALL, false);
+            p->SetPower(POWER_MANA, p->GetMaxPower(POWER_MANA));
+        }
+        for (auto* p : {_supportPlayers[1], _supportPlayers[2]})
+        {
+            p->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+            ASSERT_TRUE(p->addSpell(10060, SPEC_MASK_ALL, true));
+        }
+        _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+        _player->setPowerType(POWER_MANA);
+        _player->SetMaxPower(POWER_MANA, 100000);
+        _player->SetCreateMana(100000);
+        _player->SetPower(POWER_MANA, 100000);
+        _player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+        ASSERT_TRUE(_player->addSpell(2061, SPEC_MASK_ALL, true));
+        _supportGroup->SetLfgRoles(_player->GetGUID(), lfg::PLAYER_ROLE_HEALER);
+        if (!humanHealer)
+        {
+            _player->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+            sPlayerbotsMgr.AddPlayerbotData(_player, true);
+            _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(_player));
+            ASSERT_TRUE(_supportAis.back());
+        }
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        _supportPlayers[3]->SetHealth(50000);
+        _supportPlayers[4]->SetHealth(60000);
+        ASSERT_EQ(_player->CastSpell(_supportPlayers[3], 2061, false), SPELL_CAST_OK);
+        auto* heal = _player->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        ASSERT_TRUE(heal);
+        ASSERT_EQ(heal->getState(), SPELL_STATE_PREPARING);
+        auto const remaining = heal->GetCastTimeRemaining();
+        ASSERT_GT(remaining, 0);
+        GroupSupportMgr::Instance().UpdateMap(_map.get());
+        auto& priest = *_supportAis.front();
+        auto* caster = priest.GetBot();
+        auto ledger = priest.GetSupportState().Reservations();
+        ASSERT_TRUE(ledger);
+        auto tasks = ledger->Snapshot();
+        ASSERT_EQ(tasks.size(), 1u);
+        auto const& task = tasks.front();
+        ASSERT_EQ(task.Family, AbilityFamily::PowerInfusion);
+        ASSERT_EQ(task.Token.Actor.Guid, caster->GetGUID().GetRawValue());
+        ASSERT_EQ(task.TargetGuid, _player->GetGUID().GetRawValue());
+        EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*_supportAis[1], 10060, _player));
+        EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*_supportAis[1], 10060, _supportPlayers[2]));
+        auto due = priest.GetSupportState().DueIntent();
+        ASSERT_TRUE(due);
+        if (takeover)
+        {
+            ASSERT_EQ(_player->GetSession()->GetSessionOrigin(), SessionOrigin::HumanClient);
+            ASSERT_TRUE(_player->AddAura(takeover, _player));
+        }
+        if (recovered)
+            _supportPlayers[4]->SetFullHealth();
+        {
+            SupportExecutionScope scope(priest.GetSupportState(), due);
+            AssignedSupportCastAction cast(&priest);
+            EXPECT_EQ(cast.Execute(Event{}), !takeover && !recovered);
+        }
+        ASSERT_EQ(_player->GetCurrentSpell(CURRENT_GENERIC_SPELL), heal);
+        EXPECT_EQ(heal->GetCastTimeRemaining(), remaining);
+        auto* aura = _player->GetAura(10060, caster->GetGUID());
+        auto cooldown = caster->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(10060));
+        if (takeover || recovered)
+        {
+            EXPECT_FALSE(aura);
+            EXPECT_EQ(cooldown, 0u);
+            if (takeover)
+                EXPECT_TRUE(_player->HasAura(takeover, _player->GetGUID()));
+        }
+        else
+        {
+            ASSERT_TRUE(aura);
+            ASSERT_TRUE(aura->GetEffect(EFFECT_0));
+            ASSERT_TRUE(aura->GetEffect(EFFECT_1));
+            EXPECT_EQ(aura->GetEffect(EFFECT_0)->GetAmount(), 20);
+            EXPECT_EQ(aura->GetEffect(EFFECT_1)->GetAmount(), -20);
+            EXPECT_GT(cooldown, 0u);
+            GroupSupportMgr::Instance().Observer(_map.get())->Update(_map.get());
+            auto* observed = ledger->FindObservation(task.Token);
+            ASSERT_TRUE(observed);
+            EXPECT_TRUE(observed->ObservedEvidence & EVIDENCE_CAST_EXECUTED);
+            EXPECT_TRUE(observed->ObservedEvidence & EVIDENCE_AURA);
+            EXPECT_TRUE(observed->HasExactCoverage(MonotonicNow()));
+        }
+        _player->InterruptNonMeleeSpells(true);
+    }
+
     void CheckNativeDirectAura(bool refresh)
     {
         ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
@@ -16686,14 +17061,25 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkOnlyNormalSmithsIgnorePureFearWar
     auto* stat = _player->AddAura(47440, _player);
     ASSERT_TRUE(stat);
     stat->SetDuration(15000);
-    auto ordinary = ObservePveUkAuraWindow(_supportPlayers, false);
-    auto smiths = ObservePveUkAuraWindow(_supportPlayers, true);
+    auto ordinary = ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::Party);
+    auto smiths = ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalSmiths);
     EXPECT_EQ(ordinary.Spell, 6346u);
     EXPECT_EQ(ordinary.LifetimeMs, 150u);
     EXPECT_EQ(smiths.Spell, 47440u);
     EXPECT_EQ(smiths.LifetimeMs, 15000u);
     EXPECT_EQ(smiths.Actor, _player->GetGUID().GetRawValue());
-    EXPECT_FALSE(ObservePveUkAuraWindow(std::span{_supportPlayers}.first(4), true).LifetimeMs);
+    EXPECT_FALSE(ObservePveUkAuraWindow(std::span{_supportPlayers}.first(4), PveUkAuraScope::NormalSmiths).LifetimeMs);
+    auto* shadow = _player->AddAura(48169, _player);
+    ASSERT_TRUE(shadow);
+    shadow->SetDuration(750);
+    auto pair = ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalDrakePair);
+    EXPECT_EQ(pair.Spell, 47440u);
+    EXPECT_EQ(pair.LifetimeMs, 15000u);
+    EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalSmiths).Spell, 48169u);
+    EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::Party).Spell, 6346u);
+    shadow->SetDuration(0);
+    EXPECT_FALSE(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalDrakePair).LifetimeMs);
+    _player->RemoveAurasDueToSpell(48169);
     _player->RemoveAurasDueToSpell(6346);
     _player->RemoveAurasDueToSpell(47440);
 }
@@ -17238,6 +17624,76 @@ TEST_F(PveNativeEncounterDatabaseTest, MisdirectionAuraUsesTheRecreatedObservers
 TEST_F(PveNativeEncounterDatabaseTest, TricksAuraUsesTheRecreatedObserversSourceGeneration)
 {
     CheckNativeThreatTransfer(AbilityFamily::TricksOfTheTrade, 57934, 59628, CLASS_ROGUE, 57933, 6);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativePowerInfusionBurstSupportsTheHumanDamageCaster)
+{
+    CheckBurstInfusion(InfusionBurstCase::Human);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativePowerInfusionBurstSupportsTheBotDamageCaster)
+{
+    CheckBurstInfusion(InfusionBurstCase::Bot);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativePowerInfusionBurstNeedsAnObservedDamageBoost)
+{
+    CheckBurstInfusion(InfusionBurstCase::NoProc);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativePowerInfusionBurstNeedsRoomForAnotherCast)
+{
+    CheckBurstInfusion(InfusionBurstCase::TooShort);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativePowerInfusionBurstRechecksTheThreatMargin)
+{
+    CheckBurstInfusion(InfusionBurstCase::Threat);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativePowerInfusionBurstRejectsACancelledFrostbolt)
+{
+    CheckBurstInfusion(InfusionBurstCase::Stopped);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativePowerInfusionBurstPrefersTheActiveHealer)
+{
+    CheckBurstInfusion(InfusionBurstCase::Healing);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativePowerInfusionBurstYieldsWhenHealingDemandAppears)
+{
+    CheckBurstInfusion(InfusionBurstCase::LateHealing);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticPowerInfusionSupportsAnActiveHumanHealer)
+{
+    CheckAutomaticPowerInfusion(true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticPowerInfusionSupportsAnActiveBotHealer)
+{
+    CheckAutomaticPowerInfusion(false);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativePowerInfusionYieldsToAHumanAuraBeforeDispatch)
+{
+    CheckAutomaticPowerInfusion(true, 10060);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativePowerInfusionRespectsHeroismBeforeDispatch)
+{
+    CheckAutomaticPowerInfusion(true, 32182);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativePowerInfusionRespectsArcanePowerBeforeDispatch)
+{
+    CheckAutomaticPowerInfusion(true, 12042);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativePowerInfusionRechecksHealingDemandBeforeDispatch)
+{
+    CheckAutomaticPowerInfusion(true, 0, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeBarkskinHitProvesActualProtectionCoverageAndPreservesTheCoreScript)

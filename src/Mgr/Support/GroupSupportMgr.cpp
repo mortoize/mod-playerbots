@@ -13,6 +13,7 @@
 #include "AutomaticHealingChannel.h"
 #include "AutomaticInnervateSupport.h"
 #include "AutomaticManaSupport.h"
+#include "AutomaticPowerInfusion.h"
 #include "AutomaticRebirth.h"
 #include "AutomaticTankExternal.h"
 #include "AutomaticThreatSupport.h"
@@ -61,6 +62,7 @@ struct GroupState
     AutomaticDefensiveSupportPlanner Defensives;
     AutomaticManaSupportPlanner ManaSupport;
     AutomaticRebirthPlanner Rebirth;
+    AutomaticPowerInfusion Infusion;
     AutomaticHealingChannel HealingChannels;
     AutomaticInnervateSupportPlanner InnervateSupport;
     std::shared_ptr<SupportReservations> Reservations = std::make_shared<SupportReservations>();
@@ -300,6 +302,9 @@ void GroupSupportMgr::UpdateMap(Map* map)
         current.HealingChannels.Update(players, *roster, *current.Reservations, now,
                                        [&](PlayerbotAI& ai, SupportRequest const& request)
                                        { return _impl->Schedule(*this, ai, request, {}, true).Decision.Allowed; });
+        current.Infusion.Update(players, *roster, *current.Reservations, now,
+                                [&](PlayerbotAI& ai, SupportRequest const& request)
+                                { return _impl->Schedule(*this, ai, request, {}, true).Decision.Allowed; });
     }
     std::erase_if(state->Groups,
                   [&](auto& entry)
@@ -517,7 +522,7 @@ SupportAssignment GroupSupportMgr::Impl::Schedule(GroupSupportMgr& owner, Player
         task.Claims.push_back({{task.Token.Actor.Guid, ResourceKind::Channel, 2, 0},
                                {task.CastWindow.Begin, task.CastWindow.End + budget->GlobalCooldown}});
     if ((definition->Mana && definition->Mode == AbilityMode::FriendlyAura) ||
-        definition->Mode == AbilityMode::Resurrection)
+        definition->Mode == AbilityMode::Resurrection || request.Family == AbilityFamily::PowerInfusion)
         task.Claims.push_back(
             {{0, ResourceKind::TargetAura, definition->CanonicalSpell, task.TargetGuid}, task.EffectWindow});
     // Replacing a totem is instantaneous, but a requested pulse/coverage task
@@ -585,7 +590,14 @@ SupportAssignment GroupSupportMgr::Impl::Schedule(GroupSupportMgr& owner, Player
         task.MinimumPulses = 1;
         task.RecipientEvidence = EVIDENCE_RECIPIENTS | effectEvidence;
     }
-    if (healingDemand)
+    if (healingDemand && task.Family == AbilityFamily::PowerInfusion)
+    {
+        if (!AutomaticInfusionStillNeeded(ai, task, *reservations, now))
+            return reject(SupportReason::NativeUnavailable);
+        // Only the private planner reserves a single group-wide infusion window.
+        task.Claims.push_back({{0, ResourceKind::TargetAura, 10060, task.Token.Context.GroupGuid}, task.EffectWindow});
+    }
+    else if (healingDemand)
     {
         if (!roster || !HealingChannelStillNeeded(*bot, *roster, task, *reservations, now))
             return reject(SupportReason::NativeUnavailable);

@@ -34,6 +34,19 @@ recorded before nonempty packet validation, so an earlier preparation/ownership 
 directly. A successful opening does not prove production candidate discovery/capacity,
 full rotation calibration, profile Ready, a complete dungeon or a raid clear.
 
+## Optional gear comparison on the route to Keleseth
+
+Pass --compare-raid-gear with --controller-rdf-owned-prince and --fresh-actor-databases.
+The original level 68 finder entry and post-entry level 80 talents remain the same.
+The comparison uses preset key 290 from the module gear catalogue. Its items range from
+level 264 to 284. The warrior wears Juggernaut Band (50642) and the Frost mages wear
+Ring of Rapid Ascent (50664) instead of rings that require Ashen Verdict reputation.
+The fixture still calls the server equipment and item usability checks for each slot.
+Read party-inputs.json for the selected preset and the exact slot and input hashes.
+Without the comparison flag, the fixture retains the original preset key 200.
+Keep the results separate when comparing survival and progress. Neither preset establishes
+a minimum gear requirement for real players or a readiness threshold for automatic matchmaking.
+
 ## Post-opening forge frontier probe
 
 The optional --controller-rdf-owned-forge-frontier mode includes the same supplied precombat

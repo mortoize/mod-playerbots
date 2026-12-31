@@ -21,6 +21,7 @@ public:
         creators["attack dalronn"] = &WotlkDungeonUKActionContext::attack_dalronn;
         creators["ingvar get behind"] = &WotlkDungeonUKActionContext::ingvar_get_behind;
         creators["uk drake pickup"] = &WotlkDungeonUKActionContext::pickup;
+        creators["uk drake return"] = &WotlkDungeonUKActionContext::drake_return;
         creators["uk handler rescue"] = &WotlkDungeonUKActionContext::handler_rescue;
         creators["uk drake tranquilize"] = &WotlkDungeonUKActionContext::tranq;
         creators["uk drake flank"] = &WotlkDungeonUKActionContext::flank;
@@ -35,6 +36,7 @@ private:
     static Action* attack_dalronn(PlayerbotAI* botAI) { return new AttackDalronnAction(botAI); }
     static Action* ingvar_get_behind(PlayerbotAI* botAI) { return new SetBehindTargetAction(botAI); }
     static Action* pickup(PlayerbotAI* ai) { return new UkDrakePickupAction(ai); }
+    static Action* drake_return(PlayerbotAI* ai) { return new UkDrakeReturnAction(ai); }
     static Action* handler_rescue(PlayerbotAI* ai) { return new UkHandlerRescueAction(ai); }
     static Action* tranq(PlayerbotAI* ai) { return new UkDrakeTranqAction(ai); }
     static Action* flank(PlayerbotAI* ai) { return new UkDrakeFlankAction(ai); }

@@ -8949,6 +8949,129 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Coordinate an available mage on a loose handler, preserve existing control and measure rejection reasons independently of the position decision."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Valithria outside healer coverage before portal entry",
+      "paths": [
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_valithria_dreamwalker.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/SpellHistory.h"
+      ],
+      "destinations": [
+        "src/Ai/Raid/ICC/ICCEncounterContext.cpp",
+        "src/Ai/Raid/ICC/IccValithriaPolicy.h",
+        "tests/IccValithriaPolicyTest.cpp"
+      ],
+      "behavior": "Measure the next available direct heal after pending cost and actual tank sight and range. Exclude zombie kite duty. Require one or two outside healers for the current difficulty."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Power Infusion support on an active party healer",
+      "paths": [
+        "data/sql/base/db_world/spell_group.sql",
+        "data/sql/base/db_world/spell_group_stack_rules.sql",
+        "src/server/game/Spells/SpellMgr.h",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/AutomaticPowerInfusion.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Observe an actual preparing direct heal, other injured members, and paired spell groups 1122 and 1123. Avoid duplicating active haste or conflicting Arcane Power before dispatch."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Drake and handler aura dependencies and conditional return path experiments",
+      "paths": [
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.cpp",
+        "data/sql/base/db_world/smart_scripts.sql",
+        "data/sql/base/db_world/conditions.sql",
+        "src/server/game/Spells/Auras/SpellAuraDefines.h",
+        "src/server/game/Movement/MotionMaster.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "tests/PveUkDrakeRecovery.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Fear Ward and pure shadow resistance do not affect player-directed physical or fire damage for this verified pair. Rage ticks on the drake. Test return time and handler exposure without granting combat authority."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "HoR escape tank pickup",
+      "paths": [
+        "src/server/scripts/Northrend/FrozenHalls/HallsOfReflection/halls_of_reflection.cpp",
+        "src/server/game/Combat/ThreatManager.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Dungeon/HoRWaveStrategy.cpp",
+        "src/Ai/Dungeon/HoRWavePolicy.h",
+        "tests/HoRWavePolicyTest.cpp"
+      ],
+      "behavior": "Track an original escape summon in melee with an endangered healer or damage dealer. Recheck current taunts, jump, control, danger and human direction."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Jaraxxus add tank fallback after Fel Streak",
+      "paths": [
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/boss_lord_jaraxxus.cpp",
+        "src/server/scripts/Northrend/CrusadersColiseum/TrialOfTheCrusader/instance_trial_of_the_crusader.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Raid/TocrStrategy.cpp",
+        "src/Ai/Raid/TocrStrategy.h",
+        "tests/TocrJaraxxusTest.cpp"
+      ],
+      "behavior": "Pick a currently capable assistant per hostile summon, honor pending taunts and retain the assigned add after the victim changes."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Offensive Power Infusion window on a direct caster",
+      "paths": [
+        "src/server/game/Combat/ThreatManager.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/AutomaticPowerInfusion.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Observe active spell power, a direct cast in progress, next cast funding and current tank lead. Yield to multiple injuries or a conflicting haste source."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Observed knockback and current tank return to the launch position",
+      "paths": [
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.cpp",
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Movement/MotionMaster.cpp",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Ai/Dungeon/UK/UKDrakeHall.h",
+        "src/Ai/Dungeon/UK/UKTriggers.cpp",
+        "tests/PveDungeonGoalsTest.cpp"
+      ],
+      "behavior": "After an executed 49722 from the exact confirmed drake, observe the ground displacement. Restrict the attempted run back to a checked path within the original lane, retaining a one second margin before the earliest next cast. No proactive pull approval."
     }
   ],
   "external_modules_added": [],

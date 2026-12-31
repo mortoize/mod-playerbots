@@ -229,6 +229,27 @@ TEST(HoRWavePolicyTest, EscortRespectsStayHumanAndWinterCorridor)
     EXPECT_FALSE(EscapeSegment(std::numeric_limits<float>::quiet_NaN(), 1, 2, 3));
 }
 
+TEST(HoRWavePolicyTest, EscapePickupOnlyForUncoveredMeleeSummons)
+{
+    auto healer = EscapePickupRank(Ghoul, 42, true, true, false, false, false, 0);
+    auto damage = EscapePickupRank(Abomination, 43, false, true, false, false, false, 0);
+    EXPECT_GT(healer, damage);
+    EXPECT_GT(damage, 0u);
+    EXPECT_EQ(0u, EscapePickupRank(Witch, 42, true, true, false, false, false, 0));
+    EXPECT_EQ(0u, EscapePickupRank(36954, 42, true, true, false, false, false, 0));
+    EXPECT_EQ(0u, EscapePickupRank(Ghoul, 42, true, false, false, false, false, 0));
+    EXPECT_EQ(0u, EscapePickupRank(Abomination, 42, true, true, true, false, false, 0));
+}
+
+TEST(HoRWavePolicyTest, EscapePickupRequiresMatchingHumanOrderAndPreservesCrowdControl)
+{
+    EXPECT_EQ(0u, EscapePickupRank(Ghoul, 42, true, true, false, false, true, 0));
+    EXPECT_EQ(0u, EscapePickupRank(Ghoul, 42, true, true, false, false, true, 43));
+    EXPECT_EQ(0u, EscapePickupRank(Ghoul, 42, true, true, false, true, true, 42));
+    EXPECT_EQ(0u, EscapePickupRank(Ghoul, 42, true, true, false, false, false, 43));
+    EXPECT_GT(EscapePickupRank(Ghoul, 42, true, true, false, false, true, 42), 0u);
+}
+
 TEST(HoRWavePolicyTest, WitchDoctorVolleyBeforeBoltAndTankPeelsHealerFirst)
 {
     for (bool heroic : {false, true})

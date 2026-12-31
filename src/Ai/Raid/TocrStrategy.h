@@ -269,12 +269,42 @@ inline bool PreferredPurger(Purger const& option, Purger const& current)
     return option.Guid < current.Guid;
 }
 
+// boss_lord_jaraxxus.cpp: Fel Streak resets threat, then gives a random target
+// 50000 threat. The second assistant is preferred for infernals only if they
+// can actually pick up this add. A pending human taunt takes precedence.
+inline int DemonPickupSlot(unsigned entry, std::array<bool, 2> ready, bool claimed)
+{
+    if (claimed || (entry != 34826 && entry != 34815))
+        return -1;
+    int preferred = entry == 34815 ? 1 : 0;
+    return ready[preferred] ? preferred : ready[1 - preferred] ? 1 - preferred : -1;
+}
+
+inline bool DemonIntervention(bool active, bool attackMe, bool targetsAdd, bool defense, bool targetsVictim)
+{
+    return active && ((attackMe && targetsAdd) || (defense && targetsVictim));
+}
+
+inline bool DemonEngage(bool newTarget, bool tank, bool attacking, bool taunt)
+{
+    return taunt || newTarget || (tank && !attacking);
+}
+
+inline bool ReserveDemonTaunt(unsigned entry, bool autonomous, bool assigned, bool held, bool pending)
+{
+    return autonomous && (entry == 34815 || entry == 34826) && (assigned || held || pending);
+}
+
 // NPCs summoned by Jaraxxus or his two spawners. Only heroic spawners
 // persist beyond their original fixed duration. Native attack flags still win.
-inline unsigned AddPriority(unsigned entry, bool heroic, bool tank, bool controlled)
+inline unsigned AddPriority(unsigned entry, bool heroic, bool tank, bool controlled, bool holding = false)
 {
     if (entry == 34825 || entry == 34813)
         return heroic && !tank ? (entry == 34825 ? 1u : 2u) : 0u;
+    // After taunt success the tank must actually build threat. Never pull
+    // off another tank. A newly loose add outranks a held target.
+    if (tank && controlled && holding && (entry == 34826 || entry == 34815))
+        return entry == 34826 ? 5u : 6u;
     if ((entry != 34826 && entry != 34815) || tank == controlled)
         return 0;
     return entry == 34826 ? 3u : 4u;

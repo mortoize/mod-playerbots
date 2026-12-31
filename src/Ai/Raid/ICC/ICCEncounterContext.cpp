@@ -35,7 +35,10 @@
 #include "Playerbots.h"
 #include "PveRunActionGuard.h"
 #include "SpellAuras.h"
+#include "SpellHistory.h"
+#include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "SupportCapability.h"
 #include "Timer.h"
 #include "Transport.h"
 #include "WorldSession.h"
@@ -387,16 +390,15 @@ IccGunshipState IccCalculateGunshipState(PlayerbotAI* botAI)
 
 namespace
 {
-bool HasValithriaDirectHeal(Player& member)
+// Same roots as ICCActionContext's direct Valithria heals. Never count an
+// inexpensive lower rank when the action resolves a higher learned rank.
+uint32 ValithriaDirectHeal(Player& member)
 {
-    // Only roots that the class-specific Valithria actions actually cast.
     uint32 id = 0;
     switch (member.getClass())
     {
         case CLASS_DRUID:
-            id = 5185;
-            if (member.HasActiveSpell(50464))
-                return true;
+            id = member.HasActiveSpell(50464) ? 50464 : 5185;
             break;
         case CLASS_SHAMAN:
             id = 331;
@@ -408,13 +410,76 @@ bool HasValithriaDirectHeal(Player& member)
             id = 635;
             break;
         default:
-            return false;
+            return 0;
     }
+    uint32 known = 0;
     for (; id; id = sSpellMgr->GetNextSpellInChain(id))
         if (member.HasActiveSpell(id))
-            return true;
+            known = id;
+    return known;
+}
 
+bool KitingValithriaZombie(Player& healer)
+{
+    // Unit::Attack / AttackStop update getAttackers together with GetVictim.
+    // IccValithriaDreamCloudMultiplier permits only kiting and instant self-casts here.
+    for (auto* attacker : healer.getAttackers())
+        if (attacker && attacker->IsCreature() && attacker->GetEntry() == NPC_BLISTERING_ZOMBIE &&
+            attacker->IsAlive() && attacker->GetVictim() == &healer && healer.IsWithinDistInMap(attacker, 100.0f))
+            return true;
     return false;
+}
+
+struct ValithriaTanks
+{
+    std::vector<Player*> Members;
+
+    std::uint32_t Required() const
+    {
+        // ObserveCurrentMapParty below enforces at most 25 local group members.
+        return (std::uint32_t{1} << Members.size()) - 1;
+    }
+
+    std::uint32_t Reach(Player& healer) const
+    {
+        using namespace PlayerbotPve;
+        auto id = ValithriaDirectHeal(healer);
+        auto const* info = id ? sSpellMgr->GetSpellInfo(id) : nullptr;
+        if (!info || Members.empty() || !info->HasEffect(SPELL_EFFECT_HEAL) || !info->IsPositive() ||
+            healer.GetSpellHistory()->HasCooldown(id) || !ObserveSupportItems(healer, *info).IsReady() ||
+            !ObserveSupportForm(healer, *info).value_or(false) ||
+            !ObserveSupportSchoolAvailability(healer, *info).value_or(false))
+            return 0;
+
+        // Coverage is for the next ordinary heal after current cast/GCD, not an instant cast guarantee.
+        auto power = ForecastSupportPowerWithoutDiscounts(healer, *info);
+        if (!power || power->Type != POWER_MANA || !power->IsAffordable() ||
+            !IccValithriaPolicy::CanFundNextHeal(power->Current, ObserveSupportPendingCastMana(healer),
+                                                 power->CostUpperBound))
+            return 0;
+
+        std::uint32_t mask = 0;
+        for (std::size_t index = 0; index < Members.size(); ++index)
+        {
+            auto* tank = Members[index];
+            auto range = ObserveSupportSpellMaximumRange(healer, *tank, *info);
+            if (range && healer.GetExactDist(tank) <= *range && healer.IsFriendlyTo(tank) &&
+                !tank->IsImmunedToSpell(info, &healer) && healer.IsWithinLOSInMap(tank))
+                mask |= std::uint32_t{1} << index;
+        }
+        return mask;
+    }
+};
+
+ValithriaTanks ObserveValithriaTanks(Player& observer, Creature& dragon)
+{
+    ValithriaTanks result;
+    if (auto party = EncounterHelpers::ObserveCurrentMapParty(&observer, 25))
+        for (auto* member : *party)
+            if (member->IsAlive() && member->InSamePhase(&dragon) && !member->HasAura(SPELL_DREAM_STATE) &&
+                member->GetExactDist(&dragon) < 100.0f && PlayerbotAI::IsTank(member))
+                result.Members.push_back(member);
+    return result;
 }
 
 bool ValithriaHealerReady(Player& member, Creature& dragon)
@@ -429,7 +494,8 @@ bool ValithriaHealerReady(Player& member, Creature& dragon)
            member.InSamePhase(&dragon) && member.IsFriendlyTo(&dragon) && member.GetExactDist(&dragon) < 70.0f &&
            !member.HasUnitState(UNIT_STATE_LOST_CONTROL) && !member.HasAuraType(SPELL_AURA_MOD_SILENCE) &&
            !member.HealthBelowPct(50) && member.GetPower(POWER_MANA) > member.GetMaxPower(POWER_MANA) / 20 &&
-           PlayerbotAI::IsHeal(&member) && HasValithriaDirectHeal(member);
+           PlayerbotAI::IsHeal(&member) && !member.GetSession()->IsLoggingOut() && !KitingValithriaZombie(member) &&
+           ValithriaDirectHeal(member) != 0;
 }
 
 IccValithriaPolicy::RaidPressure ObserveValithriaRaid(Group& group, Creature& dragon)
@@ -500,14 +566,27 @@ Creature* IccLiveValithriaHealTarget(Player& healer, IccValithriaBotState const&
     auto* portal = state.Portal.IsEmpty() ? nullptr : healer.GetMap()->GetCreature(state.Portal);
     bool moving = portal && portal->IsAlive() && healer.GetExactDist(portal) > 3.0f;
     auto pressure = ObserveValithriaRaid(*healer.GetGroup(), *dragon);
-    bool covered = !state.Group->Outside.empty();
-    if (pressure.Injured && !state.Outside)
+    bool covered = false;
+    if (pressure.Injured && !state.Outside && !pressure.NeedsAllHealers())
+    {
+        auto tanks = ObserveValithriaTanks(healer, *dragon);
+        std::uint32_t mask = 0;
+        std::size_t available = 0;
         for (auto guid : state.Group->Outside)
         {
             auto* member = ObjectAccessor::GetPlayer(healer, guid);
             if (!member || member->GetGroup() != healer.GetGroup() || !ValithriaHealerReady(*member, *dragon))
-                covered = false;
+                continue;
+            auto reach = tanks.Reach(*member);
+            if (reach)
+            {
+                mask |= reach;
+                ++available;
+            }
         }
+        covered =
+            IccValithriaPolicy::CanLeaveOutside(available, healer.GetMap()->Is25ManRaid(), tanks.Required(), mask);
+    }
     return IccValithriaPolicy::HealDragon(pressure, state.Outside, covered, moving) ? dragon : nullptr;
 }
 
@@ -531,10 +610,13 @@ static IccValithriaBotState CalculateValithria(PlayerbotAI* botAI, bool refresh)
         auto state = std::make_shared<IccValithriaGroupState>();
         state->EvaluatedMs = now;
         Creature* dragon = instance->GetCreature(ICC_BOSS_VALITHRIA);
-        if (!dragon || !dragon->IsAlive())
+        // The shared cache describes the outside phase. A dream healer cannot
+        // invalidate the active team's tank visibility or its portal claims.
+        if (!dragon || !dragon->IsAlive() || !bot->InSamePhase(dragon) || bot->HasAura(SPELL_DREAM_STATE))
             return result;
 
         state->Dragon = dragon->GetGUID();
+        auto const tanks = ObserveValithriaTanks(*bot, *dragon);
         std::vector<IccValithriaPolicy::Healer> healers;
         std::set<uint64> previousOutside;
         if (cached)
@@ -553,12 +635,13 @@ static IccValithriaBotState CalculateValithria(PlayerbotAI* botAI, bool refresh)
                                       : member->getClass() == CLASS_PRIEST ? 1
                                       : member->getClass() == CLASS_SHAMAN ? 2
                                                                            : 3;
-            healers.push_back({member->GetGUID().GetRawValue(), priority, true});
+            auto reach = tanks.Reach(*member);
+            healers.push_back({member->GetGUID().GetRawValue(), priority, reach != 0, reach});
             state->Healers.insert(member->GetGUID());
             outside.push_back(member);
         }
         bool const raid25 = bot->GetMap()->Is25ManRaid();
-        auto const assigned = IccValithriaPolicy::AssignOutside(healers, raid25, previousOutside);
+        auto const assigned = IccValithriaPolicy::AssignOutside(healers, raid25, previousOutside, tanks.Required());
         for (Player* healer : outside)
             if (assigned.count(healer->GetGUID().GetRawValue()))
                 state->Outside.insert(healer->GetGUID());
@@ -611,7 +694,8 @@ static IccValithriaBotState CalculateValithria(PlayerbotAI* botAI, bool refresh)
         }
         auto canEnter = [&](Player* healer)
         {
-            return IccValithriaPolicy::MayEnterPortal(outside.size(), state->Outside.size(),
+            return tanks.Required() && state->Outside.size() == IccValithriaPolicy::OutsideQuota(raid25) &&
+                   IccValithriaPolicy::MayEnterPortal(outside.size(), state->Outside.size(),
                                                       state->Outside.count(healer->GetGUID()) != 0,
                                                       state->RaidEmergency) &&
                    !healer->HasUnitState(UNIT_STATE_ROOT) && !healer->IsNonMeleeSpellCast(false) &&

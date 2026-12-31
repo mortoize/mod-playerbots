@@ -25,6 +25,29 @@ inline bool OriginalSource(std::uint32_t entry, std::uint32_t spawn)
            (entry == 24082 && std::find(HallHandlers.begin(), HallHandlers.end(), spawn) != HallHandlers.end());
 }
 
+// Only react to an actual 49722 cast and a subsequent ground position
+// behind the recorded victim. Keep one second before the earliest next cast.
+struct KnockReturn
+{
+    std::array<float, 3> Launch{};
+    float X = 0, Y = 0;
+    std::uint64_t CastAt = 0;
+
+    bool InLane(std::array<float, 3> const& point, float minimum) const
+    {
+        auto dx = point[0] - Launch[0], dy = point[1] - Launch[1];
+        auto along = dx * X + dy * Y;
+        return std::abs(X * X + Y * Y - 1) <= 0.001f && std::abs(point[2] - Launch[2]) <= 0.5f &&
+               std::abs(dx * Y - dy * X) <= 0.5f && along >= minimum && along <= 15;
+    }
+
+    bool Timely(std::uint64_t now, float length, float speed) const
+    {
+        return CastAt && now > CastAt && now - CastAt < 6000 && length > 0 && length <= 16 && speed >= 1 &&
+               speed <= 30 && std::ceil(1000.0 * length / speed) < 6000 - (now - CastAt);
+    }
+};
+
 // The forecast's first defeat time is not a death event. Prefer only the live
 // opening target of a confirmed mixed pair. Never promote the helper on a timer.
 struct FocusWindow
@@ -34,6 +57,7 @@ struct FocusWindow
     std::uint32_t Spawn = 0;
     std::uint64_t Started = 0;
     std::uint32_t HorizonMs = 0;
+    std::uint64_t Handler = 0;
 
     bool Current(std::uint64_t now, std::uint64_t guid, std::uint32_t entry, std::uint32_t spawn) const
     {

@@ -94,6 +94,7 @@
 #include "PveRunRuntime.h"
 #include "PveRunStatements.h"
 #include "PveUkDrakeDamage.h"
+#include "PveUkDrakeRecovery.h"
 #include "PveUkPrince.h"
 #include "PveUkShield.h"
 #include "PveUkWhiteTail.h"
@@ -2786,6 +2787,28 @@ protected:
                                                   << ",rearP99=" << nonWhite + tail->P99;
                                         }
                                     }
+                                }
+                                // Conditional diagnostic only. The actual aura is neither applied nor assumed by
+                                // admission.
+                                if (pull->Damage && pull->Healing && pull->Focus.size() == 2 &&
+                                    pull->Focus[0] == 125953 && pull->Focus[1] == 1971381 && pull->Stages.size() == 2)
+                                {
+                                    auto* dragon = map->GetCreature(ObjectGuid(pull->Stages.front().Guid));
+                                    auto* keeper = map->GetCreature(ObjectGuid(pull->Stages.back().Guid));
+                                    if (dragon && keeper && dragon->GetSpawnId() == 125953 &&
+                                        keeper->GetSpawnId() == 1971381)
+                                        if (auto held = UkHeldPressure(*dragon, *keeper, *tank, tank->GetPhaseMask(),
+                                                                       *pull->Damage))
+                                        {
+                                            auto policy = PveUkOpeningPartyEstimate{};
+                                            auto reserve = (std::uint64_t{tank->GetMaxHealth()} * 20 + 99) / 100;
+                                            double margin =
+                                                tank->GetHealth() +
+                                                policy.HealerUseFraction * pull->Healing->PotentialHealingMinimum -
+                                                policy.IncomingFactor * held->Total() - reserve;
+                                            trace << ",ifHeldMs=" << held->Interval.Held
+                                                  << ",ifHeldTotal=" << held->Total() << ",ifHeldMargin=" << margin;
+                                        }
                                 }
                                 if (pull->HealthBeforeHeal && pull->HealthAfterReserve)
                                     trace << ",beforeHealHp=" << *pull->HealthBeforeHeal

@@ -10,6 +10,7 @@
 #include "AutomaticDefensiveSupport.h"
 #include "AutomaticHealingChannel.h"
 #include "AutomaticManaSupport.h"
+#include "AutomaticPowerInfusion.h"
 #include "AutomaticRebirth.h"
 #include "AutomaticTankExternal.h"
 #include "AutomaticThreatSupport.h"
@@ -217,7 +218,7 @@ bool LostAutomaticCaster(PlayerbotAI& ai, std::uint32_t spell)
     auto const resource = SupportResourceForSpell(spell);
     if (spell != 16190 && spell != 34477 && spell != 57934 && spell != 64205 && !IsHeroismSpell(spell) &&
         !IsSharedChannel(SupportChannelFamily(spell)) && resource != 33206 && resource != 47788 && resource != 6940 &&
-        resource != 48788 && resource != 48477)
+        resource != 48788 && resource != 48477 && resource != 10060)
         return false;
 
     auto const& state = ai.GetSupportState();
@@ -651,6 +652,16 @@ SupportDecision SupportExecutionPolicy::CheckNativeContext(PlayerbotAI& ai, Exec
             IsAutomaticTankExternal(*task) && !RecheckTankExternal(ai, *task, *reservations))
             return SupportDecision::Reject(SupportReason::NativeUnavailable);
 
+        if (intent.Origin == ExecutionOrigin::AssignedTask && task->Family == AbilityFamily::PowerInfusion &&
+            !task->CastIncarnation)
+        {
+            ResourceKey group{0, ResourceKind::TargetAura, 10060, task->Token.Context.GroupGuid};
+            if (std::any_of(task->Claims.begin(), task->Claims.end(),
+                            [&](auto const& claim) { return claim.Resource == group; }) &&
+                !AutomaticInfusionStillNeeded(ai, *task, *reservations, MonotonicNow()))
+                return SupportDecision::Reject(SupportReason::NativeUnavailable);
+        }
+
         if (intent.Origin == ExecutionOrigin::AssignedTask && task->Family == AbilityFamily::Rebirth &&
             !task->CastIncarnation)
         {
@@ -874,7 +885,7 @@ bool SupportExecutionPolicy::AllowResources(PlayerbotAI& ai, std::uint32_t spell
     }
     ExecutionIntent const automatic;
     auto const& intent = state.Intent() ? *state.Intent() : automatic;
-    if (hasTarget && resource == FindSupportAbility(AbilityFamily::Innervate)->CanonicalSpell)
+    if (hasTarget && (resource == 10060 || resource == FindSupportAbility(AbilityFamily::Innervate)->CanonicalSpell))
     {
         auto* recipient = ObjectAccessor::GetUnit(*ai.GetBot(), ObjectGuid(target));
         if (recipient && recipient->HasAura(resource) && intent.Origin != ExecutionOrigin::AuthorizedManual &&
@@ -940,6 +951,24 @@ bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Un
                 if (CompetingThreatOpener(task, family, tank->GetGUID().GetRawValue(),
                                           tank->GetSession()->GetSessionEpoch(), now))
                     return false;
+        }
+    }
+
+    if (spell == 10060 && sPlayerbotAIConfig.GroupSupportEnabled && ai.GetSupportState().Reservations())
+    {
+        auto const& intent = ai.GetSupportState().Intent();
+        if (!intent || intent->Origin == ExecutionOrigin::Automatic)
+        {
+            if (!target || !target->IsPlayer() || PowerInfusionConflict(*target->ToPlayer()))
+                return false;
+            auto const& ledger = ai.GetSupportState().Reservations();
+            auto now = MonotonicNow();
+            if (!ledger
+                     ->CheckResource({0, ResourceKind::TargetAura, 10060, ledger->Context().GroupGuid},
+                                     ExecutionIntent{}, ai.GetSupportState().Identity(),
+                                     ai.GetSupportState().ControlEpoch(), now)
+                     .Allowed)
+                return false;
         }
     }
 

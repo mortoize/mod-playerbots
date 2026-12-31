@@ -304,7 +304,7 @@ std::optional<PveForgeContactEstimate> ObserveForgeContact(Map& map, PveStagedRu
         std::all_of(targets.begin(), targets.end(),
                     [](auto* unit) { return unit && (unit->GetEntry() == 24078 || unit->GetEntry() == 24080); }))
     {
-        auto window = ObservePveUkAuraWindow(players, true);
+        auto window = ObservePveUkAuraWindow(players, PveUkAuraScope::NormalSmiths);
         estimate.LimitingAuraSpell = window.Spell;
         estimate.LimitingAuraActor = window.Actor;
         estimate.AuraLifetimeMs = window.LifetimeMs;
@@ -350,6 +350,7 @@ struct DrakeFocusOrder
     PveOwnedRunFrame Owner;
     PveActorIdentity Tank;
     PveAuthorityWitness Roster;
+    UkDrakeHall::KnockReturn Return{};
 };
 
 struct MusterBoard
@@ -1088,8 +1089,8 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
                         first.Source.Entry != second.Source.Entry &&
                         UkDrakeHall::OriginalSource(first.Source.Entry, first.Source.Spawn) &&
                         UkDrakeHall::OriginalSource(second.Source.Entry, second.Source.Spawn))
-                        focus = UkDrakeHall::FocusWindow{first.Guid, first.Source.Entry, first.Source.Spawn, 0,
-                                                         pull.Damage->HorizonMs};
+                        focus = UkDrakeHall::FocusWindow{first.Guid, first.Source.Entry,     first.Source.Spawn,
+                                                         0,          pull.Damage->HorizonMs, second.Guid};
                 }
             }
             return std::move(capture.Drake->Throw);
@@ -1195,13 +1196,14 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
 
 }  // namespace
 
-Unit* CurrentPveDrakeFocus(PlayerbotAI& ai)
+static Unit* CurrentDrakeTarget(PlayerbotAI& ai, bool returning)
 {
     auto* player = ai.GetBot();
     auto* map = player ? player->FindMap() : nullptr;
     if (!map || map->GetId() != 574 || !map->GetInstanceId() || map->GetDifficulty() != DUNGEON_DIFFICULTY_NORMAL ||
-        !sPlayerbotAIConfig.AutonomousPveEnabled || player->getClass() != CLASS_MAGE || !player->GetGroup() ||
-        !player->IsAlive() || !IsPveRunWaiting(ai) || ai.GetSupportState().Intent() || ai.GetSupportState().DueIntent())
+        !sPlayerbotAIConfig.AutonomousPveEnabled || player->getClass() != (returning ? CLASS_WARRIOR : CLASS_MAGE) ||
+        !player->GetGroup() || !player->IsAlive() || !IsPveRunWaiting(ai) || ai.GetSupportState().Intent() ||
+        ai.GetSupportState().DueIntent())
         return nullptr;
     auto board = MusterPlans().Find(*map);
     if (!board || !board->Focus || board->Incarnation != PveGroundMovementMapIncarnation(*map))
@@ -1235,13 +1237,13 @@ Unit* CurrentPveDrakeFocus(PlayerbotAI& ai)
             peer->GetSupportState().ControlEpoch() != expected.ControlEpoch ||
             peer->GetSupportState().CaptureControlAuthority() != expected.ControlAuthority ||
             !SharedPveActorClaims()->Owns(owner->Control, expected.Actor.Guid) ||
-            (expected.Actor == actor && expected.AssignedRole != Role::Damage))
+            (expected.Actor == actor && expected.AssignedRole != (returning ? Role::Tank : Role::Damage)))
             return nullptr;
         if (expected.Actor == order.Tank && expected.AssignedRole == Role::Tank)
             tank = member;
     }
     auto* enemy = map->GetCreature(ObjectGuid(order.Window.Guid));
-    if (!tank || !enemy ||
+    if (!tank || !enemy || (returning && player != tank) ||
         !order.Window.Current(now, enemy->GetGUID().GetRawValue(), enemy->GetEntry(), enemy->GetSpawnId()) ||
         !enemy->IsAlive() || !enemy->IsInWorld() || enemy->IsDuringRemoveFromWorld() || enemy->FindMap() != map ||
         !enemy->InSamePhase(player) || !enemy->IsEngagedBy(tank) || !enemy->IsInCombatWith(tank) ||
@@ -1252,9 +1254,72 @@ Unit* CurrentPveDrakeFocus(PlayerbotAI& ai)
         return nullptr;
     auto const& ledger = enemy->GetThreatMgr();
     return UkDrakeHall::FocusThreat(enemy->GetVictim() == tank, ledger.GetLastVictim() == tank, ledger.GetThreat(tank),
-                                    ledger.GetThreat(player))
+                                    returning ? 0.0f : ledger.GetThreat(player))
                ? enemy
                : nullptr;
+}
+
+Unit* CurrentPveDrakeFocus(PlayerbotAI& ai) { return CurrentDrakeTarget(ai, false); }
+
+void ObserveUkDrakeKnock(Unit& source)
+{
+    auto* creature = source.ToCreature();
+    if (!creature || source.GetMapId() != 574 || source.GetEntry() != 24083 || creature->GetSpawnId() != 125953 ||
+        !source.IsInWorld())
+        return;
+    auto board = MusterPlans().Find(*source.GetMap());
+    if (!board || !board->Focus || board->Focus->Window.Guid != source.GetGUID().GetRawValue())
+        return;
+    auto& order = *board->Focus;
+    order.Return = {};
+    auto* tank = source.GetVictim() ? source.GetVictim()->ToPlayer() : nullptr;
+    auto* ai = tank ? sPlayerbotsMgr.GetLifecycleAI(tank) : nullptr;
+    if (!ai || !order.Window.Handler || CurrentDrakeTarget(*ai, true) != creature || !source.IsWithinMeleeRange(tank) ||
+        tank->IsFalling() || tank->isMoving() || tank->HasUnitState(UNIT_STATE_ROOT) || tank->GetVehicle() ||
+        tank->GetTransport())
+        return;
+    float dx = tank->GetPositionX() - source.GetPositionX(), dy = tank->GetPositionY() - source.GetPositionY();
+    auto length = std::hypot(dx, dy);
+    if (length >= 0.25f && length < 10)
+        order.Return = {{tank->GetPositionX(), tank->GetPositionY(), tank->GetPositionZ()},
+                        dx / length,
+                        dy / length,
+                        MonotonicNow()};
+}
+
+std::optional<std::array<float, 3>> UkDrakeReturnPoint(PlayerbotAI& ai, bool consume)
+{
+    auto* tank = ai.GetBot();
+    if (!tank || tank->getClass() != CLASS_WARRIOR || !tank->IsInWorld() || tank->GetMapId() != 574 ||
+        !tank->IsInCombat() || tank->isMoving() || tank->IsFalling() || tank->Unit::IsFalling() || !tank->movespline ||
+        !tank->movespline->Finalized() || tank->IsCrowdControlled() || tank->HasUnitState(UNIT_STATE_ROOT) ||
+        tank->GetTransport() || tank->GetVehicle() || tank->IsNonMeleeSpellCast(false))
+        return std::nullopt;
+    auto board = MusterPlans().Find(*tank->GetMap());
+    if (!board || !board->Focus)
+        return std::nullopt;
+    auto& order = *board->Focus;
+    auto& point = order.Return;
+    auto now = MonotonicNow();
+    if (!point.CastAt || now <= point.CastAt || now - point.CastAt >= 6000 ||
+        !point.InLane({tank->GetPositionX(), tank->GetPositionY(), tank->GetPositionZ()}, 2.0f))
+        return std::nullopt;
+    auto* enemy = CurrentDrakeTarget(ai, true);
+    auto* handler = tank->GetMap()->GetCreature(ObjectGuid(order.Window.Handler));
+    if (!enemy || !handler || handler->GetEntry() != 24082 || handler->GetSpawnId() != 1971381 ||
+        (handler->IsAlive() && (!handler->IsInCombat() || handler->IsInEvadeMode())) ||
+        (tank->GetVictim() && tank->GetVictim() != enemy))
+        return std::nullopt;
+    auto path = ObservePveGroundPath(*tank, point.Launch);
+    if (!path || path->Points.empty() || !point.Timely(now, path->Length, tank->GetSpeed(MOVE_RUN)) ||
+        !std::all_of(path->Points.begin(), path->Points.end(), [&](auto const& p) { return point.InLane(p, -0.5f); }) ||
+        !ClearUkDrakeReturn(*tank, *path, order.Owner, order.Window.Guid, order.Window.Handler) ||
+        !point.Timely(MonotonicNow(), path->Length, tank->GetSpeed(MOVE_RUN)))
+        return std::nullopt;
+    auto destination = point.Launch;
+    if (consume)
+        point = {};
+    return destination;
 }
 
 bool HoldPveForgeChase(PlayerbotAI& ai, Unit const* target)

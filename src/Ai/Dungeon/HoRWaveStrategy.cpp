@@ -14,6 +14,7 @@
 #include "ChooseTargetActions.h"
 #include "Creature.h"
 #include "DynamicObject.h"
+#include "EncounterTank.h"
 #include "GenericSpellActions.h"
 #include "Group.h"
 #include "GroupRosterStore.h"
@@ -392,6 +393,7 @@ public:
 enum class Response
 {
     Heal,
+    Pickup,
     Kick,
     Cleanse,
     Shield,
@@ -801,11 +803,88 @@ Plan Shield(PlayerbotAI& ai, Wave const& wave)
     return chosen;
 }
 
+bool TauntCovered(Creature& enemy, Wave const& wave)
+{
+    if (enemy.HasAuraType(SPELL_AURA_MOD_TAUNT))
+        return true;
+    for (auto* peer : wave.Party)
+    {
+        auto* cast = peer->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        if (cast && cast->getState() == SPELL_STATE_PREPARING && cast->m_targets.GetUnitTarget() == &enemy &&
+            cast->GetSpellInfo() &&
+            (cast->GetSpellInfo()->HasEffect(SPELL_EFFECT_ATTACK_ME) ||
+             cast->GetSpellInfo()->HasAura(SPELL_AURA_MOD_TAUNT)))
+            return true;
+    }
+    return false;
+}
+
+// halls_of_reflection.cpp: npc_hor_lich_king::JustSummoned adds 1000 threat
+// on the nearest player. npc_hor_raging_ghoul can retarget for Leap (70150).
+// Wait for actual melee contact and matching native threat before peeling.
+// Receive from the escort's side without starting an attack or a chase.
+Plan EscapePickup(PlayerbotAI& ai, Wave const& wave)
+{
+    auto* bot = ai.GetBot();
+    auto* king = wave.King;
+    if (!king || !wave.Escort || wave.Assigned != Role::Tank || PlayerbotAI::IsHeal(bot) ||
+        ai.GetSupportState().Intent() || WaitForAttackStrategy::ShouldWait(&ai) ||
+        bot->GetExactDist(wave.Escort) >= 22 ||
+        HoRWave::CaptureRisk(wave.Winter, wave.Escort->GetPositionX(), wave.Escort->GetExactDist2d(king)))
+        return {};
+    float dx = bot->GetPositionX() - king->GetPositionX(), dy = bot->GetPositionY() - king->GetPositionY();
+    if (!HoRWave::SafeSummonPosition(wave.Winter, bot->GetExactDist2d(king), dx, dy) ||
+        (wave.Winter && bot->GetExactDist2d(king) < 16))
+        return {};
+    auto id = EncounterHelpers::EncounterTauntSpell(*bot);
+    auto const* info = id ? sSpellMgr->GetSpellInfo(id) : nullptr;
+    if (!info || !bot->HasActiveSpell(id) || !info->Effects[0].IsEffect(SPELL_EFFECT_ATTACK_ME) ||
+        info->Effects[1].ApplyAuraName != SPELL_AURA_MOD_TAUNT || info->IsTargetingArea() ||
+        !bot->GetSpellHistory()->IsReady(info) || bot->GetSpellHistory()->HasGlobalCooldown(info))
+        return {};
+    HoRWave::Priority best;
+    Plan chosen;
+    for (auto* member : wave.Party)
+    {
+        if (member == bot)
+            continue;
+        auto role = Assignment(*member, wave.Roster);
+        if (role != Role::Healer && role != Role::Damage)
+            return {};  // No implicit tank swap or unresolved role.
+        if (!member->IsAlive() || member->GetCharmerGUID() || member->GetVehicle() || member->GetTransport())
+            continue;
+        for (auto* enemy : wave.Enemies)
+        {
+            if (enemy->GetVictim() != member || enemy->GetThreatMgr().GetLastVictim() != member ||
+                !enemy->IsEngagedBy(member) || !enemy->IsInCombatWith(member) || !SafeEngagement(wave, *enemy) ||
+                enemy->IsEvadingAttacks() || enemy->HasUnitState(UNIT_STATE_JUMPING | UNIT_STATE_CHARGING))
+                continue;
+            auto guid = enemy->GetGUID().GetRawValue();
+            unsigned rank = HoRWave::EscapePickupRank(
+                enemy->GetEntry(), guid, role == Role::Healer, enemy->IsWithinMeleeRange(member),
+                TauntCovered(*enemy, wave), Controlled(*enemy, wave), wave.HumanLed, wave.Order.GetRawValue());
+            HoRWave::Priority candidate{guid, rank, static_cast<uint32>(member->GetHealthPct() * 100)};
+            if (!candidate.Better(best) || !bot->IsWithinLOSInMap(enemy) ||
+                (wave.Winter && !HoRWave::EscapeSegment(enemy->GetPositionX() - king->GetPositionX(),
+                                                        enemy->GetPositionY() - king->GetPositionY(), dx, dy)) ||
+                static_cast<Unit&>(*enemy).IsImmunedToSpell(info, bot) ||
+                enemy->IsImmunedToSpellEffect(info, EFFECT_0, bot) ||
+                enemy->IsImmunedToSpellEffect(info, EFFECT_1, bot) || !Admitted(ai, id, enemy))
+                continue;
+            chosen = {enemy, id, {}};
+            best = candidate;
+        }
+    }
+    return chosen;
+}
+
 Plan SelectResponse(PlayerbotAI& ai, Response response)
 {
-    auto wave = Observe(ai, response != Response::Focus && response != Response::Kick);
+    auto wave = Observe(ai, response != Response::Focus && response != Response::Kick && response != Response::Pickup);
     if (!wave || ai.GetBot()->IsNonMeleeSpellCast(false))
         return {};
+    if (response == Response::Pickup)
+        return EscapePickup(ai, *wave);
     if (response == Response::Cleanse)
         return wave->Escort ? EscapeCleanse(ai, *wave) : Cleanse(ai, *wave);
     if (response == Response::Shield)
@@ -830,6 +909,7 @@ class WaveSpellAction : public Action
 public:
     WaveSpellAction(PlayerbotAI* ai, Response response)
         : Action(ai, response == Response::Heal      ? "hor wave heal"
+                     : response == Response::Pickup  ? "hor escape pickup"
                      : response == Response::Cleanse ? "hor boss cleanse"
                      : response == Response::Shield  ? "hor falric shield"
                                                      : "hor wave interrupt"),
@@ -1168,6 +1248,7 @@ void WotlkDungeonHoRStrategy::InitMultipliers(std::vector<Multiplier*>& multipli
 
 void WotlkDungeonHoRStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
+    triggers.push_back(new TriggerNode("hor escape pickup", {NextAction("hor escape pickup", ACTION_RAID + 1)}));
     triggers.push_back(new TriggerNode("hor escort regroup", {NextAction("hor escort regroup", ACTION_RAID + 7)}));
     triggers.push_back(new TriggerNode("hor marwyn well", {NextAction("hor marwyn well", ACTION_RAID + 8)}));
     triggers.push_back(new TriggerNode("hor boss cleanse", {NextAction("hor boss cleanse", ACTION_RAID + 5)}));
@@ -1179,6 +1260,8 @@ void WotlkDungeonHoRStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 
 WotlkDungeonHoRActionContext::WotlkDungeonHoRActionContext()
 {
+    creators["hor escape pickup"] = [](PlayerbotAI* ai) -> Action*
+    { return new WaveSpellAction(ai, Response::Pickup); };
     creators["hor escort regroup"] = [](PlayerbotAI* ai) -> Action* { return new EscapeAction(ai); };
     creators["hor marwyn well"] = [](PlayerbotAI* ai) -> Action* { return new WellAction(ai); };
     creators["hor boss cleanse"] = [](PlayerbotAI* ai) -> Action*
@@ -1192,6 +1275,8 @@ WotlkDungeonHoRActionContext::WotlkDungeonHoRActionContext()
 
 WotlkDungeonHoRTriggerContext::WotlkDungeonHoRTriggerContext()
 {
+    creators["hor escape pickup"] = [](PlayerbotAI* ai) -> Trigger*
+    { return new WaveTrigger(ai, "hor escape pickup", Response::Pickup); };
     creators["hor escort regroup"] = [](PlayerbotAI* ai) -> Trigger* { return new EscapeTrigger(ai); };
     creators["hor marwyn well"] = [](PlayerbotAI* ai) -> Trigger* { return new WellTrigger(ai); };
     creators["hor boss cleanse"] = [](PlayerbotAI* ai) -> Trigger*

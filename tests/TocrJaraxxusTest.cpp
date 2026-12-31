@@ -80,6 +80,65 @@ TEST(TocrJaraxxusTest, TankPicksLooseAddsDamageWaitsForControl)
     EXPECT_EQ(Tocr::AddPriority(34784, true, false, true), 0u);
 }
 
+TEST(TocrJaraxxusTest, FelStreakFallbackNeedsAReadyTauntOnThatInfernal)
+{
+    EXPECT_EQ(Tocr::DemonPickupSlot(34815, {true, true}, false), 1);
+    EXPECT_EQ(Tocr::DemonPickupSlot(34815, {true, false}, false), 0);
+    EXPECT_EQ(Tocr::DemonPickupSlot(34815, {false, true}, false), 1);
+    EXPECT_EQ(Tocr::DemonPickupSlot(34815, {false, false}, false), -1);
+}
+
+TEST(TocrJaraxxusTest, MistressPrefersFirstAssistantAndSpawnersCannotConsumeTaunts)
+{
+    EXPECT_EQ(Tocr::DemonPickupSlot(34826, {true, true}, false), 0);
+    EXPECT_EQ(Tocr::DemonPickupSlot(34826, {false, true}, false), 1);
+    for (auto entry : {34813u, 34825u, 34780u, 34784u})
+        EXPECT_EQ(Tocr::DemonPickupSlot(entry, {true, true}, false), -1);
+}
+
+TEST(TocrJaraxxusTest, RespectPendingDirectTauntAndRighteousDefenseOnTheActualVictim)
+{
+    EXPECT_TRUE(Tocr::DemonIntervention(true, true, true, false, false));
+    EXPECT_TRUE(Tocr::DemonIntervention(true, false, false, true, true));
+    EXPECT_FALSE(Tocr::DemonIntervention(false, true, true, false, false));
+    EXPECT_FALSE(Tocr::DemonIntervention(true, true, false, false, true));
+    EXPECT_FALSE(Tocr::DemonIntervention(true, false, true, true, false));
+    for (auto entry : {34815u, 34826u})
+        EXPECT_EQ(Tocr::DemonPickupSlot(entry, {true, true}, true), -1);
+}
+
+TEST(TocrJaraxxusTest, BuildThreatOnlyOnOwnAddsAndPrioritizeLooseAdds)
+{
+    for (bool heroic : {false, true})
+        for (auto entry : {34815u, 34826u})
+        {
+            auto held = Tocr::AddPriority(entry, heroic, true, true, true);
+            EXPECT_GT(held, Tocr::AddPriority(34815, heroic, true, false));
+            EXPECT_GT(held, Tocr::AddPriority(34826, heroic, true, false));
+            EXPECT_EQ(Tocr::AddPriority(entry, heroic, true, true, false), 0u);
+            EXPECT_EQ(Tocr::AddPriority(34825, heroic, true, true, true), 0u);
+        }
+}
+
+TEST(TocrJaraxxusTest, TauntSelectionAloneDoesNotCountAsAnActiveTankAttack)
+{
+    EXPECT_TRUE(Tocr::DemonEngage(false, true, false, false));
+    EXPECT_FALSE(Tocr::DemonEngage(false, true, true, false));
+    EXPECT_TRUE(Tocr::DemonEngage(false, true, true, true));
+    EXPECT_FALSE(Tocr::DemonEngage(false, false, false, false));
+    EXPECT_TRUE(Tocr::DemonEngage(true, false, false, false));
+}
+
+TEST(TocrJaraxxusTest, OrdinaryTauntsYieldToAReservedAddButNotAnUnassignedEmergency)
+{
+    EXPECT_TRUE(Tocr::ReserveDemonTaunt(34815, true, true, false, false));
+    EXPECT_TRUE(Tocr::ReserveDemonTaunt(34826, true, false, true, false));
+    EXPECT_TRUE(Tocr::ReserveDemonTaunt(34826, true, false, false, true));
+    EXPECT_FALSE(Tocr::ReserveDemonTaunt(34815, true, false, false, false));
+    EXPECT_FALSE(Tocr::ReserveDemonTaunt(34815, false, true, true, true));
+    EXPECT_FALSE(Tocr::ReserveDemonTaunt(34780, true, true, true, true));
+}
+
 TEST(TocrJaraxxusTest, DoNotCrossFlameBetweenSafePathNodes)
 {
     EXPECT_FALSE(Tocr::ClearFire(-6, 0, 8, 0, 4));

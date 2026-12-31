@@ -1,10 +1,10 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2026-12-31 03:05 UTC
+Frissítve 2026-12-31 03:31 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1512 motorteszt, 20 natív LFG-teszt, 100 elkülönített MySQL-teszt, 62 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 36 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1530 motorteszt, 20 natív LFG-teszt, 100 elkülönített MySQL-teszt, 76 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 36 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -321,6 +321,18 @@ A modul a tank aktív személyes védelmét és a külső védelmet mindkét ir�
 A normál Utgarde Keepben az idomárra előkészített Polymorph alatt a bot leállítja a célpontot veszélyeztető közelharcot és az előkészítés alatt álló Frostboltot is. A szerverpróbán a Polymorph 1,5 másodperc alatt elkészült, 50 másodpercig tarthatott, 100 sebzés megtörte. Az 500 ms után megszakított varázslat feloldotta a célpont védelmét. A már úton lévő lövedékek megmaradnak. Ha a tank a sárkányt fogja és az idomár a gyógyítót támadja, a modul egy mágust jelölhet ki mentésre. A tényleges önálló mentés még nincs igazolva.
 
 Az 1568 finoman mintavételezett pozícióból 139 a fal geometriája, 974 az ismételt útvonalvizsgálat miatt esett ki az egyébként megfelelő helyek közül. Egyik sem teljesítette az összes feltételt. A sárkány és az idomár együttes megtámadása továbbra is nyitott.
+
+## Gyógyítók, célváltások és a tank visszaútja
+
+Valithriánál a botok portálhasználat előtt ellenőrzik, hogy tízfős raidben egy, huszonöt fősben két kint maradó botgyógyító együtt eléri-e az összes megfigyelt tankot. A következő közvetlen gyógyításhoz szükséges manát a már megkezdett varázslás költsége után számítják. A Blistering Zombie elől menekülő gyógyító kiesik a számításból. Ez egy következő gyógyítás ellenőrzése, a folyamatos ellátást még külön mérni kell.
+
+A Power Infusion kiosztása a gyógyítóknak ad elsőbbséget, ha legalább két csapattag közepesen sérült. A támadó célpont kiválasztásához a pap aktív varázserő-bónuszt, megkezdett közvetlen varázslást, további fedezetet a manából és a tank fenyegetésének 70 százaléka alatti saját fenyegetést keres. A 14 natív esetben ember és bot is kapott támogatást. A teszt adott varázserő-bónusszal és mért következő varázslási idővel dolgozik. A már folyamatban lévő varázslás nem rövidül.
+
+Jaraxxusnál a segédtankok a használható tauntok alapján választanak a démonok közül. A Halls of Reflection üldözésénél a tank távolról is visszahívhatja a csapattagra támadó ghoult vagy abominationt. A döntési tesztek mellett itt is szükséges a teljes harci próba.
+
+A sárkányteremben 33 vizsgált kiinduló helyből 18 felelt meg egyetlen kilökés és visszaút időpróbáján. A legközelebbi megfelelő helyen a leghosszabb számított ciklus 5017 ms volt az egy másodperces tartalékkal. A bot csak a saját harcában megfigyelt 49722 után próbálhat visszafutni a kiinduló helyre. A tényleges ismételt visszatérést és a csapat elhelyezkedését még igazolni kell. Az idomár feltételes, 25,72 másodperces kontrolljával is 62 005 egység becsült nyomás maradt. Ez meghaladja a korábbi csapat 60 030 egységes keretét.
+
+A Fear Ward és a tiszta Shadow Protection lejárata az első igazolt idomár és sárkány együttes vizsgálatánál már nem rövidíti a felhasználható időt. A támadás indításának többi feltétele megmaradt. A külön választható felszereléspróbában a 290 a modul készletazonosítója, a tárgyak szintje 264–284. Az eredeti 200-as tesztkészlet változatlan.
 
 ## Ötfős és raidcsapatok
 

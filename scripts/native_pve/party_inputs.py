@@ -12,7 +12,7 @@ def rows(text):
                                   escapechar='\\', doublequote=True))
 
 
-def prepare(core, run, module=None):
+def prepare(core, run, module=None, *, raid_gear=False):
     module = module or core / 'modules/mod-playerbots'
     conf = module / 'conf/playerbots.conf.dist'
     config = conf.read_text()
@@ -39,10 +39,15 @@ def prepare(core, run, module=None):
         (8, 1): {0: 37294, 7: 37730, 11: 37192, 13: 40682, 16: 40698},
         (8, 2): {7: 37730, 11: 37192, 13: 40682, 16: 40698},
     }
+    # Isolated comparison, same talents and roles. 290 is a preset key, not item level.
+    # Replace the two Ashen Verdict rings that require unavailable reputation.
+    if raid_gear:
+        replacements = {(1, 2): {11: 50642}, (5, 0): {}, (8, 2): {11: 50664}}
+    preset = 290 if raid_gear else 200
     sets = []
     for (cls, spec), changes in replacements.items():
         slots = {int(row[2]): int(row[5]) for row in catalog
-                 if list(map(int, row[:2])) == [cls, spec] and int(row[4]) == 200 and int(row[3]) in [0, 1]}
+                 if list(map(int, row[:2])) == [cls, spec] and int(row[4]) == preset and int(row[3]) in [0, 1]}
         slots.update(changes)
         required = set(range(17)) - {3}
         if int(items[slots[15]]['InventoryType']) == 17:
@@ -58,7 +63,7 @@ def prepare(core, run, module=None):
     gear_file = run / 'class-gear.tsv'
     gear_file.write_text(''.join(f'{s["Class"]}\t{s["Spec"]}\t{slot}\t{item}\n'
                                for s in sets for slot, item in sorted(s['Slots'].items())))
-    metadata = dict(builds=builds, sets=sets,
+    metadata = dict(gear_preset=preset, builds=builds, sets=sets,
         sources={prefix + ':' + str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
                  for prefix, root, path in [('module', module, conf), ('core', core, item_path),
                                             ('module', module, bis_path)]},

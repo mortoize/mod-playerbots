@@ -119,6 +119,8 @@ bool HasPveOpeningContactTask(PlayerbotAI& ai);
 bool IsPveOpeningContactMoving(PlayerbotAI& ai);
 bool ExecutePveOpeningContact(PlayerbotAI& ai);
 // Map-thread DPS preference only. The caller must still check strategy exclusions and explicit orders.
+void ObserveUkDrakeKnock(Unit& source);
+std::optional<std::array<float, 3>> UkDrakeReturnPoint(PlayerbotAI& ai, bool consume);
 Unit* CurrentPveDrakeFocus(PlayerbotAI& ai);
 bool HoldPveForgeChase(PlayerbotAI& ai, Unit const* target);
 // Only while the typed pull executor is synchronously checking or casting on this target.

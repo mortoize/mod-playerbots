@@ -150,6 +150,7 @@ struct Clearance
     bool Regroup = false;
     bool ForgeExit = false;
     std::uint64_t FrozenBoss = 0;
+    PveOwnedRunFrame const* ReturningParty = nullptr;
     std::size_t Visited = 0;
     bool Blocked = false;
     bool Unknown = false;
@@ -180,6 +181,12 @@ struct Clearance
                 return;
             if (unit->IsInCombat() && distance <= 50.0)
             {
+                // Only a return during the exact ongoing fight may pass its
+                // five current players and two known opponents. Never apply
+                // this exception to a pre-pull route or a different combatant.
+                if (IsUkReturnCombatant(ReturningParty, IntendedGuards, unit->GetGUID().GetRawValue(), unit->IsPlayer(),
+                                        unit->IsCreature()))
+                    return;
                 Stop("nearby-native-combat", object);
                 return;
             }
@@ -303,7 +310,8 @@ struct Clearance
 
 bool Clear(Player& player, PveGroundPathObservation const& path, std::uint64_t group,
            PveRouteApproachDiagnostic* diagnostic, std::span<std::uint64_t const> intendedGuards = {},
-           bool forgeMotion = false, bool regroup = false, bool forgeExit = false, std::uint64_t frozenBoss = 0)
+           bool forgeMotion = false, bool regroup = false, bool forgeExit = false, std::uint64_t frozenBoss = 0,
+           PveOwnedRunFrame const* returningParty = nullptr)
 {
     auto fail = [&](std::string_view reason, std::uint64_t blocker = 0)
     {
@@ -335,7 +343,8 @@ bool Clear(Player& player, PveGroundPathObservation const& path, std::uint64_t g
             DistanceToPath({trigger->x, trigger->y, trigger->z}, path) <= radius + 3.0)
             return fail("scripted-area-trigger");
     }
-    Clearance clearance{player, path, group, intendedGuards, forgeMotion, regroup, forgeExit, frozenBoss};
+    Clearance clearance{player,  path,      group,      intendedGuards, forgeMotion,
+                        regroup, forgeExit, frozenBoss, returningParty};
     Cell::VisitObjects(path.Start[0], path.Start[1], map, clearance, 80.0f);
     if (clearance.Blocked || clearance.Unknown)
         return fail(clearance.Reason, clearance.Blocker);
@@ -1661,8 +1670,12 @@ std::optional<PveEntranceMusterObservation> ObserveDrakeThrow(Map& map, PveStage
     }
     pull.IncomingBeforeHeal = prefix;
     pull.IncomingTotal = total;
-    pull.AuraMs = report.PartyAuraLifetimeMs.value_or(0);
-    pull.AuraSpell = report.LimitingAuraSpell;
+    auto const firstPair = frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL && partner && !handler &&
+                           target.GetSpawnId() == 125953 && partner->GetSpawnId() == 1971381 && rage &&
+                           IsPveUkRageTargetVerified();
+    auto const lifetime = firstPair ? report.NormalDrakePairWindow.LifetimeMs : report.PartyAuraLifetimeMs;
+    pull.AuraMs = lifetime.value_or(0);
+    pull.AuraSpell = firstPair ? report.NormalDrakePairWindow.Spell : report.LimitingAuraSpell;
     pull.Admission = "drake-pressure-missing";
     if (!prefix || !total)
         return std::nullopt;
@@ -1670,14 +1683,12 @@ std::optional<PveEntranceMusterObservation> ObserveDrakeThrow(Map& map, PveStage
     if (now < report.SampledAt || now < contact.SampledAt)
         return std::nullopt;
     auto age = now - std::min(report.SampledAt, contact.SampledAt);
-    auto budget =
-        EvaluatePveForgeBudget(tank.GetHealth(), tank.GetMaxHealth(), *prefix, *total, heal.PotentialHealingMinimum,
-                               pull.Damage->State, window, report.PartyAuraLifetimeMs, age);
+    auto budget = EvaluatePveForgeBudget(tank.GetHealth(), tank.GetMaxHealth(), *prefix, *total,
+                                         heal.PotentialHealingMinimum, pull.Damage->State, window, lifetime, age);
     if (budget.State == Readiness::Unknown)
     {
         if (age <= 500)
-            pull.Admission = !report.PartyAuraLifetimeMs ||
-                                     pull.AuraMs < age + window + PveUkOpeningPartyEstimate{}.ApproachAllowanceMs
+            pull.Admission = !lifetime || pull.AuraMs < age + window + PveUkOpeningPartyEstimate{}.ApproachAllowanceMs
                                  ? "drake-aura-window"
                                  : "drake-unknown-budget";
         return std::nullopt;
@@ -4228,5 +4239,16 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
     }
     result.SampledAt = MonotonicNow();
     return frame.IsCurrent(result.SampledAt) ? std::optional{std::move(result)} : std::nullopt;
+}
+
+bool ClearUkDrakeReturn(Player& tank, PveGroundPathObservation const& path, PveOwnedRunFrame const& owner,
+                        std::uint64_t drake, std::uint64_t handler)
+{
+    std::array intended{drake, handler};
+    return owner.ProfileId == 574 && !owner.Difficulty && owner.Instance == tank.GetInstanceId() && owner.Group &&
+           owner.Members.size() == 5 && tank.GetGroup() && tank.GetGroup()->GetGUID().GetRawValue() == owner.Group &&
+           tank.IsInCombat() && drake && handler && drake != handler &&
+           std::all_of(path.Points.begin(), path.Points.end(), UkFirstFloorPoint) &&
+           Clear(tank, path, owner.Group, nullptr, intended, false, false, false, 0, &owner);
 }
 }  // namespace PlayerbotPve

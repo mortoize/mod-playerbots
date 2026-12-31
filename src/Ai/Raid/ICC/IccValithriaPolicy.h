@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <set>
 #include <tuple>
 #include <vector>
@@ -20,13 +21,27 @@ struct Healer
     std::uint64_t Guid;
     unsigned Preference;
     bool Outside;
+    std::uint32_t ReachableTanks = 0;
 };
 
+inline std::size_t OutsideQuota(bool raid25) { return raid25 ? 2 : 1; }
+
+inline bool CanFundNextHeal(std::uint32_t mana, std::optional<std::uint32_t> pending, std::uint32_t cost)
+{
+    return pending && *pending <= mana && cost <= mana - *pending;
+}
+
+inline bool CanLeaveOutside(std::size_t assigned, bool raid25, std::uint32_t required, std::uint32_t covered)
+{
+    return required && assigned == OutsideQuota(raid25) && (covered & required) == required;
+}
+
 inline std::set<std::uint64_t> AssignOutside(std::vector<Healer> healers, bool raid25,
-                                             std::set<std::uint64_t> const& previous = {})
+                                             std::set<std::uint64_t> const& previous = {},
+                                             std::uint32_t requiredTanks = 0)
 {
     std::size_t const total = healers.size();
-    std::size_t const quota = std::min<std::size_t>(raid25 ? 2 : 1, total);
+    std::size_t const quota = std::min<std::size_t>(OutsideQuota(raid25), total);
     std::erase_if(healers, [](Healer const& healer) { return !healer.Outside; });
     std::sort(healers.begin(), healers.end(),
               [&](Healer const& left, Healer const& right)
@@ -34,6 +49,24 @@ inline std::set<std::uint64_t> AssignOutside(std::vector<Healer> healers, bool r
                   return std::tuple(!previous.count(left.Guid), left.Preference, left.Guid) <
                          std::tuple(!previous.count(right.Guid), right.Preference, right.Guid);
               });
+    // Keep an old owner only if this complement can still reach every observed tank.
+    // The 25-player room may require one healer per flank, not two on the same side.
+    if (requiredTanks)
+    {
+        for (auto const& first : healers)
+        {
+            if (!first.Guid || !(first.ReachableTanks & requiredTanks))
+                continue;
+            if (!raid25 && CanLeaveOutside(1, false, requiredTanks, first.ReachableTanks))
+                return {first.Guid};
+            if (raid25)
+                for (auto const& second : healers)
+                    if (second.Guid && second.Guid != first.Guid && (second.ReachableTanks & requiredTanks) &&
+                        CanLeaveOutside(2, true, requiredTanks, first.ReachableTanks | second.ReachableTanks))
+                        return {first.Guid, second.Guid};
+        }
+        return {};
+    }
     std::set<std::uint64_t> result;
     for (Healer const& healer : healers)
     {

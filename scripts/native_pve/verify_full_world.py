@@ -81,7 +81,11 @@ combat.add_argument('--keleseth-normal', action='store_true', help='Controlled n
 combat.add_argument('--keleseth-heroic', action='store_true', help='Controlled native equipped1/1/3 Keleseth heroic combat; not autonomous travel/route acceptance')
 combat.add_argument('--uk-bosses-normal', action='store_true', help='Same native party/instance through all original UK encounters with native resource recovery; placement/pulls supplied')
 combat.add_argument('--uk-bosses-heroic', action='store_true', help='Same native party/instance through all original heroic UK encounters; not autonomous route acceptance')
+parser.add_argument('--compare-raid-gear', action='store_true',
+                    help='Compare the private owned-prince scenario with raid gear from the original catalogue.')
 args = parser.parse_args()
+if args.compare_raid_gear and not args.controller_rdf_owned_prince:
+    parser.error('--compare-raid-gear requires --controller-rdf-owned-prince')
 if args.controller_rdf_homebind_return:
     args.controller_rdf_complete_cleanup = True
 if args.controller_rdf_database_faults:
@@ -239,7 +243,7 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
         module = override(module, {'Playerbots.AutonomousPve.Enabled': '1'})
     (run / 'config/worldserver.conf').write_text(world)
     (run / 'config/modules/playerbots.conf').write_text(module)
-    party_mounts = prepare(core, run, MODULE)
+    party_mounts = prepare(core, run, MODULE, raid_gear=args.compare_raid_gear)
     report = dict(kind='Native in-process full-world integration; controlled encounter probes, not autonomous route/capacity acceptance',
         tooling_sha256={path.name: sha(path) for path in [Path(__file__), Path(__file__).with_name('party_inputs.py'),
                                                        Path(__file__).with_name('forge_attempts.py'),
@@ -306,6 +310,7 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
         report['native_controller_group_requested'] = args.controller_group
         report['native_controller_rdf_corpse_cycle_requested'] = args.controller_rdf_corpse_cycle
         report['native_controller_rdf_route_approach_requested'] = args.controller_rdf_route_approach
+        report['compare_raid_gear'] = args.compare_raid_gear
         report['native_controller_rdf_owned_opening_requested'] = args.controller_rdf_owned_opening
         report['native_controller_rdf_owned_forge_frontier_requested'] = args.controller_rdf_owned_forge_frontier
         report['native_controller_rdf_owned_forge_combat_requested'] = args.controller_rdf_owned_forge_combat

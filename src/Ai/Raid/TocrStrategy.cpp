@@ -8,6 +8,7 @@
 
 #include <list>
 
+#include "ChooseTargetActions.h"
 #include "DynamicObject.h"
 #include "EncounterTank.h"
 #include "GenericSpellActions.h"
@@ -722,6 +723,48 @@ DemonCast DemonSupport(PlayerbotAI* ai)
     return chosen.Guid == guid ? DemonCast{boss, chosen.Spell} : DemonCast{};
 }
 
+bool TrialTargetOrders(PlayerbotAI& ai);
+
+bool DemonPickupPending(EncounterHelpers::NativeTankSource const& team, Creature& add)
+{
+    for (auto const& row : team.Members)
+    {
+        auto* cast = row.Actor->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        if (!cast || cast->GetCaster() != row.Actor || !row.Actor->IsAlive())
+            continue;
+        auto const* info = cast->GetSpellInfo();
+        auto* target = cast->m_targets.GetUnitTarget();
+        // Direct class taunts use ATTACK_ME. Righteous Defense (31789)
+        // instead targets the friendly player the add is currently hitting.
+        if (info && target &&
+            Tocr::DemonIntervention(cast->getState() != SPELL_STATE_FINISHED, info->HasEffect(SPELL_EFFECT_ATTACK_ME),
+                                    target == &add, info->Id == 31789, target == add.GetVictim()))
+            return true;
+    }
+    return false;
+}
+
+uint32 DemonPickupSpell(Player* actor, Creature& add, Creature& boss)
+{
+    if (!actor || !EncounterHelpers::IsFreeEncounterTank(actor) || boss.GetVictim() == actor ||
+        PlayerbotAI::IsHeal(actor) || FlameCarrier(*actor, boss) || !actor->IsValidAttackTarget(&add) ||
+        !actor->IsWithinLOSInMap(&add))
+        return 0;
+    auto* volunteer = DemonVolunteer(*actor, boss);
+    if (!volunteer || TrialTargetOrders(*volunteer))
+        return 0;
+    auto id = EncounterHelpers::EncounterTauntSpell(*actor);
+    auto const* info = id ? sSpellMgr->GetSpellInfo(id) : nullptr;
+    if (!info || !info->HasEffect(SPELL_EFFECT_ATTACK_ME) || !actor->HasActiveSpell(id) ||
+        !actor->GetSpellHistory()->IsReady(info) || actor->GetSpellHistory()->HasGlobalCooldown(info) ||
+        !actor->IsWithinDistInMap(&add, info->GetMaxRange(false)) ||
+        static_cast<Unit&>(add).IsImmunedToSpell(info, actor) ||
+        !PlayerbotPve::ForecastAvailableSupportBudget(*actor, id) ||
+        !PlayerbotPve::SupportExecutionPolicy::AllowSpell(*volunteer, id, &add))
+        return 0;
+    return id;
+}
+
 // instance_trial_of_the_crusader.cpp registers 34826 / 34815 with
 // DATA_JARAXXUS even though the spawner can disappear before its adds.
 WormOrder DemonAdd(PlayerbotAI* ai)
@@ -730,9 +773,7 @@ WormOrder DemonAdd(PlayerbotAI* ai)
     if (!boss)
         return {};
     auto* bot = ai->GetBot();
-    auto* ctx = ai->GetAiObjectContext();
-    if (PlayerbotAI::IsHeal(bot) || bot->IsCrowdControlled() || FlameCarrier(*bot, *boss) ||
-        !ctx->GetValue<GuidVector>("prioritized targets")->Get().empty() || ctx->GetValue<Unit*>("rti target")->Get())
+    if (PlayerbotAI::IsHeal(bot) || bot->IsCrowdControlled() || FlameCarrier(*bot, *boss) || TrialTargetOrders(*ai))
         return {};
     auto team = EncounterHelpers::CurrentNativeTankSource(bot);
     if (!team || team->Main.IsEmpty() || team->Main == bot->GetGUID() || boss->GetVictim() == bot ||
@@ -743,16 +784,20 @@ WormOrder DemonAdd(PlayerbotAI* ai)
     if (tank &&
         (slot < 0 || slot > 1 || !EncounterHelpers::IsFreeEncounterTank(bot) || bot->IsNonMeleeSpellCast(false)))
         return {};
-    bool two = false;
-    for (auto const& member : team->Members)
-        if (member.Actor->IsAlive() && team->AssistIndex(member.Actor, true) == 1)
-            two = true;
+    std::array<Player*, 2> assistants{};
+    if (tank)
+        for (auto const& member : team->Members)
+        {
+            auto index = team->AssistIndex(member.Actor, true);
+            if (index >= 0 && index < 2)
+                assistants[index] = member.Actor;
+        }
     WormOrder best;
     unsigned priority = 0;
     for (auto id : {34825u, 34813u, 34826u, 34815u})
     {
         bool spawner = id == 34825 || id == 34813;
-        if ((spawner && (tank || !boss->GetMap()->IsHeroic())) || (tank && slot != (two && id == 34815 ? 1 : 0)))
+        if (spawner && (tank || !boss->GetMap()->IsHeroic()))
             continue;
         std::list<Creature*> entries;
         bot->GetCreatureListWithEntryInGrid(entries, id, 40.0f);
@@ -779,23 +824,24 @@ WormOrder DemonAdd(PlayerbotAI* ai)
                     continue;
                 controlled = victim->GetGUID() == team->Main || PlayerbotAI::IsTank(victim);
             }
-            auto rank = Tocr::AddPriority(id, boss->GetMap()->IsHeroic(), tank, controlled);
+            bool const holding = add->GetVictim() == bot;
+            auto rank = Tocr::AddPriority(id, boss->GetMap()->IsHeroic(), tank, controlled, holding);
             if (!rank || (best.Enemy &&
                           (rank > priority ||
                            (rank == priority && add->GetGUID().GetRawValue() >= best.Enemy->GetGUID().GetRawValue()))))
                 continue;
             uint32 taunt = 0;
-            if (tank)
+            if (tank && !holding)
             {
-                taunt = EncounterHelpers::EncounterTauntSpell(*bot);
-                auto* info = taunt ? sSpellMgr->GetSpellInfo(taunt) : nullptr;
-                if (!info || add->HasAuraType(SPELL_AURA_MOD_TAUNT) || add->HasAura(66493) ||
-                    !bot->HasActiveSpell(taunt) || !bot->GetSpellHistory()->IsReady(info) ||
-                    bot->GetSpellHistory()->HasGlobalCooldown(info) ||
-                    !bot->IsWithinDistInMap(add, info->GetMaxRange(false)) ||
-                    static_cast<Unit&>(*add).IsImmunedToSpell(info, bot) ||
-                    !PlayerbotPve::SupportExecutionPolicy::AllowSpell(*ai, taunt, add))
+                if (add->HasAuraType(SPELL_AURA_MOD_TAUNT) || add->HasAura(66493))
                     continue;
+                std::array<uint32, 2> spells{DemonPickupSpell(assistants[0], *add, *boss),
+                                             DemonPickupSpell(assistants[1], *add, *boss)};
+                int owner =
+                    Tocr::DemonPickupSlot(id, {spells[0] != 0, spells[1] != 0}, DemonPickupPending(*team, *add));
+                if (owner < 0 || slot != owner || assistants[owner] != bot)
+                    continue;
+                taunt = spells[owner];
             }
             priority = rank;
             best = {add, taunt};
@@ -1864,12 +1910,57 @@ float TocrBeastsMultiplier::GetValue(Action* action)
     if (auto* boss = Jaraxxus(botAI))
     {
         auto* player = botAI->GetBot();
+        // Keep ordinary assists from bouncing a damage dealer back to the boss
+        // during a heroic spawner burn, or pulling a tank off its own add.
+        // DemonAdd yields to explicit targets and rechecks the current native victim.
+        if (dynamic_cast<DpsAssistAction*>(action) || dynamic_cast<TankAssistAction*>(action))
+        {
+            auto* current = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
+            if (current && current != boss && current->IsCreature() && current == DemonAdd(botAI).Enemy)
+                return 0.0f;
+        }
         if ((dynamic_cast<ReachMeleeAction*>(action) || dynamic_cast<ReachSpellAction*>(action)) && FireDanger(botAI))
             return 0.0f;
         if (auto* spell = dynamic_cast<CastSpellAction*>(action))
         {
             auto id = spell->GetSupportSpellId();
             auto const* info = id ? sSpellMgr->GetSpellInfo(id) : nullptr;
+            // Generic single-target taunt actions would otherwise bypass the
+            // election, including during an active human pickup.
+            if (info && info->HasEffect(SPELL_EFFECT_ATTACK_ME))
+            {
+                auto* target = action->GetTarget();
+                auto* add = target ? target->ToCreature() : nullptr;
+                if (add && add->ToTempSummon() && add->IsAlive() && add->FindMap() == boss->FindMap() &&
+                    (add->GetEntry() == 34815 || add->GetEntry() == 34826) &&
+                    add->GetScriptName() == (add->GetEntry() == 34826 ? "npc_mistress_of_pain" : "npc_fel_infernal"))
+                {
+                    auto team = EncounterHelpers::CurrentNativeTankSource(player);
+                    auto* victim = add->GetVictim() ? add->GetVictim()->ToPlayer() : nullptr;
+                    if (team && !team->Main.IsEmpty() &&
+                        team->Members.size() <= (boss->GetMap()->Is25ManRaid() ? 25u : 10u) && victim &&
+                        victim->GetGroup() == player->GetGroup())
+                    {
+                        bool autonomous = !botAI->GetMaster() && !TrialTargetOrders(*botAI);
+                        bool held = victim->GetGUID() == team->Main || PlayerbotAI::IsTank(victim);
+                        bool pending = add->HasAuraType(SPELL_AURA_MOD_TAUNT) || add->HasAura(66493) ||
+                                       DemonPickupPending(*team, *add);
+                        bool assigned = false;
+                        if (autonomous && !held && !pending)
+                            for (auto const& row : team->Members)
+                            {
+                                int slot = team->AssistIndex(row.Actor, true);
+                                if (slot >= 0 && slot < 2 && DemonPickupSpell(row.Actor, *add, *boss))
+                                {
+                                    assigned = true;
+                                    break;
+                                }
+                            }
+                        if (Tocr::ReserveDemonTaunt(add->GetEntry(), autonomous, assigned, held, pending))
+                            return 0.0f;
+                    }
+                }
+            }
             // A 500 ms Kiss tick interrupts a cast and locks the school.
             // Keep instant casts and unrelated actions available.
             if (info && Kissed(*player) &&
@@ -2198,7 +2289,8 @@ uint32 TocrDemonAddAction::GetSupportSpellId() { return DemonAdd(botAI).Taunt; }
 bool TocrDemonAddAction::isUseful()
 {
     auto order = DemonAdd(botAI);
-    return order.Enemy && (order.Taunt || order.Enemy != AI_VALUE(Unit*, "current target"));
+    return order.Enemy && Tocr::DemonEngage(order.Enemy != AI_VALUE(Unit*, "current target"), PlayerbotAI::IsTank(bot),
+                                            bot->GetVictim() == order.Enemy, order.Taunt != 0);
 }
 
 bool TocrDemonAddAction::Execute(Event)
@@ -2207,7 +2299,9 @@ bool TocrDemonAddAction::Execute(Event)
     if (!order.Enemy)
         return false;
     if (!order.Taunt)
-        return order.Enemy != AI_VALUE(Unit*, "current target") && Attack(order.Enemy);
+        return Tocr::DemonEngage(order.Enemy != AI_VALUE(Unit*, "current target"), PlayerbotAI::IsTank(bot),
+                                 bot->GetVictim() == order.Enemy, false) &&
+               Attack(order.Enemy);
     if (!PlayerbotPve::SupportExecutionPolicy::AllowSpell(*botAI, order.Taunt, order.Enemy) ||
         !botAI->CanCastSpell(order.Taunt, order.Enemy))
         return false;
