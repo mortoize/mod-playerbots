@@ -6,19 +6,29 @@
 
 #include "GroupSupportAi.h"
 
+#include "Creature.h"
 #include "Group.h"
+#include "GroupRosterStore.h"
 #include "GroupSupportMgr.h"
+#include "LFG.h"
 #include "Map.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
+#include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
 #include "PlayerbotTextMgr.h"
 #include "PveCommand.h"
+#include "PveOnyxiaWarderContact.h"
+#include "Spell.h"
+#include "SpellMgr.h"
 #include "SupportCapability.h"
 #include "SupportExecutionPolicy.h"
 #include "SupportNames.h"
+#include "ThreatManager.h"
 #include "Util.h"
+#include "WorldSession.h"
 
 namespace PlayerbotPve
 {
@@ -32,7 +42,131 @@ SupportTask const* CurrentTask(PlayerbotAI& ai)
                ? state.Reservations()->Find(intent->Token)
                : nullptr;
 }
+
+constexpr uint32 WarderFlashHeal = 48071;
+
+bool AvailableWarderHealer(PlayerbotAI& ai, Player& tank, Creature& warder)
+{
+    auto& priest = *ai.GetBot();
+    auto& state = ai.GetSupportState();
+    if (!priest.IsAlive() || priest.getClass() != CLASS_PRIEST || !priest.HasActiveSpell(WarderFlashHeal) ||
+        priest.GetSession()->GetSessionOrigin() != SessionOrigin::Headless || ai.GetMaster() || state.IsPaused() ||
+        ai.HasStrategy("stay", BOT_STATE_COMBAT) || ai.HasStrategy("stay", BOT_STATE_NON_COMBAT) ||
+        !ai.ContainsStrategy(STRATEGY_TYPE_HEAL, BOT_STATE_COMBAT) || !state.Reservations() || state.DueIntent() ||
+        !ai.HasStrategy("group support", priest.IsInCombat() ? BOT_STATE_COMBAT : BOT_STATE_NON_COMBAT) ||
+        (state.Intent() && state.Intent()->Origin != ExecutionOrigin::Automatic) ||
+        priest.GetCombatManager().HasPvPCombat() || priest.GetVehicle() || priest.GetCharmerGUID() ||
+        priest.IsInFlight() || priest.isMoving() || !priest.IsStandState() || priest.IsNonMeleeSpellCast(false) ||
+        priest.IsCrowdControlled() || PlayerbotAdmin::IsBlocked(priest.GetGUID()) ||
+        PlayerbotAdmin::IsHeld(priest.GetGUID()) || PlayerbotAdmin::IsSaving(priest.GetGUID()))
+        return false;
+    for (auto const& task : state.Reservations()->Snapshot(priest.GetGUID().GetRawValue()))
+        if (!IsTerminal(task.State))
+            return false;
+    auto const* info = sSpellMgr->GetSpellInfo(WarderFlashHeal);
+    auto budget = info ? ForecastSupportPower(priest, *info) : std::nullopt;
+    return budget && budget->IsAffordable() && HasWarderHealBudget(priest, tank, warder);
+}
+
+Player* WarderHealTarget(PlayerbotAI& ai)
+{
+    auto* bot = ai.GetBot();
+    if (!sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled || !bot || !bot->IsInWorld() ||
+        bot->GetMapId() != 249 || !bot->GetGroup() || bot->getClass() != CLASS_PRIEST ||
+        !bot->HasActiveSpell(WarderFlashHeal))
+        return nullptr;
+    auto& store = GroupRosterStore::Instance();
+    auto roster = store.Snapshot(bot->GetGroup()->GetGUID().GetRawValue(), MonotonicNow());
+    auto mode = bot->GetMap()->GetSpawnMode();
+    if (!roster || !roster->Raid || mode > 1 || roster->RaidDifficulty != mode ||
+        roster->Members.size() > (mode ? 25u : 10u))
+        return nullptr;
+
+    constexpr auto mask = lfg::PLAYER_ROLE_TANK | lfg::PLAYER_ROLE_HEALER | lfg::PLAYER_ROLE_DAMAGE;
+    auto resolve = [&](GroupRosterMember const& member) -> Player*
+    {
+        auto* p = ObjectAccessor::GetPlayer(*bot, ObjectGuid(member.Guid));
+        if (!p || !p->IsInWorld() || p->IsDuringRemoveFromWorld() || p->IsBeingTeleported() || !p->GetSession() ||
+            p->GetSession()->IsLoggingOut() || p->GetSession()->GetSessionEpoch() != member.SessionEpoch ||
+            p->GetGroup() != bot->GetGroup() || p->GetSubGroup() != member.Subgroup || !p->InSamePhase(bot))
+            return nullptr;
+        return p;
+    };
+    Player* tank = nullptr;
+    for (auto const& m : roster->Members)
+        if (m.Flags & MEMBER_FLAG_MAINTANK)
+        {
+            if (tank || (m.Roles & mask) != lfg::PLAYER_ROLE_TANK || !(tank = resolve(m)))
+                return nullptr;
+        }
+    if (!tank || !tank->IsAlive() || tank->GetHealth() >= tank->GetMaxHealth() ||
+        tank->GetCombatManager().HasPvPCombat() || !bot->IsFriendlyTo(tank))
+        return nullptr;
+    auto const& threats = tank->GetThreatMgr().GetThreatenedByMeList();
+    if (threats.size() != 1 || !threats.begin()->second)
+        return nullptr;
+    auto* enemy = threats.begin()->second->GetOwner();
+    if (!enemy || enemy->GetEntry() != 12129)
+        return nullptr;
+
+    // Snapshot order is GUID order. A human or bot direct heal already in flight takes precedence.
+    PlayerbotAI* selected = nullptr;
+    for (auto const& m : roster->Members)
+    {
+        auto* p = resolve(m);
+        if (!p)
+            return nullptr;
+        auto* cast = p->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        if (cast && cast->m_targets.GetUnitTargetGUID() == tank->GetGUID() &&
+            cast->GetSpellInfo()->HasEffect(SPELL_EFFECT_HEAL))
+            return nullptr;
+        if (selected || m.Kind != RosterMemberKind::Bot || (m.Roles & mask) != lfg::PLAYER_ROLE_HEALER)
+            continue;
+        auto* candidate = sPlayerbotsMgr.GetLifecycleAI(p);
+        if (candidate && ai.GetSupportState().Reservations() &&
+            ai.GetSupportState().Reservations()->Context().WorldRosterRevision == roster->Revision &&
+            candidate->GetSupportState().Reservations() == ai.GetSupportState().Reservations() &&
+            AvailableWarderHealer(*candidate, *tank, *enemy))
+            selected = candidate;
+    }
+    return selected == &ai && store.IsCurrent(roster->GroupGuid, roster->Revision, MonotonicNow(), roster->Authority)
+               ? tank
+               : nullptr;
+}
+
+class WarderHealTrigger : public Trigger
+{
+public:
+    explicit WarderHealTrigger(PlayerbotAI* ai) : Trigger(ai, "warder tank heal", 0) {}
+    bool IsActive() override { return WarderHealTarget(*botAI) != nullptr; }
+};
+
+class WarderHealAction : public Action
+{
+public:
+    explicit WarderHealAction(PlayerbotAI* ai) : Action(ai, "warder tank heal") {}
+    uint32 GetSupportSpellId() override { return WarderFlashHeal; }
+    Unit* GetTarget() override { return WarderHealTarget(*botAI); }
+    bool isUseful() override { return GetTarget() != nullptr; }
+    bool isPossible() override
+    {
+        auto* target = GetTarget();
+        return target && SupportExecutionPolicy::AllowAction(*botAI, *this) &&
+               SupportExecutionPolicy::AllowSpell(*botAI, WarderFlashHeal, target) &&
+               botAI->CanCastSpell(WarderFlashHeal, target);
+    }
+    bool Execute(Event) override
+    {
+        if (!isPossible())
+            return false;
+        auto* target = GetTarget();
+        return target && botAI->CastSpell(WarderFlashHeal, target);
+    }
+};
 }  // namespace
+
+Action* GroupSupportActionContext::WarderHeal(PlayerbotAI* ai) { return new WarderHealAction(ai); }
+Trigger* GroupSupportTriggerContext::WarderHeal(PlayerbotAI* ai) { return new WarderHealTrigger(ai); }
 
 Event AssignedSupportDueTrigger::Check()
 {
@@ -47,6 +181,7 @@ Event AssignedSupportDueTrigger::Check()
 void GroupSupportStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     triggers.push_back(new TriggerNode("assigned support due", {NextAction("assigned support cast", ACTION_RAID)}));
+    triggers.push_back(new TriggerNode("warder tank heal", {NextAction("warder tank heal", ACTION_RAID - 1.0f)}));
     triggers.push_back(new TriggerNode("pve entry muster", {NextAction("pve entry muster", 4.0f)}));
     // Verified quiet cohort steps follow provisioning and precede optional party buff cycles.
     // The route observer still stops every member for physical health deficits or native hazards.

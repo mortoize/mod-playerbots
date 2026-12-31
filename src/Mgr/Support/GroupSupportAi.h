@@ -57,6 +57,7 @@ class GroupSupportActionContext : public NamedObjectContext<Action>
 public:
     GroupSupportActionContext()
     {
+        creators["warder tank heal"] = &WarderHeal;
         creators["assigned support cast"] = &Assigned;
         creators["pve"] = &Command;
         creators["pve entry muster"] = &Muster;
@@ -70,6 +71,7 @@ public:
     }
 
 private:
+    static Action* WarderHeal(PlayerbotAI* ai);
     static Action* Assigned(PlayerbotAI* ai) { return new AssignedSupportCastAction(ai); }
     static Action* Command(PlayerbotAI* ai) { return new PveCommandAction(ai); }
     static Action* Muster(PlayerbotAI* ai) { return new PveEntranceMusterAction(ai); }
@@ -87,6 +89,7 @@ class GroupSupportTriggerContext : public NamedObjectContext<Trigger>
 public:
     GroupSupportTriggerContext()
     {
+        creators["warder tank heal"] = &WarderHeal;
         creators["assigned support due"] = &Due;
         creators["pve entry muster"] = &Muster;
         creators["pve route approach"] = &Approach;
@@ -99,6 +102,7 @@ public:
     }
 
 private:
+    static Trigger* WarderHeal(PlayerbotAI* ai);
     static Trigger* Due(PlayerbotAI* ai) { return new AssignedSupportDueTrigger(ai); }
     static Trigger* Muster(PlayerbotAI* ai) { return new PveEntranceMusterTrigger(ai); }
     static Trigger* Approach(PlayerbotAI* ai) { return new PveRouteApproachTrigger(ai); }

@@ -8590,6 +8590,29 @@
         "scripts/native_pve/tests/test_forge_attempts.py"
       ],
       "behavior": "Select distinct substitutes preserving rank, timing and native access. Hash only the exact packet and trace bytes used by each closed measurement."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Periodic assistance on pursuit and warder priest selection",
+      "paths": [
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Movement/MovementGenerators/TargetedMovementGenerator.cpp",
+        "src/server/game/Combat/ThreatManager.cpp",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkForgePatrol.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveOnyxiaWarderContact.h",
+        "src/Mgr/Support/GroupSupportAi.h",
+        "src/Mgr/Support/GroupSupportAi.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveOrderedPackGoalsTest.cpp"
+      ],
+      "behavior": "Check assistant reach throughout a returning weaponsmith path, including the native assistance period and delayed engagement. Use explicit main tank and healer roles, in-flight heal and native threat to select a single eligible priest."
     }
   ],
   "external_modules_added": [],

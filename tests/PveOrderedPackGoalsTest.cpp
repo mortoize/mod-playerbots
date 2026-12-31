@@ -43,6 +43,25 @@ void SetMask(PveOrderedPackSnapshot& snapshot, std::size_t forge, std::uint32_t 
 }
 }  // namespace
 
+TEST(PveOrderedPackGoalsTest, ReturningSmithCanCallAWorkerBeforeReachingTheTank)
+{
+    using Point = std::array<float, 3>;
+    // World56 at 142435, 145463 and 147553 ms. 125907 entered the ten-yard
+    // assistance radius of 125900 during its chase; both endpoints were outside.
+    Point const worker{264.441f, -59.6614f, 24.7641f};
+    Point const start{278.229f, -50.5123f, 24.6786f};
+    Point const call{258.526f, -55.7375f, 24.6786f};
+    Point const tank{247.482f, -58.7037f, 24.6786f};
+    EXPECT_TRUE(PveForgeChaseSeparated(std::array{start, start}, worker, 10));
+    EXPECT_TRUE(PveForgeChaseSeparated(std::array{tank, tank}, worker, 10));
+    EXPECT_FALSE(PveForgeChaseSeparated(std::array{start, call, tank}, worker, 10));
+    EXPECT_FALSE(PveForgeChaseSeparated(std::array{start, tank}, worker, 10));
+    EXPECT_TRUE(PveForgeChaseSeparated(std::array{start, tank}, worker, 4));
+    EXPECT_FALSE(PveForgeChaseSeparated(std::array{start, tank}, worker, std::numeric_limits<float>::quiet_NaN()));
+    EXPECT_FALSE(PveForgeChaseSeparated({}, worker, 10));
+    EXPECT_FALSE(PveForgeChaseSeparated(std::array{Point{0, 0, 0}, Point{2, 0, 0}}, {1, 10, 0}, 10));
+}
+
 TEST(PveOrderedPackGoalsTest, ReturningWeaponsmithCannotMeetHealerOnTheNextPartyStep)
 {
     using Point = std::array<float, 3>;

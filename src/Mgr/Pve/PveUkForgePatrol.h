@@ -18,6 +18,40 @@
 
 namespace PlayerbotPve
 {
+// Unit::Attack arms the assistance timer. Creature::Update can call again while chasing,
+// and AssistDelayEvent checks CanAssistTo, not distance, on arrival. A possible intersection
+// anywhere on the chase is a veto, not proof of a call or permission to add a second target.
+inline bool PveForgeChaseSeparated(std::span<std::array<float, 3> const> chase, std::array<float, 3> const& helper,
+                                   float radius)
+{
+    if (chase.size() < 2 || chase.size() > 66 || !std::isfinite(radius) || radius <= 0 || radius > 100)
+        return false;
+    auto previous = chase.front();
+    for (auto const& next : chase.subspan(1))
+    {
+        double dot = 0, norm = 0;
+        for (unsigned i = 0; i < 3; ++i)
+        {
+            double delta = double(next[i]) - previous[i];
+            dot += delta * (double(helper[i]) - previous[i]);
+            norm += delta * delta;
+        }
+        if (!std::isfinite(dot) || !std::isfinite(norm))
+            return false;
+        double t = norm > 0 ? std::clamp(dot / norm, 0.0, 1.0) : 0.0;
+        double squared = 0;
+        for (unsigned i = 0; i < 3; ++i)
+        {
+            double offset = std::lerp(double(previous[i]), double(next[i]), t) - helper[i];
+            squared += offset * offset;
+        }
+        if (!std::isfinite(squared) || squared <= double(radius) * radius)
+            return false;
+        previous = next;
+    }
+    return true;
+}
+
 // A short fan around the tank, biased toward the current master. Each point
 // is only a proposal for a fresh five-member ground and hostile-clearance check.
 inline std::optional<std::array<float, 3>> PveForgeSightPoint(std::array<float, 3> origin, std::array<float, 3> target,

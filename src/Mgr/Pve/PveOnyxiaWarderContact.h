@@ -14,6 +14,9 @@ class Creature;
 
 namespace PlayerbotPve
 {
+// First direct Flash Heal on the original warder's current tank, without a pull grant.
+bool HasWarderHealBudget(Player& priest, Player& tank, Creature& enemy);
+
 // Current original movement only. Caller still owns encounter, frame and party validation.
 bool IsPveOnyxiaWarderMotion(Creature& unit, unsigned mode);
 

@@ -26,6 +26,7 @@
 #include "MotionMaster.h"
 #include "MoveSpline.h"
 #include "ObjectMgr.h"
+#include "PathGenerator.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
@@ -45,6 +46,7 @@
 #include "PveRunMapRuntime.h"
 #include "PveUkFirstFloor.h"
 #include "PveUkForgeDamage.h"
+#include "PveUkForgePatrol.h"
 #include "PveUkGallery.h"
 #include "PveUkHallProgress.h"
 #include "PveUkPrince.h"
@@ -55,6 +57,8 @@
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "SupportCapability.h"
+#include "SupportCriticalHealStage.h"
+#include "SupportDirectHealTakenStage.h"
 #include "SupportMageDamageDoneStage.h"
 #include "SupportMageDamageTakenStage.h"
 #include "SupportReservations.h"
@@ -834,6 +838,50 @@ std::optional<PveEntranceMusterObservation> ObservePveForgeStep(Map& map, PveSta
          !tank->IsWithinLOSInMap(helper) ||
          !ObservePveLivingRouteStep(*tank, {helper->GetPositionX(), helper->GetPositionY(), helper->GetPositionZ()})))
         return fail("helper-contact");
+    // As in ChaseMovementGenerator, project toward the victim's centre. Keep the unshortened
+    // path as an upper envelope. Never clear a possible future helper based on LOS at launch.
+    if (ranged && estimate.PeriodMs)
+    {
+        float radius = sWorld->getFloatConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_RADIUS);
+        if (!std::isfinite(radius) || radius < 0 || radius > 100)
+            return fail("assistance-radius");
+        if (radius > 0)
+        {
+            auto scene = ObservePveUkForgeInitialProximity(*tank, report->OpeningPackSource->Phase);
+            if (!scene)
+                return fail("assistance-scene");
+            for (auto* caller : {target, helper})
+            {
+                if (!caller)
+                    continue;
+                PathGenerator chase(caller);
+                chase.SetPathLengthLimit(80.0f);
+                if (!chase.CalculatePath(here[0], here[1], here[2], false) || chase.GetPathType() != PATHFIND_NORMAL ||
+                    chase.GetPath().size() < 2 || chase.GetPath().size() > 64 ||
+                    !std::isfinite(chase.getPathLength()) || chase.getPathLength() > 80.0f)
+                    return fail("assistance-chase-path");
+                std::vector<std::array<float, 3>> points;
+                points.reserve(chase.GetPath().size() + 2);
+                points.push_back({caller->GetPositionX(), caller->GetPositionY(), caller->GetPositionZ()});
+                for (auto const& point : chase.GetPath())
+                    points.push_back({point.x, point.y, point.z});
+                points.push_back(here);
+                for (auto const& candidate : scene->OriginalForge)
+                {
+                    auto* other = map.GetCreature(ObjectGuid(candidate.Source.Guid));
+                    if (!other || other->GetSpawnId() != candidate.Source.Spawn)
+                        return fail("assistance-scene");
+                    if (other == target || other == helper || !other->CanAssistTo(caller, tank))
+                        continue;
+                    if (!PveForgeChaseSeparated(points, candidate.Source.Position, radius))
+                    {
+                        estimate.SecondaryBlocker = candidate.Source.Guid;
+                        return fail("periodic-assistance");
+                    }
+                }
+            }
+        }
+    }
     if (ranged)
     {
         path->Start = path->Destination = here;
@@ -3601,6 +3649,47 @@ std::optional<PveEntranceMusterObservation> ObserveOnyxiaStage(Map& map, PveStag
     return result;
 }
 }  // namespace
+
+bool HasWarderHealBudget(Player& priest, Player& tank, Creature& enemy)
+{
+    auto const* info = sSpellMgr->GetSpellInfo(48071);
+    auto& ledger = enemy.GetThreatMgr();
+    auto const* creature = enemy.GetCreatureTemplate();
+    if (!tank.FindMap())
+        return false;
+    auto const mode = tank.GetMap()->GetSpawnMode();
+    auto spawn = enemy.GetSpawnId();
+    if (!tank.IsInWorld() || !priest.IsInWorld() || !tank.IsAlive() || !priest.IsAlive() ||
+        tank.GetHealth() >= tank.GetMaxHealth() || tank.GetMapId() != 249 || !tank.GetInstanceId() ||
+        priest.FindMap() != tank.FindMap() || enemy.FindMap() != tank.FindMap() || !creature || mode > 1 ||
+        spawn < 12550 || spawn > 12553 || enemy.GetEntry() != 12129 || creature->Entry != (mode ? 36572u : 12129u) ||
+        !enemy.IsAlive() || enemy.IsEvadingAttacks() || !enemy.IsInCombatWith(&tank) || enemy.GetVictim() != &tank ||
+        ledger.GetLastVictim() != &tank || ledger.GetFixateTarget() || enemy.HasAuraType(SPELL_AURA_MOD_TAUNT) ||
+        priest.getClass() != CLASS_PRIEST || priest.GetThreatMgr().HasRedirects() ||
+        priest.HasAuraType(SPELL_AURA_MOD_TOTAL_THREAT) || tank.HasAuraType(SPELL_AURA_MOD_TOTAL_THREAT) || !info ||
+        !info->GetFirstRankSpell() || info->GetFirstRankSpell()->Id != 2061 ||
+        !OnyxiaWarder::ObserveSpellReach(priest, tank, *info, true))
+        return false;
+
+    auto coeff = WarderCoefficients(priest, info->Id, true);
+    auto done = ObserveSupportDirectHealStage(priest, tank, *info, EFFECT_0);
+    if (!coeff || !done)
+        return false;
+    auto taken = ObserveSupportDirectHealTakenStage(priest, tank, *info, *done);
+    if (!taken || !taken->Minimum || tank.GetMaxHealth() - tank.GetHealth() < taken->Minimum)
+        return false;
+    auto crit = ObserveSupportCriticalHealStage(priest, *info, *taken);
+    if (!crit)
+        return false;
+
+    // Spell.cpp forwards positive initial threat and half the priest's effective heal.
+    // Count the full critical roll without credit for overheal, range or a later tank hit.
+    auto upper = std::max(taken->Maximum, crit->Maximum);
+    auto personal = ledger.GetThreat(&priest);
+    auto current = ledger.GetThreat(&tank);
+    float projected = personal + coeff->Modified(coeff->Initial) + coeff->Modified(0.5f * upper);
+    return std::isfinite(current) && personal >= 0 && std::isfinite(projected) && projected < current;
+}
 
 bool HasWarderBoltBudget(Player& actor, Creature& enemy, std::uint32_t spell)
 {

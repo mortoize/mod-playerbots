@@ -1,8 +1,8 @@
-# Playerbots fejlesztési állapot — 2026-12-31 01:19 UTC
+# Playerbots fejlesztési állapot — 2026-12-31 01:26 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1454 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba, tizenkét Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 30 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1455 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 30 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -239,6 +239,12 @@ A külön Onyxia-próbán a Shield Slam utáni első engedélyezett Frostbolt 30
 A normál és heroic UK előzetes csapatválasztásában az első közös varázslatsorozathoz elégtelen manájú mágusok helyére egyszerre több jelölt is bekerülhet. A csere csak akkor történik meg, ha minden érintett helyre külön, hozzáféréssel rendelkező és azonos rangú, sebzésű és időzítésű varázslatot használó jelölt jut. Hiányos csere esetén az eredeti összeállítás marad meg az értékeléshez. Ez önmagában nem jelent belépési engedélyt.
 
 A két nézőpontból lezárt résznaplók ellenőrzőösszege az elemzett bájtokat fedi le. Az újabb harcok hozzáfűzött sorai már nem változtatják meg egy korábban lezárt szakasz mérését.
+
+## Segítséghívás üldözés közben és a kijelölt pap első gyógyítása
+
+A szerverpróbán a 125907-es kovács után 5,1 másodperccel lépett be a 125900-as munkás. Az üldözés közben a két ellenfél a három másodpercenként ismételt segítséghívás tíz yardos körén belülre került. Az időzítés a két másodperces késleltetéssel is egyezik. A javítás a dobás előtt az üldöző teljes pillanatnyi útvonalát ellenőrzi. Az időközben változó pályát ez sem garantálja.
+
+Az Onyxia előtti egyetlen őrnél a Playerbots közös támogatási stratégiája az aktuális beosztású papok közül választ. A kijelölt tankra már érkező gyógyítás, kézi feladat, elégtelen mana vagy fenyegetési előny kizárja az új indítást. A két natív próbában a regisztrált AI-akció 1500 ms alatt egy-egy Flash Healt fejezett be, 695 manáért. A ténylegesen visszatöltött életerő 2040 és 2887 volt. A tartalék pap nem duplázott. A tank minimuma 7532 és 6858 volt. A csoportot a teszt állította össze, a teljes raid még nincs igazolva.
 
 ## Ötfős és raidcsapatok
 
