@@ -217,6 +217,18 @@ class ForgeAttemptTest(unittest.TestCase):
         self.rows.insert(0, dict(self.rows[0], info=self.rows[0]['info'].replace('task=12', 'task=14')))
         self.assertFalse(self.measure())
 
+    def test_explicit_throw_miss_is_observed_but_never_a_damage_sample(self):
+        go = dict(milliseconds=1050, recipient=2, source=1, target=99, spell=57755,
+                  kind='spell_go', hit_guids=[], misses=[dict(target=99, reason=1)])
+        result = match(self.rows, [], self.roles, 1, [go])
+        self.assertEqual(result['matched'], [])
+        self.assertEqual(result['unmatched'][0]['priest_observed_throw_miss'], dict(ms=1050, spawn=125904))
+        for view in ([go, go], [dict(go, hit_guids=[99])], [dict(go, source=4)],
+                     [dict(go, misses=[dict(target=99, reason=2)])], [dict(go, milliseconds=4100)],
+                     [dict(go, misses=[dict(target=98, reason=1)])]):
+            attempt = match(self.rows, [], self.roles, 1, view)
+            self.assertNotIn('priest_observed_throw_miss', attempt['unmatched'][0])
+
     def test_reject_unmatched_helpers_and_later_hits(self):
         original = self.rows[0]['info']
         self.rows[0]['info'] = original.replace('125904/', '125904/125902/')

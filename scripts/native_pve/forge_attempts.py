@@ -273,6 +273,18 @@ def match(rows, events, roles, tank, priest_events=None):
         throws = [e for e in events if start < e['milliseconds'] <= death and e['source'] == tank
                   and e['target'] in enemies and e['kind'] == 'spell_damage' and e['spell'] == 57755 and e['amount'] > 0]
         if len(throws) != 1 or abs(throws[0]['milliseconds'] - first) > 250:
+            # A priest can see the explicit SMSG_SPELL_GO miss even when the tank
+            # has no damage event. Never use it to qualify a matched damage sample.
+            attempts = [e for e in priest_events or () if start < e['milliseconds'] <= death and
+                        e['source'] == tank and e['kind'] == 'spell_go' and e['spell'] == 57755 and
+                        e['target'] in enemies]
+            if not throws and len(attempts) == 1:
+                attempt, = attempts
+                misses = attempt.get('misses', [])
+                if (attempt.get('hit_guids') == [] and len(misses) == 1 and
+                        misses[0]['target'] == attempt['target'] and misses[0]['reason'] == 1):
+                    summary['priest_observed_throw_miss'] = dict(ms=attempt['milliseconds'],
+                                                                 spawn=enemies[attempt['target']])
             omitted.append(dict(**summary, reason='no unique opening hit near first contact'))
             continue
         hit = throws[0]

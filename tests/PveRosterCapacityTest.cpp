@@ -180,6 +180,39 @@ TEST(RazuviousPolicyTest, CrystalSpawnsAreExclusiveToMainAndFirstAssistant)
     EXPECT_EQ(Razuvious::CrystalSpawn(false, 1), 0u);
 }
 
+TEST(RazuviousPolicyTest, MindControlMustCoverBothInitialTargetAndMeleeDestination)
+{
+    EXPECT_TRUE(Razuvious::CoversChase(20, 20, 20));
+    EXPECT_FALSE(Razuvious::CoversChase(20, 1, 21));
+    EXPECT_FALSE(Razuvious::CoversChase(20, 21, 1));
+    EXPECT_FALSE(Razuvious::CoversChase(0, 0, 0));
+    EXPECT_FALSE(Razuvious::CoversChase(20, -1, 0));
+    EXPECT_TRUE(Razuvious::CanStage(20, 40));
+    EXPECT_FALSE(Razuvious::CanStage(20, 40.1f));
+    EXPECT_TRUE(Razuvious::CanStage(24, 45));
+}
+
+TEST(RazuviousPolicyTest, ChannelPositionsFitTheSharedRangeIncludingHeight)
+{
+    Razuvious::Point boss{0, 0, 268};
+    for (Razuvious::Point pupil :
+         {Razuvious::Point{30, 0, 270}, Razuvious::Point{0, 0, 268}, Razuvious::Point{0, 40, 268}})
+        for (auto const& p : Razuvious::ChannelPositions(pupil, boss, 20))
+        {
+            auto distance = [&](auto const& q) { return std::hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+            EXPECT_TRUE(Razuvious::CoversChase(20, distance(pupil), distance(boss)));
+        }
+}
+
+TEST(RazuviousPolicyTest, AStaleAuraCannotOutliveTheOwnedNativeChannel)
+{
+    EXPECT_EQ(Razuvious::LiveControl(90000, 89950, true), 89950);
+    EXPECT_EQ(Razuvious::LiveControl(57000, 60000, true), 57000);
+    EXPECT_EQ(Razuvious::LiveControl(57000, 60000, false), 0);
+    EXPECT_EQ(Razuvious::LiveControl(58000, 0, true), 0);
+    EXPECT_EQ(Razuvious::LiveControl(-1, 20000, true), 0);
+}
+
 TEST(RazuviousPolicyTest, FlexiblePriestLeavesTheOnlyReachablePupilForPartner)
 {
     std::vector<Razuvious::Link> links{{1, 11, 5, true}, {1, 12, 10, true}, {2, 11, 6, true}, {3, 12, 25, false}};

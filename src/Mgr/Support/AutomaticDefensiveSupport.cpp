@@ -269,6 +269,8 @@ void AutomaticDefensiveSupportPlanner::Update(std::span<Player* const> players, 
                   { return rotation.Before(left->GetGUID().GetRawValue(), right->GetGUID().GetRawValue()); });
         for (auto* bot : ordered)
         {
+            if (cast->MasteryOnly)
+                break;
             if (failedActors.contains(bot->GetGUID().GetRawValue()))
                 continue;
 

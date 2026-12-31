@@ -252,6 +252,87 @@ TEST(PveDungeonGoalsTest, ForgeBitFlagsAreNotInterpretedAsEncounterDoneOrMandato
     // Optional forge/trash/event/movement adapters are separate work; masks alone cannot prove kills.
 }
 
+TEST(PveDungeonGoalsTest, DrakeHealerCoversWarriorButDoesNotHaveToReachTheEnemy)
+{
+    using Point = std::array<float, 3>;
+    Point tank{0, 0, 0}, rear{0, 16, 0}, source{0, -25, 0};
+    std::array<Point, 1> space{Point{0, 8, 0}}, incoming{Point{0, -10, 0}};
+    auto misses = [&](bool heal, Point blind)
+    {
+        return !PveUkDrakeCoversLane(heal, tank, rear, space, source, incoming,
+                                     [&](Point const& p) { return p != blind; });
+    };
+    for (auto p : {tank, rear, space.front()})
+    {
+        EXPECT_TRUE(misses(true, p));
+        EXPECT_TRUE(misses(false, p));
+    }
+    for (auto p : {source, incoming.front()})
+    {
+        EXPECT_FALSE(misses(true, p));
+        EXPECT_TRUE(misses(false, p));
+    }
+}
+
+TEST(PveDungeonGoalsTest, DrakeSpreadTwoLegsRespectTheFourSecondAndThirtyYardLimits)
+{
+    EXPECT_TRUE(PveUkSpreadLegFits(28, 7));
+    EXPECT_FALSE(PveUkSpreadLegFits(28.1f, 7));
+    EXPECT_TRUE(PveUkSpreadLegFits(30, 8));
+    EXPECT_FALSE(PveUkSpreadLegFits(30.1f, 8));
+    EXPECT_FALSE(PveUkSpreadLegFits(0, 7));
+    EXPECT_FALSE(PveUkSpreadLegFits(15, 0));
+}
+
+TEST(PveDungeonGoalsTest, DrakeStagesLongLegsFirstAndTestsEverySecondLegAgainstTheNewPositions)
+{
+    std::array<PveUkSpreadLegs, 5> plans{};
+    std::array<std::array<float, 3>, 5> positions{};
+    positions[0] = {10, 0, 0};
+    for (unsigned i = 1; i < 5; ++i)
+    {
+        plans[i].Prefix.emplace().Points = {{0, 0, 0}, {16, 0, 0}};
+        plans[i].Complete.emplace().Points = {{0, 0, 0}, {16, 0, 0}, {32, 0, 0}};
+        plans[i].Tail = 1;
+    }
+    auto clear = [](auto, auto const&, auto, auto const&) { return true; };
+    EXPECT_EQ(PveUkSpreadNext(plans, positions, clear), 1u);
+    positions[1] = {16, 0, 0};
+    plans[1].Prefix.reset();
+    plans[1].Complete->Points = {{16, 0, 0}, {32, 0, 0}};
+    plans[1].Tail = 0;
+    EXPECT_EQ(PveUkSpreadNext(plans, positions, clear), 2u);
+    auto blocked = [](auto j, auto const& a, auto i, auto const& b)
+    { return !(j == 1 && i == 4 && a[0] == 32 && b[0] == 32); };
+    EXPECT_FALSE(PveUkSpreadNext(plans, positions, blocked));
+    positions[0] = {1, 0, 0};
+    EXPECT_FALSE(PveUkSpreadNext(plans, positions, clear));
+    positions[0] = {10, 0, 0};
+    plans[4].Tail = 99;
+    EXPECT_FALSE(PveUkSpreadNext(plans, positions, clear));
+}
+
+TEST(PveDungeonGoalsTest, DrakeForwardRowsCoverTheRangedHelperWithoutEnteringTheSweptCorridor)
+{
+    std::array source{330.0f, 130.0f, 30.0f}, rear{294.0f, 130.0f, 30.0f};
+    std::array handler{339.0f, 130.0f, 30.0f};
+    auto covers = [&](auto const& point)
+    {
+        return std::hypot(point[0] - handler[0], point[1] - handler[1]) <= 35.5f &&
+               std::hypot(point[0] - rear[0], point[1] - rear[1]) <= 35.5f;
+    };
+    auto center = PveUkDrakeSpreadSlot(source, rear, 7.25f, 1, 1, 1);
+    ASSERT_TRUE(center);
+    EXPECT_FALSE(covers(*center));
+    for (unsigned i = 1; i < 4; ++i)
+    {
+        auto slot = PveUkDrakeSpreadSlot(source, rear, 7.25f, i, 1, 5);
+        ASSERT_TRUE(slot);
+        EXPECT_TRUE(covers(*slot));
+        EXPECT_TRUE(PveUkDrakeSupportOutside(source, rear, *slot, 7.25f));
+    }
+}
+
 TEST(PveDungeonGoalsTest, DrakeSingleRowRestoresEndpointRangeWithoutShrinkingTheSafetyMargin)
 {
     std::array source{330.0f, 130.0f, 30.0f}, rear{290.0f, 130.0f, 30.0f};

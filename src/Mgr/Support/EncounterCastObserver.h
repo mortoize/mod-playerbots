@@ -15,15 +15,22 @@ class Spell;
 namespace PlayerbotPve
 {
 // Exact ICC boss identities, instance selectors and cast roots from the paired
-// icecrown_citadel.h, boss_the_lich_king.cpp and boss_festergut.cpp.
+// icecrown_citadel.h, boss_the_lich_king.cpp, boss_festergut.cpp, boss_sindragosa.cpp
+// and boss_valithria_dreamwalker.cpp. Only the original two entries drive Divine Guardian.
+inline constexpr std::uint32_t BlisteringCold = 70123;
+inline constexpr std::uint32_t SkeletonFireball = 70754;
+inline constexpr Milliseconds FireballFlightLimit = 2000;
+
 struct IccMitigationCast
 {
     std::uint32_t Entry;
     std::uint32_t Selector;
     std::uint32_t Root;
+    bool MasteryOnly = false;
 };
 
-inline constexpr IccMitigationCast IccMitigationCasts[] = {{36597, 12, 70541}, {36626, 4, 69195}};
+inline constexpr IccMitigationCast IccMitigationCasts[] = {
+    {36597, 12, 70541}, {36626, 4, 69195}, {36853, 11, BlisteringCold, true}, {36791, 10, SkeletonFireball, true}};
 
 inline constexpr IccMitigationCast const* FindIccMitigationCast(std::uint32_t entry)
 {

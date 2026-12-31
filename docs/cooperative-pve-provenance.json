@@ -9128,6 +9128,79 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Consider additional single-row support positions only while preserving original checks for sight, range, movement and aggro. Test two actual party stopping points."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Razuvious priest channel range during pursuit",
+      "paths": [
+        "src/server/scripts/Northrend/Naxxramas/instance_naxxramas.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Raid/Naxx/Action/NaxxActions_Razuvious.cpp",
+        "src/Ai/Raid/Naxx/RazuviousPolicy.h"
+      ],
+      "behavior": "Limit control to live channel and aura duration. Position within range of both the controlled pupil and the boss before attempting control."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "ICC elemental Aura Mastery observation",
+      "paths": [
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_sindragosa.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_valithria_dreamwalker.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/instance_icecrown_citadel.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/ShadowAuraMastery.cpp",
+        "src/Mgr/Support/EncounterCastObserver.cpp"
+      ],
+      "behavior": "Track frost area exposure or a wounded fireball target and the actual resistance school. Reserve a flight interval for the missile. No assumption of exact damage reduction."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Warrior opening weapon proficiency",
+      "paths": [
+        "data/sql/base/db_world/item_template.sql",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Item/ItemTemplate.h",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveReadinessRuntime.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "scripts/native_pve/forge_attempts.py",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Apply the core melee miss penalty breakpoint to own-level main hand skill for autonomous warrior tanks. Detect explicit misses independently of confirmed damage. Train the corresponding skill only in the isolated comparison fixture."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK idle motion and staged support checks",
+      "paths": [
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.cpp",
+        "data/sql/base/db_world/smart_scripts.sql",
+        "data/sql/base/db_world/creature.sql",
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/Movement/MotionMaster.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveUkDrakeDamage.cpp",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp"
+      ],
+      "behavior": "Check static original AI, live motion and native aggro for drake staging. Check actual recipient lanes and cohesion before issuing a bounded step. Exclude only the mage self-absorb which contributes no forecast health."
     }
   ],
   "external_modules_added": [],

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <tuple>
 #include <vector>
@@ -17,6 +18,44 @@ namespace Razuvious
 {
 using Guid = std::uint64_t;
 constexpr unsigned CrystalSpawn(bool main, int assist) { return main ? 128352u : assist == 0 ? 128353u : 0u; }
+
+// Paired Spell::UpdateChanneledTargetList (Spell.cpp). Mind Control is
+// channeled, so an uncontrolled pupil in cast range is not sufficient if
+// the chase will pull it out of the stationary priest's reach. Keep the
+// native post-cast tolerance in reserve rather than using it to plan a cast.
+inline bool CoversChase(float range, float pupil, float boss)
+{
+    return std::isfinite(range) && range > 0 && std::isfinite(pupil) && pupil >= 0 && pupil <= range &&
+           std::isfinite(boss) && boss >= 0 && boss <= range;
+}
+
+inline bool CanStage(float range, float separation)
+{
+    return std::isfinite(range) && range > 0 && std::isfinite(separation) && separation >= 0 &&
+           separation * 0.5f <= range;
+}
+
+using Point = std::array<float, 3>;
+inline std::array<Point, 5> ChannelPositions(Point pupil, Point boss, float range)
+{
+    // Center of the two range spheres, plus offsets perpendicular to the
+    // pull line. Prefer a lateral position over standing directly under a boss.
+    Point center{(pupil[0] + boss[0]) * .5f, (pupil[1] + boss[1]) * .5f, (pupil[2] + boss[2]) * .5f};
+    float dx = pupil[0] - boss[0], dy = pupil[1] - boss[1], dz = pupil[2] - boss[2];
+    float horizontal = std::hypot(dx, dy);
+    float slack = std::sqrt(std::max(0.0f, range * range - .25f * (dx * dx + dy * dy + dz * dz)));
+    float lateral = std::min(range * .5f, slack * .8f);
+    float x = horizontal > 0 ? -dy / horizontal : 1.0f;
+    float y = horizontal > 0 ? dx / horizontal : 0.0f;
+    auto offset = [&](float side) -> Point
+    { return {center[0] + side * x * lateral, center[1] + side * y * lateral, center[2]}; };
+    return {offset(1), offset(-1), offset(.5f), offset(-.5f), center};
+}
+
+inline int LiveControl(int auraMs, int channelMs, bool matches)
+{
+    return matches ? std::max(0, std::min(auraMs, channelMs)) : 0;
+}
 
 struct Link
 {

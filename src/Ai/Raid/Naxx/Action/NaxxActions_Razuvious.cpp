@@ -5,6 +5,7 @@
  */
 
 #include <list>
+#include <optional>
 #include <set>
 
 #include "ControlledSpellCast.h"
@@ -16,6 +17,7 @@
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
 #include "Playerbots.h"
+#include "PveGroundPath.h"
 #include "PveRunActionGuard.h"
 #include "RazuviousPolicy.h"
 #include "SpellAuras.h"
@@ -70,8 +72,16 @@ int ControlLeft(Creature& pupil, Player& actor)
     if (actor.GetCharmGUID() != pupil.GetGUID() || pupil.GetCharmerGUID() != actor.GetGUID() || !pupil.GetCharmInfo() ||
         !pupil.isPossessedByPlayer())
         return 0;
-    auto* aura = pupil.GetAura(actor.GetMap()->Is25ManRaid() ? Mind : Obedience, actor.GetGUID());
-    return aura ? aura->GetDuration() : 0;
+    auto const id = actor.GetMap()->Is25ManRaid() ? Mind : Obedience;
+    auto* aura = pupil.GetAura(id, actor.GetGUID());
+    auto* channel = actor.GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    if (!aura || !channel || channel->getState() != SPELL_STATE_CASTING || channel->GetCaster() != &actor ||
+        !channel->GetSpellInfo() || channel->GetSpellInfo()->Id != id)
+        return 0;
+    // Force Obedience (55479) is a self-targeted click with an area filter.
+    // Only the priest spell has the pupil as its explicit spell target.
+    return Razuvious::LiveControl(aura->GetDuration(), channel->GetCastTimeRemaining(),
+                                  id == Obedience || channel->m_targets.GetUnitTargetGUID() == pupil.GetGUID());
 }
 
 bool TargetOrder(PlayerbotAI& ai)
@@ -178,7 +188,10 @@ Plan ControlPlan(PlayerbotAI* ai)
             float distance = actor->GetExactDist(pupil);
             if (!range || !(distance >= 0 && distance < 100.0f))
                 continue;
-            bool ready = distance <= *range && actor->IsWithinLOSInMap(pupil);
+            if (!Razuvious::CanStage(*range, pupil->GetExactDist(boss)))
+                continue;
+            bool ready =
+                Razuvious::CoversChase(*range, distance, actor->GetExactDist(boss)) && actor->IsWithinLOSInMap(pupil);
             if (!ready && (other->HasStrategy("stay", BOT_STATE_COMBAT) || !other->CanMove()))
                 continue;
             links.push_back({actor->GetGUID().GetRawValue(), pupil->GetGUID().GetRawValue(),
@@ -192,6 +205,42 @@ Plan ControlPlan(PlayerbotAI* ai)
             plan.InRange = pair.InRange;
         }
     return plan;
+}
+
+std::optional<Razuvious::Point> ChannelApproach(Player& actor, Creature& pupil, Creature& boss, float range)
+{
+    if (!Razuvious::CanStage(range, pupil.GetExactDist(&boss)))
+        return {};
+    auto point = [](Unit& unit) -> Razuvious::Point
+    { return {unit.GetPositionX(), unit.GetPositionY(), unit.GetPositionZ()}; };
+    auto valid = [&](Razuvious::Point const& p)
+    {
+        return p[2] >= 260 && p[2] <= 287 &&
+               Razuvious::CoversChase(range, pupil.GetExactDist(p[0], p[1], p[2]),
+                                      boss.GetExactDist(p[0], p[1], p[2])) &&
+               pupil.IsWithinLOS(p[0], p[1], p[2] + actor.GetCollisionHeight());
+    };
+    auto candidates = Razuvious::ChannelPositions(point(pupil), point(boss), range);
+    auto distance = [&](Razuvious::Point const& p) { return actor.GetExactDist(p[0], p[1], p[2]); };
+    if (distance(candidates[1]) < distance(candidates[0]))
+    {
+        std::swap(candidates[0], candidates[1]);
+        std::swap(candidates[2], candidates[3]);
+    }
+    for (auto dest : candidates)
+    {
+        actor.UpdateAllowedPositionZ(dest[0], dest[1], dest[2]);
+        if (!valid(dest))
+            continue;
+        auto path = PlayerbotPve::ObservePveGroundPath(actor, dest);
+        // instance_naxxramas.cpp limits the fight to its native Z boundary.
+        if (!path || path->Points.empty() || !valid(path->Points.back()) ||
+            std::any_of(path->Points.begin(), path->Points.end(),
+                        [](auto const& p) { return p[2] < 260 || p[2] > 287; }))
+            continue;
+        return dest;
+    }
+    return {};
 }
 
 bool UsePupil(PlayerbotAI& ai, Creature& boss, Creature& pupil)
@@ -209,6 +258,21 @@ bool UsePupil(PlayerbotAI& ai, Creature& boss, Creature& pupil)
     {
         if (ai.HasStrategy("stay", BOT_STATE_COMBAT) || pupil.HasUnitState(UNIT_STATE_NOT_MOVE))
             return false;
+        // The boss may have moved during cast preparation. A possessed
+        // priest cannot move to extend the tether (Unit::SetCharmedBy).
+        if (player->GetMap()->Is25ManRaid())
+        {
+            auto* spell = sSpellMgr->GetSpellInfo(Mind);
+            if (!spell)
+                return false;
+            auto range = PlayerbotPve::ObserveSupportSpellMaximumRange(*player, pupil, *spell);
+            if (!range || !Razuvious::CoversChase(*range, player->GetExactDist(&pupil), player->GetExactDist(&boss)))
+            {
+                if (pupil.GetMotionMaster()->GetCurrentMovementGeneratorType() == CHASE_MOTION_TYPE)
+                    pupil.GetMotionMaster()->MovementExpired();
+                return false;
+            }
+        }
         if (pupil.GetMotionMaster()->GetCurrentMovementGeneratorType() != CHASE_MOTION_TYPE)
             pupil.GetMotionMaster()->MoveChase(&boss);
         return true;
@@ -308,9 +372,12 @@ bool RazuviousUseObedienceCrystalAction::Execute(Event /*event*/)
         auto const* info = sSpellMgr->GetSpellInfo(Mind);
         if (!mobile || !info)
             return false;
-        if (!bot->IsWithinLOSInMap(plan.Target))
-            return MoveToLOS(plan.Target, true);
-        return MoveNear(plan.Target, info->GetMaxRange(false) * 0.75f, MovementPriority::MOVEMENT_COMBAT);
+        auto range = PlayerbotPve::ObserveSupportSpellMaximumRange(*bot, *plan.Target, *info);
+        if (!range)
+            return false;
+        auto dest = ChannelApproach(*bot, *plan.Target, *boss, *range);
+        return dest && MoveTo(bot->GetMapId(), (*dest)[0], (*dest)[1], (*dest)[2], false, false, false, true,
+                              MovementPriority::MOVEMENT_COMBAT);
     }
     if (bot->isMoving())
     {

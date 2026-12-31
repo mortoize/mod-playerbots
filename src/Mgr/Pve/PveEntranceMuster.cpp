@@ -299,8 +299,9 @@ std::optional<PveForgeContactEstimate> ObserveForgeContact(Map& map, PveStagedRu
     estimate.LimitingAuraSpell = report.LimitingAuraSpell;
     estimate.LimitingAuraActor = report.LimitingAuraActor;
     estimate.AuraLifetimeMs = report.PartyAuraLifetimeMs;
-    if (report.LimitingAuraSpell == 6346 && report.PartyAuraLifetimeMs && frame.ProfileId == 574 &&
-        frame.ProfileVersion == 1 && frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL && !targets.empty() &&
+    if ((report.LimitingAuraSpell == 6346 || report.LimitingAuraSpell == 43039) && report.PartyAuraLifetimeMs &&
+        frame.ProfileId == 574 && frame.ProfileVersion == 1 && frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL &&
+        !targets.empty() &&
         std::all_of(targets.begin(), targets.end(),
                     [](auto* unit) { return unit && (unit->GetEntry() == 24078 || unit->GetEntry() == 24080); }))
     {
@@ -1365,6 +1366,8 @@ bool IsPveForgeThrowDispatch(PlayerbotAI& ai, Unit const& target)
 {
     auto task = Due(ai, true, true);
     auto* player = ai.GetBot();
+    if (!task || !player || !HasPveWarriorTankSkill(*player))
+        return false;
     if (task && task->Source.ProfileId == 249)
     {
         auto const* unit = target.ToCreature();

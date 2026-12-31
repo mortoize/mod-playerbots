@@ -949,9 +949,13 @@ public:
             catalogSpells.insert(61988);
         catalogSpells.insert(53909);  // Original Wild Magic aura, supplied burst input.
         catalogSpells.insert(12042);  // Arcane Power conflicts with Power Infusion in native group 1123.
+        catalogSpells.insert(43039);  // Original self-cast Ice Barrier.
         catalogSpells.insert(48169);  // Shadow Protection for the drake-pair aura window.
         if (std::getenv("PLAYERBOTS_NATIVE_AURA_MASTERY_TEST"))
+        {
             catalogSpells.insert({19746, 48943, 48945, 48947, 64364});
+            catalogSpells.insert({70123, 71047, 71048, 71049, 70754, 71748, 72023, 72024});
+        }
         catalogSpells.insert(2061);  // Original Flash Heal preparing-cast observation input.
         // Original ground-spell roots used by the shared owned-waiting location policy controls.
         catalogSpells.insert({10, 5740, 16914});
@@ -1366,7 +1370,7 @@ protected:
         }
     }
 
-    void CreateEncounter(std::uint8_t difficulty = 0, bool festergut = false, bool queen = false)
+    void CreateEncounter(std::uint8_t difficulty = 0, bool festergut = false, bool queen = false, uint32 element = 0)
     {
         ASSERT_FALSE(_map);
         NativeEncounterCastHook::TideCasts.clear();
@@ -1386,8 +1390,10 @@ protected:
         _instance = _map->GetInstanceScript();
         ASSERT_TRUE(_instance);
         EXPECT_EQ(_map->GetScriptName(), "instance_icecrown_citadel");
-        auto selector = queen ? 8u : festergut ? 4u : 12u;
-        auto entry = queen ? 37955u : festergut ? 36626u : 36597u;
+        bool fire = element == 70754;
+        bool frost = element == 70123;
+        auto selector = fire ? 10u : frost ? 11u : queen ? 8u : festergut ? 4u : 12u;
+        auto entry = fire ? 36791u : frost ? 36853u : queen ? 37955u : festergut ? 36626u : 36597u;
         _instance->SetBossState(selector, NOT_STARTED);
         ASSERT_TRUE(_instance->SetBossState(selector, IN_PROGRESS));
         _player = CreateTestPlayer(960080 + difficulty);
@@ -1418,7 +1424,30 @@ protected:
         _source->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
         _map->GetObjectsStore().Insert<Creature>(_source->GetGUID(), _source);
         _instance->OnCreatureCreate(_source);
-        ASSERT_EQ(_instance->GetGuidData(selector), _source->GetGUID());
+        if (fire)
+        {
+            // The skeleton uses the mana-bearing unit class in creature_template.
+            _source->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PALADIN);
+            _source->SetLevel(83);
+            _source->setPowerType(POWER_MANA);
+            _source->SetCreateMana(10000);
+            _source->SetMaxPower(POWER_MANA, 10000);
+            _source->SetPower(POWER_MANA, 10000);
+            _clone = CreateTestCreature(960091, 36789, TEST_FACTION_HOSTILE_TO_ALL);
+            _clone->SetEntry(36789);
+            _clone->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+            _clone->SetInWorld(false);
+            _clone->ResetMap();
+            _clone->SetTestMap(_map.get());
+            _clone->SetInWorld(true);
+            _map->GetObjectsStore().Insert<Creature>(_clone->GetGUID(), _clone);
+            _instance->OnCreatureCreate(_clone);
+            ASSERT_EQ(_instance->GetCreature(selector), _clone);
+            _source->SetLevel(83);
+            _source->Relocate(-12.0f, 0.0f, 0.0f, 0.0f);
+        }
+        else
+            ASSERT_EQ(_instance->GetGuidData(selector), _source->GetGUID());
         ASSERT_TRUE(_source->GetCombatManager().SetInCombatWith(_player));
         ASSERT_TRUE(_source->Attack(_player, true));
         ++_incarnation;
@@ -8544,8 +8573,9 @@ protected:
                     (!mob->IsHostileTo(&member) && !member.IsHostileTo(mob.get())))
                     continue;
                 auto margin = std::max(mob->GetAggroRange(&member), mob->GetAttackDistance(&member)) +
-                              member.GetCombatReach() + mob->GetCombatReach() + 2.0f + mob->GetSpeed(MOVE_RUN);
-                if (distanceTo({mob->GetPositionX(), mob->GetPositionY(), mob->GetPositionZ()}, path) <= margin)
+                              member.GetCombatReach() + mob->GetCombatReach() + 2.0f;
+                auto delta = distanceTo({mob->GetPositionX(), mob->GetPositionY(), mob->GetPositionZ()}, path) - margin;
+                if (delta <= 0 || (delta <= mob->GetSpeed(MOVE_RUN) && !IsPveUkIdleHallSource(member, *mob)))
                     return mob->GetSpawnId();
             }
             return 0;
@@ -8557,6 +8587,24 @@ protected:
             if (member != _player)
                 reach = std::max(reach, member->GetCombatReach() + drake.GetCombatReach() + PveUkDrakeWall::Lateral);
         }
+        auto* flank = scene.Find(125951);
+        auto* unrelated = scene.Find(125950);
+        ASSERT_TRUE(flank && unrelated);
+        EXPECT_FALSE(IsPveUkIdleHallSource(*_player, *unrelated));
+        for (auto* npc : {flank, &drake, &handler})
+        {
+            auto id = key + "_idle_" + std::to_string(npc->GetSpawnId());
+            bool idle = IsPveUkIdleHallSource(*_player, *npc);
+            RecordProperty(id, int(idle));
+            auto const old = _player->GetPosition();
+            _player->Relocate(npc->GetPositionX() + 1, npc->GetPositionY(), npc->GetPositionZ(), 0);
+            EXPECT_FALSE(IsPveUkIdleHallSource(*_player, *npc));
+            _player->Relocate(old);
+            EXPECT_EQ(IsPveUkIdleHallSource(*_player, *npc), idle);
+        }
+        EXPECT_TRUE(IsPveUkIdleHallSource(*_player, drake));
+        EXPECT_TRUE(IsPveUkIdleHallSource(*_player, *flank));
+        unsigned splits = 0, staged = 0;
         unsigned passing = 0, attempts = 0, geometry = 0;
         std::map<std::string, unsigned> reasons;
         std::string best = "none";
@@ -8582,43 +8630,91 @@ protected:
                 if (!space || !incoming || !helper)
                     return "lane-path";
                 unsigned blocker = obstacle;
+                std::array<PveUkSpreadLegs, 5> plans{};
+                unsigned legsUsed = 0;
                 std::array<Point, 5> locations{anchor, origin, origin, origin, origin};
                 for (unsigned slot = 0; slot < 4; ++slot)
                 {
                     bool healer = slot == 0;
                     auto& member = *_supportPlayers.at(slot + 1);
                     auto point = PveUkDrakeSpreadSlot(source, *rear, reach, slot, side, layout);
+                    if (point && layout >= 4)
+                    {
+                        point = ObserveUkSpreadFloor(member, *point);
+                        if (!point)
+                            return "support-floor";
+                    }
                     if (!point || !PveUkDrakeSupportOutside(source, *rear, *point, reach))
                         return "exposure";
                     auto* spell = healer ? heal : bolt;
                     Unit& primary = healer ? static_cast<Unit&>(*_player) : static_cast<Unit&>(drake);
+                    std::string fail;
                     auto check = [&](Unit& who, Point const& first, PveGroundPathObservation const& path)
                     {
                         auto range = ObserveSupportSpellMaximumRange(member, who, *spell);
                         auto covers = [&](Point const& p)
-                        { return range && distance(*point, p) <= *range - 0.5f && los(member, *point, who, p); };
-                        return covers(first) && covers(*rear) && covers(anchor) &&
-                               std::all_of(path.Points.begin(), path.Points.end(), covers) &&
-                               std::all_of(space->Points.begin(), space->Points.end(), covers);
+                        {
+                            if (!range || distance(*point, p) > *range - 0.5f)
+                                fail = "range";
+                            else if (!los(member, *point, who, p))
+                                fail = "los";
+                            return fail.empty();
+                        };
+                        return PveUkDrakeCoversLane(healer, anchor, *rear, space->Points, first, path.Points, covers);
                     };
                     if (!check(primary, source, *incoming))
-                        return healer ? "heal-range-los" : "drake-range-los";
+                        return (healer ? "heal-" : "drake-") + fail;
                     if (!healer && !check(handler, keeper, *helper))
-                        return "handler-range-los";
-                    auto path = ObservePveGroundPath(member, *point);
-                    if (!path || path->Length < 1 || path->Length > 30 || path->Length > member.GetSpeed(MOVE_RUN) * 4)
-                        return "support-path";
+                        return "handler-" + fail;
+                    PveGroundPathDiagnostic details;
+                    auto path = ObservePveGroundPath(member, *point, &details);
+                    if (!path)
+                        return "support-" + std::string(details.Reason);
                     if (!blocker)
                         blocker = blocked(member, *path);
-                    for (auto const& step : path->Points)
-                        for (unsigned j = 0; j < locations.size(); ++j)
-                            if (j != slot + 1 && (distance(step, locations[j]) > 30 ||
-                                                  !los(member, step, *_supportPlayers.at(j), locations[j])))
-                                return "cohesion";
-                    locations[slot + 1] = path->Points.back();
-                    if (!PveUkDrakeSupportOutside(source, *rear, locations[slot + 1], reach))
+                    auto legs = ObserveUkSpreadLegs(member, drake, *rear, std::move(*path));
+                    if (!legs)
+                        return "support-unsplittable";
+                    if (auto const& first = legs->Prefix)
+                    {
+                        ++splits;
+                        ++legsUsed;
+                        if (!blocker)
+                            blocker = blocked(member, *first);
+                        auto const& stop = first->Points.back();
+                        auto coversStop = [&](Unit& unit, Point const& p)
+                        {
+                            auto range = ObserveSupportSpellMaximumRange(member, unit, *spell);
+                            return range && distance(stop, p) <= *range - 0.5f && los(member, stop, unit, p);
+                        };
+                        if ((healer && !coversStop(*_player, anchor)) ||
+                            (!healer && (!coversStop(drake, source) || !coversStop(handler, keeper))))
+                            return "support-stop-coverage";
+                        // Fixture only. Production re-observes after genuine arrival.
+                        auto saved = member.GetPosition();
+                        member.Relocate(stop[0], stop[1], stop[2], 0);
+                        auto tail = ObservePveGroundPath(member, *point, &details);
+                        if (tail && !blocker)
+                            blocker = blocked(member, *tail);
+                        member.Relocate(saved);
+                        if (!tail || tail->Points.empty() ||
+                            !PveUkSpreadLegFits(tail->Length, member.GetSpeed(MOVE_RUN)))
+                            return "support-tail";
+                        legs->Complete = std::move(tail);
+                        legs->Tail = 1;
+                    }
+                    if (!PveUkDrakeSupportOutside(source, *rear, legs->Complete->Points.back(), reach))
                         return "endpoint";
+                    plans.at(slot + 1) = std::move(*legs);
                 }
+                auto visible = [&](std::size_t j, Point const& a, std::size_t i, Point const& b)
+                { return los(*_supportPlayers.at(j), a, *_supportPlayers.at(i), b); };
+                if (!PveUkSpreadNext(plans, locations, visible))
+                    return "cohesion";
+                for (unsigned i = 1; i < 5; ++i)
+                    locations[i] = plans[i].Complete->Points.back();
+                if (legsUsed)
+                    ++staged;
                 ++geometry;
                 if (blocker)
                     return "aggro-" + std::to_string(blocker);
@@ -8651,6 +8747,8 @@ protected:
         std::ostringstream details;
         for (auto const& [reason, count] : reasons)
             details << reason << "=" << count << "/";
+        RecordProperty(key + "_prefixes", int(splits));
+        RecordProperty(key + "_staged_geometry", int(staged));
         RecordProperty(key + "_layouts", int(attempts));
         RecordProperty(key + "_geometry", int(geometry));
         RecordProperty(key + "_starts", int(passing));
@@ -15496,9 +15594,9 @@ protected:
         RecordProperty("native_guardian_unintended_frontier_combat_resolved", 0);
     }
 
-    void CreateTideGroup(bool plan = true, bool queen = false)
+    void CreateTideGroup(bool plan = true, bool queen = false, uint32 element = 0)
     {
-        ASSERT_NO_FATAL_FAILURE(CreateEncounter(0, false, queen));
+        ASSERT_NO_FATAL_FAILURE(CreateEncounter(0, false, queen, element));
         EnableSupport();
         if (!sCreatureAIRegistry->HasItem("TotemAI"))
             std::make_unique<CreatureAIFactory<TotemAI>>("TotemAI").release()->RegisterSelf();
@@ -15566,10 +15664,16 @@ protected:
         Human
     };
 
-    void CheckShadowMastery(MasteryCase example)
+    void CheckShadowMastery(MasteryCase example, uint32 incoming = 70541, bool healthy = false)
     {
         ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_AURA_MASTERY_TEST"));
-        ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+        ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false, false, incoming));
+        bool fire = incoming == 70754;
+        bool frost = incoming == 70123;
+        auto aura = fire ? 48947u : frost ? 48945u : 48943u;
+        auto resistanceSchool = fire ? SPELL_SCHOOL_FIRE : frost ? SPELL_SCHOOL_FROST : SPELL_SCHOOL_SHADOW;
+        if (fire && !healthy)
+            _player->SetHealth(35000);
         for (auto* p : _supportPlayers)
             p->SetCanModifyStats(true);
         for (auto const& ai : _supportAis)
@@ -15579,14 +15683,14 @@ protected:
             p->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PALADIN);
             p->SetPower(POWER_MANA, p->GetMaxPower(POWER_MANA));
             ASSERT_TRUE(p->addSpell(31821, SPEC_MASK_ALL, true));
-            ASSERT_TRUE(p->addSpell(48943, SPEC_MASK_ALL, true));
+            ASSERT_TRUE(p->addSpell(aura, SPEC_MASK_ALL, true));
         }
         auto& ai = *_supportAis.front();
         auto* actor = ai.GetBot();
         ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
         GroupSupportMgr::Instance().UpdateMap(_map.get());
         // Supplied existing area aura. The timed 31821 activation uses the ordinary assigned cast.
-        auto school = example == MasteryCase::WrongSchool ? 48945u : 48943u;
+        auto school = example == MasteryCase::WrongSchool ? (frost ? 48947u : 48945u) : aura;
         ASSERT_EQ(actor->CastSpell(actor, school, true), SPELL_CAST_OK);
         for (auto* member : _supportPlayers)
         {
@@ -15594,14 +15698,20 @@ protected:
             ASSERT_TRUE(effect);
             ASSERT_EQ(effect->GetAmount(), 130);
         }
-        auto resistance = _player->GetResistance(SPELL_SCHOOL_SHADOW);
-        ASSERT_EQ(_source->CastSpell(_source, 70541, false), SPELL_CAST_OK);
-        std::this_thread::sleep_for(std::chrono::milliseconds(260));
+        auto resistance = _player->GetResistance(resistanceSchool);
+        Unit* target = fire ? static_cast<Unit*>(_player) : static_cast<Unit*>(_source);
+        // SpellCastTimes.dbc gives Fireball 500 ms. Wait out the previous planner tick before the cast.
+        if (fire)
+            std::this_thread::sleep_for(std::chrono::milliseconds(260));
+        ASSERT_EQ(_source->CastSpell(target, incoming, false), SPELL_CAST_OK);
+        ASSERT_TRUE(_source->GetCurrentSpell(CURRENT_GENERIC_SPELL));
+        if (!fire)
+            std::this_thread::sleep_for(std::chrono::milliseconds(260));
         GroupSupportMgr::Instance().UpdateMap(_map.get());
         auto ledger = ai.GetSupportState().Reservations();
         ASSERT_TRUE(ledger);
         auto tasks = ledger->Snapshot();
-        if (example == MasteryCase::WrongSchool)
+        if (example == MasteryCase::WrongSchool || healthy)
         {
             EXPECT_TRUE(tasks.empty());
             EXPECT_FALSE(actor->HasAura(31821));
@@ -15611,14 +15721,19 @@ protected:
         ASSERT_EQ(tasks.size(), 1u);
         auto token = tasks.front().Token;
         ASSERT_EQ(tasks.front().Family, AbilityFamily::AuraMastery);
-        ASSERT_EQ(tasks.front().Recipients.size(), _supportPlayers.size());
+        ASSERT_EQ(tasks.front().Recipients.size(), fire ? 1u : _supportPlayers.size());
+        if (fire)
+        {
+            ASSERT_EQ(tasks.front().Recipients.front(), _player->GetGUID().GetRawValue());
+            EXPECT_EQ(tasks.front().CoverageWindow.End - tasks.front().CoverageWindow.Begin, 2001u);
+        }
         ASSERT_EQ(token.Actor.Guid, actor->GetGUID().GetRawValue());
         auto due = ai.GetSupportState().DueIntent();
         ASSERT_TRUE(due);
         if (example == MasteryCase::Interrupted)
             _source->InterruptNonMeleeSpells(true);
         if (example == MasteryCase::Changed)
-            actor->RemoveAurasDueToSpell(48943);
+            actor->RemoveAurasDueToSpell(aura);
         if (example == MasteryCase::Human)
         {
             _player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PALADIN);
@@ -15626,9 +15741,9 @@ protected:
             _player->SetMaxPower(POWER_MANA, 100000);
             _player->SetPower(POWER_MANA, 100000);
             ASSERT_EQ(_player->GetSession()->GetSessionOrigin(), SessionOrigin::HumanClient);
-            ASSERT_TRUE(_player->addSpell(48943, SPEC_MASK_ALL, true));
+            ASSERT_TRUE(_player->addSpell(aura, SPEC_MASK_ALL, true));
             ASSERT_TRUE(_player->addSpell(31821, SPEC_MASK_ALL, true));
-            ASSERT_EQ(_player->CastSpell(_player, 48943, true), SPELL_CAST_OK);
+            ASSERT_EQ(_player->CastSpell(_player, aura, true), SPELL_CAST_OK);
             ASSERT_EQ(_player->CastSpell(_player, 31821, false), SPELL_CAST_OK);
             ASSERT_TRUE(_player->HasAura(31821, _player->GetGUID()));
         }
@@ -15650,16 +15765,16 @@ protected:
         ASSERT_TRUE(actor->HasAura(31821, actor->GetGUID()));
         for (auto* member : _supportPlayers)
         {
-            auto* effect = member->GetAuraEffect(48943, EFFECT_0, actor->GetGUID());
+            auto* effect = member->GetAuraEffect(aura, EFFECT_0, actor->GetGUID());
             ASSERT_TRUE(effect);
             EXPECT_EQ(effect->GetAmount(), 260);
             EXPECT_FALSE(member->HasAura(64364, actor->GetGUID()));
         }
-        EXPECT_EQ(_player->GetResistance(SPELL_SCHOOL_SHADOW), resistance + 130);
+        EXPECT_EQ(_player->GetResistance(resistanceSchool), resistance + 130);
         if (example == MasteryCase::LostArea)
-            actor->RemoveAurasDueToSpell(48943);
+            actor->RemoveAurasDueToSpell(aura);
         auto previous = std::chrono::steady_clock::now();
-        auto deadline = previous + std::chrono::seconds(4);
+        auto deadline = previous + std::chrono::seconds(7);
         while (std::chrono::steady_clock::now() < deadline)
         {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -17406,6 +17521,31 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeInfestGuardianComplementsHumanAreaW
     CheckNativeDivineGuardian(false, false, true);
 }
 
+TEST_F(PveNativeEncounterDatabaseTest, NativeElementalAuraMasteryCoversSindragosaBlisteringCold)
+{
+    CheckShadowMastery(MasteryCase::Impact, 70123);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeElementalAuraMasteryRejectsFireAgainstBlisteringCold)
+{
+    CheckShadowMastery(MasteryCase::WrongSchool, 70123);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeElementalAuraMasteryCoversWoundedHumanThroughSkeletonFireballFlight)
+{
+    CheckShadowMastery(MasteryCase::Impact, 70754);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeElementalAuraMasterySavesFireCooldownForAWoundedTarget)
+{
+    CheckShadowMastery(MasteryCase::Impact, 70754, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeElementalAuraMasteryYieldsToHumanFireAura)
+{
+    CheckShadowMastery(MasteryCase::Human, 70754);
+}
+
 TEST_F(PveNativeEncounterDatabaseTest, NativeShadowAuraMasteryCoversTheHumanAndBotsAtInfestImpact)
 {
     CheckShadowMastery(MasteryCase::Impact);
@@ -17476,6 +17616,21 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkOnlyNormalSmithsIgnorePureFearWar
     EXPECT_EQ(pair.LifetimeMs, 15000u);
     EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalSmiths).Spell, 48169u);
     EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::Party).Spell, 6346u);
+    auto* mage = _player;
+    auto originalClass = mage->getClass();
+    ASSERT_TRUE(mage->IsAlive());
+    ASSERT_TRUE(sSpellMgr->GetSpellInfo(43039));
+    mage->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+    auto* barrier = mage->AddAura(43039, mage);
+    ASSERT_TRUE(barrier);
+    barrier->SetDuration(100);
+    EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::Party).Spell, 43039u);
+    EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalSmiths).Spell, 48169u);
+    EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalDrakePair).Spell, 47440u);
+    mage->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_SHAMAN);
+    EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalSmiths).Spell, 43039u);
+    mage->RemoveAurasDueToSpell(43039);
+    mage->SetByteValue(UNIT_FIELD_BYTES_0, 1, originalClass);
     shadow->SetDuration(0);
     EXPECT_FALSE(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalDrakePair).LifetimeMs);
     _player->RemoveAurasDueToSpell(48169);
@@ -19673,6 +19828,32 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeMixed10HealingManaAndProtectionSele
 TEST_F(PveNativeEncounterDatabaseTest, NativeMixed25HealingManaAndProtectionSelectionRequireCurrentMapPhaseMembership)
 {
     ASSERT_NO_FATAL_FAILURE(CheckNativeHealingPartySelection(25));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeTankRequiresPracticeWithEquippedMainHand)
+{
+    sObjectMgr->LoadItemTemplates();
+    auto* player = CreateTestPlayer(960812);
+    player->SetRaceForTest(RACE_HUMAN);
+    player->SetFactionForRace(RACE_HUMAN);
+    player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_WARRIOR);
+    player->SetLevel(80);
+    player->SetSkill(SKILL_SWORDS, 1, 400, 400);
+    player->SetSkill(SKILL_MACES, 1, 1, 400);
+    EXPECT_FALSE(HasPveWarriorTankSkill(*player));
+    std::uint16_t dest = 0;
+    ASSERT_TRUE(sObjectMgr->GetItemTemplate(50738));
+    ASSERT_EQ(player->CanEquipNewItem(EQUIPMENT_SLOT_MAINHAND, dest, 50738, false), EQUIP_ERR_OK);
+    auto* item = player->EquipNewItem(dest, 50738, true);
+    ASSERT_TRUE(item);
+    ASSERT_EQ(item->GetSkill(), unsigned(SKILL_MACES));
+    EXPECT_FALSE(HasPveWarriorTankSkill(*player));
+    player->SetSkill(SKILL_MACES, 1, 389, 400);
+    EXPECT_FALSE(HasPveWarriorTankSkill(*player));
+    player->SetSkill(SKILL_MACES, 1, 390, 400);
+    EXPECT_TRUE(HasPveWarriorTankSkill(*player));
+    player->DestroyItem(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_MAINHAND, true);
+    EXPECT_FALSE(HasPveWarriorTankSkill(*player));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeEquippedShieldUseTracksProficiencyLevelOwnershipAndRealDurabilityLoss)

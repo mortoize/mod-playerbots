@@ -73,6 +73,19 @@ PveUkAuraWindow ObservePveUkAuraWindow(std::span<Player* const> players, PveUkAu
                 continue;
             if (remaining <= 0)
                 return {};
+            // Normal smith and first-pair forecasts use warrior health and priest
+            // healing. They never credit a mage self-absorb or pushback protection.
+            // Keep any proc (including spell power) as an independent deadline.
+            if (scope != PveUkAuraScope::Party && spell == 43039 && player->getClass() == CLASS_MAGE &&
+                aura->GetCasterGUID() == player->GetGUID())
+            {
+                auto const* info = aura->GetSpellInfo();
+                if (info && info->Id == spell && info->Effects[0].IsEffect(SPELL_EFFECT_APPLY_AURA) &&
+                    info->Effects[0].ApplyAuraName == SPELL_AURA_SCHOOL_ABSORB &&
+                    info->Effects[0].MiscValue == SPELL_SCHOOL_MASK_ALL && !info->Effects[1].Effect &&
+                    !info->Effects[2].Effect)
+                    continue;
+            }
             // Fear Ward contributes neither stats nor a damage modifier to
             // the normal smiths or the drake and handler.
             if (scope != PveUkAuraScope::Party && spell == 6346)
@@ -715,7 +728,7 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
     {
         auto const window = ObservePveUkAuraWindow(players, PveUkAuraScope::Party);
         if (frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL)
-            result.NormalDrakePairWindow = window.Spell == 6346 || window.Spell == 48169
+            result.NormalDrakePairWindow = window.Spell == 6346 || window.Spell == 48169 || window.Spell == 43039
                                                ? ObservePveUkAuraWindow(players, PveUkAuraScope::NormalDrakePair)
                                                : window;
         result.PartyAuraLifetimeMs = window.LifetimeMs;

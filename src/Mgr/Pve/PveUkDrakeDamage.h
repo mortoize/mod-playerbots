@@ -108,12 +108,83 @@ inline bool PveUkDrakeSupportOutside(std::array<float, 3> const& source, std::ar
 }
 
 // Four adjacent, distinct support slots on one side of the swept line.
+// Heroic Throw keeps the warrior at the launch point. The priest must
+// cover the tank throughout displacement and recovery. Only hostile spells
+// also need the incoming creature's origin and its entire approach.
+template <class Points, class Covers>
+bool PveUkDrakeCoversLane(bool healing, std::array<float, 3> const& tank, std::array<float, 3> const& rear,
+                          Points const& space, std::array<float, 3> const& source, Points const& incoming,
+                          Covers covers)
+{
+    return covers(tank) && covers(rear) && std::all_of(space.begin(), space.end(), covers) &&
+           (healing || (covers(source) && std::all_of(incoming.begin(), incoming.end(), covers)));
+}
+
+// Evidence for a single formation. Only the next verified leg can be
+// executed. The remainder is a planning check, never a movement ticket.
+struct PveUkSpreadLegs
+{
+    std::optional<PveGroundPathObservation> Prefix;
+    std::optional<PveGroundPathObservation> Complete;
+    std::size_t Tail = 0;
+};
+
+inline bool PveUkSpreadLegFits(float length, float speed)
+{
+    return std::isfinite(length) && std::isfinite(speed) && length >= 1 && length <= 30 && length <= speed * 4;
+}
+
+std::optional<PveUkSpreadLegs> ObserveUkSpreadLegs(Player& player, Creature& drake, std::array<float, 3> const& rear,
+                                                   PveGroundPathObservation path);
+
+// Validate the complete schedule. Reassemble after each arrival, staging
+// long paths before anyone tries the final step. Maintain pairwise LOS
+// and the original 30 yd cohesion throughout each proposed leg.
+template <class Visible>
+std::optional<std::size_t> PveUkSpreadNext(std::array<PveUkSpreadLegs, 5> const& plans,
+                                           std::array<std::array<float, 3>, 5> positions, Visible visible)
+{
+    std::optional<std::size_t> next;
+    for (bool prefix : {true, false})
+        for (std::size_t i = 0; i < plans.size(); ++i)
+        {
+            auto const& plan = plans[i];
+            if (bool(plan.Prefix) != bool(plan.Tail) ||
+                (plan.Prefix && (!plan.Complete || plan.Prefix->Points.empty())))
+                return std::nullopt;
+            auto const& path = prefix ? plan.Prefix : plan.Complete;
+            if (!path)
+                continue;
+            auto start = prefix ? 0u : plan.Tail;
+            if (start >= path->Points.size() || path->Points.size() > 32)
+                return std::nullopt;
+            for (std::size_t k = start; k < path->Points.size(); ++k)
+            {
+                auto const& p = path->Points[k];
+                for (std::size_t j = 0; j < positions.size(); ++j)
+                {
+                    if (i == j)
+                        continue;
+                    auto const& q = positions[j];
+                    auto gap = std::hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+                    if (!std::isfinite(gap) || gap > 30 || !visible(j, q, i, p))
+                        return std::nullopt;
+                }
+            }
+            positions[i] = path->Points.back();
+            if (!next)
+                next = i;
+        }
+    return next;
+}
+
 // The midpoint minimises the larger endpoint distance. Reserve a yard for
 // native arrival tolerance beyond the all-facing exclusion radius.
 // The second row can lose range to a ranged helper. Also try four
 // distinct positions parallel to the corridor, preserving the same lateral
 // clearance, with the longer-range healer assigned the end near the tank.
-inline constexpr unsigned PveUkDrakeLayouts = 4;
+inline constexpr std::array PveUkDrakeShifts{0.0f, 0.0f, 1.5f, -1.5f, 2.25f, 3.75f, 4.5f, 5.25f};
+inline constexpr unsigned PveUkDrakeLayouts = PveUkDrakeShifts.size();
 inline std::optional<std::array<float, 3>> PveUkDrakeSpreadSlot(std::array<float, 3> const& source,
                                                                 std::array<float, 3> const& rear, float combinedReach,
                                                                 unsigned slot, int side, unsigned layout = 0)
@@ -129,7 +200,7 @@ inline std::optional<std::array<float, 3>> PveUkDrakeSpreadSlot(std::array<float
     if (layout)
     {
         lateral = side * (17.25f + combinedReach);
-        float shift = layout == 1 ? 0.0f : layout == 2 ? 1.5f : -1.5f;
+        float shift = PveUkDrakeShifts[layout];
         along = (float(slot) - 1.5f) * 1.5f + shift;
     }
     return std::array{(source[0] + rear[0]) * 0.5f + (along * dx - lateral * dy) / distance,
@@ -545,6 +616,7 @@ struct PveUkDrakePull
     std::vector<PveActorIdentity> BreathReach;
     std::optional<PveGroundPathObservation> ContactPath;
     Readiness SupportGeometry = Readiness::Unknown;
+    bool RequiresCasterMove = false;
     PveUkDrakeWall Wall;
     unsigned Knocks = 0;
     // Diagnostic snapshot, never a movement or pull authority.
@@ -559,6 +631,8 @@ struct PveUkDrakePull
 };
 
 // Exact empty native vehicle kit only. Never treats a passenger or the special upper drake as trash.
+bool IsPveUkIdleHallSource(Player& observer, Creature& enemy);
+std::optional<std::array<float, 3>> ObserveUkSpreadFloor(Player& member, std::array<float, 3> point);
 bool IsPveUnriddenUkDrake(Creature const& source);
 bool IsPveUkDrakeDamageSource(Creature const& source, std::uint32_t phase);
 std::optional<PveUkDrakeStage> ObservePveUkDrakeStage(Creature& source, Player& tank, std::uint32_t phase,

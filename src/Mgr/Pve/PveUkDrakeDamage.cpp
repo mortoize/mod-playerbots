@@ -14,6 +14,8 @@
 #include "DBCStructure.h"
 #include "DisableMgr.h"
 #include "Map.h"
+#include "MotionMaster.h"
+#include "MoveSpline.h"
 #include "MovementTypedefs.h"
 #include "ObjectMgr.h"
 #include "PathGenerator.h"
@@ -190,6 +192,146 @@ bool IsPveUkDrakeDamageSource(Creature const& source, std::uint32_t phase)
         return false;
     return IsPveUnriddenUkDrake(source) || (source.GetEntry() == 24082 && HallSource(source) &&
                                             !source.GetVehicleKit() && source.GetAIName() == "SmartAI");
+}
+
+// creature.sql 125951, 125953 and 1971381 all have zero wander and an
+// idle generator. This accounts only for independent out-of-combat movement.
+// The full aggro radius, both reaches and the two-yard buffer still apply.
+bool IsPveUkIdleHallSource(Player& observer, Creature& enemy)
+{
+    auto spawn = enemy.GetSpawnId();
+    auto const* data = enemy.GetCreatureData();
+    if ((spawn != 125951 && spawn != 125953 && spawn != 1971381) || !observer.IsInWorld() || observer.IsInCombat() ||
+        observer.FindMap() != enemy.FindMap() || !observer.IsAlive() ||
+        !IsPveUkDrakeDamageSource(enemy, observer.GetPhaseMask()) || !data || data->movementType != IDLE_MOTION_TYPE ||
+        data->wander_distance != 0 || enemy.GetDefaultMovementType() != IDLE_MOTION_TYPE ||
+        enemy.GetWanderDistance() != 0 || enemy.GetFormation() || !enemy.IsStopped() || enemy.IsFlying() ||
+        enemy.IsEvadingAttacks() || enemy.IsNonMeleeSpellCast(false) || enemy.IsCrowdControlled() ||
+        !enemy.HasReactState(REACT_AGGRESSIVE) || enemy.m_CombatDistance != 0 || enemy.CanStartAttack(&observer) ||
+        !enemy.movespline || !enemy.movespline->Finalized() ||
+        enemy.GetExactDist(data->posX, data->posY, data->posZ) > 0.1f ||
+        enemy.GetHomePosition().GetExactDist(data->posX, data->posY, data->posZ) > 0.1f)
+        return false;
+    float radius = std::max(enemy.GetAttackDistance(&observer), enemy.GetAggroRange(&observer));
+    if (!std::isfinite(radius) || radius < 0 ||
+        enemy.GetExactDist(&observer) <= radius + enemy.GetCombatReach() + observer.GetCombatReach() + 2.0f)
+        return false;
+    auto* motion = enemy.GetMotionMaster();
+    if (!motion || motion->empty() || motion->GetCurrentMovementGeneratorType() != IDLE_MOTION_TYPE ||
+        !motion->GetMotionSlot(MOTION_SLOT_IDLE) || motion->GetMotionSlot(MOTION_SLOT_ACTIVE) ||
+        motion->GetMotionSlot(MOTION_SLOT_CONTROLLED))
+        return false;
+    if (enemy.GetEntry() == 24083)
+    {
+        // utgarde_keep.cpp npc_enslaved_proto_drake::SetData only takes off
+        // within ten yards of the upper protodrakeCheckPos. UpdateAI needs a victim.
+        return enemy.GetExactDist(206.24f, -190.28f, 200.11f) > 100.0f;
+    }
+    // smart_scripts 24082/0. OOC 0 -> 1 disables combat movement and
+    // attacking. Only range events may re-enable these after acquiring a victim.
+    auto* ai = dynamic_cast<SmartAI*>(enemy.AI());
+    auto const* script = ai ? ai->GetScript() : nullptr;
+    if (enemy.GetScriptId() || !script || !HandlerCasts(enemy))
+        return false;
+    unsigned seen = 0;
+    for (auto const& row : script->GetEvents())
+    {
+        if (row.entryOrGuid != 24082 || row.source_type != SMART_SCRIPT_TYPE_CREATURE || row.event_id > 21 ||
+            (seen & (1u << row.event_id)))
+            return false;
+        seen |= 1u << row.event_id;
+        if (row.action.type == SMART_ACTION_CAST)
+            continue;  // HandlerCasts verifies all four original normal-mode spells and events.
+        if (row.target.type != SMART_TARGET_SELF)
+            return false;
+        switch (row.event_id)
+        {
+            case 0:
+                if (row.event.type != SMART_EVENT_UPDATE_OOC || row.link != 1 ||
+                    row.action.type != SMART_ACTION_ALLOW_COMBAT_MOVEMENT || row.action.combatMove.move)
+                    return false;
+                break;
+            case 1:
+                if (row.event.type != SMART_EVENT_LINK || row.action.type != SMART_ACTION_AUTO_ATTACK ||
+                    row.action.autoAttack.attack)
+                    return false;
+                break;
+            case 10:
+            case 12:
+            case 15:
+                if (row.event.type != SMART_EVENT_RANGE || row.action.type != SMART_ACTION_ALLOW_COMBAT_MOVEMENT)
+                    return false;
+                break;
+            default:
+                if (row.action.type != SMART_ACTION_SET_SHEATH && row.action.type != SMART_ACTION_AUTO_ATTACK &&
+                    row.action.type != SMART_ACTION_INC_EVENT_PHASE)
+                    return false;
+                break;
+        }
+    }
+    return (seen & 3u) == 3u;
+}
+
+std::optional<std::array<float, 3>> ObserveUkSpreadFloor(Player& member, std::array<float, 3> point)
+{
+    auto* map = member.FindMap();
+    if (!map || map->GetId() != 574 || !map->GetInstanceId() || map->IsHeroic() || !std::isfinite(point[0]) ||
+        !std::isfinite(point[1]) || !std::isfinite(point[2]))
+        return std::nullopt;
+    float floor = map->GetHeight(member.GetPhaseMask(), point[0], point[1], point[2] + 1.0f, true, 3.0f);
+    if (!std::isfinite(floor) || std::abs(floor - point[2]) > 1.0f)
+        return std::nullopt;
+    point[2] = floor;
+    return point;
+}
+
+std::optional<PveUkSpreadLegs> ObserveUkSpreadLegs(Player& player, Creature& drake, std::array<float, 3> const& rear,
+                                                   PveGroundPathObservation path)
+{
+    auto speed = player.GetSpeed(MOVE_RUN);
+    if (!std::isfinite(path.Length) || path.Length < 1 || path.Length > 40 || path.Points.empty() ||
+        path.Points.size() > 32 || !std::isfinite(speed) || speed <= 0 ||
+        path.Actor != player.GetGUID().GetRawValue() || path.Instance != player.GetInstanceId() || path.Map != 574 ||
+        player.GetMapId() != 574 || player.IsInCombat() || player.FindMap() != drake.FindMap())
+        return std::nullopt;
+    if (PveUkSpreadLegFits(path.Length, speed))
+        return PveUkSpreadLegs{std::nullopt, std::move(path), 0};
+    // Only the first verified ground pair. Staging is intentionally
+    // inside the receiving corridor, but beyond the idle drake's breath.
+    // The usual spread check must still veto any throw at this waypoint.
+    if (drake.GetSpawnId() != 125953 || !IsPveUnriddenUkDrake(drake) || !player.IsStopped())
+        return std::nullopt;
+    std::array source{drake.GetPositionX(), drake.GetPositionY(), drake.GetPositionZ()};
+    float reach = player.GetCombatReach() + drake.GetCombatReach();
+    float walked = 0, best = path.Length;
+    std::size_t split = 0;
+    auto last = path.Start;
+    for (std::size_t k = 0; k + 1 < path.Points.size(); ++k)
+    {
+        auto const& p = path.Points[k];
+        walked += std::hypot(p[0] - last[0], p[1] - last[1], p[2] - last[2]);
+        last = p;
+        auto score = std::abs(walked - path.Length * 0.5f);
+        if (!k || score >= best || !PveUkSpreadLegFits(walked, speed) ||
+            !PveUkSpreadLegFits(path.Length - walked + 1.0f, speed) ||
+            std::hypot(p[0] - source[0], p[1] - source[1]) <= 16.0f + reach ||
+            PveUkDrakeSupportOutside(source, rear, p, reach - 1.0f))
+            continue;
+        split = k;
+        best = score;
+    }
+    if (!split)
+        return std::nullopt;
+    auto const& stop = path.Points[split];
+    auto first = ObservePveGroundPath(player, stop);
+    if (!first || first->Points.empty() || !PveUkSpreadLegFits(first->Length, speed))
+        return std::nullopt;
+    auto const& end = first->Points.back();
+    if (std::hypot(end[0] - stop[0], end[1] - stop[1], end[2] - stop[2]) > 0.5f ||
+        PveUkDrakeSupportOutside(source, rear, end, reach) ||
+        std::hypot(end[0] - source[0], end[1] - source[1]) <= 15.5f + reach)
+        return std::nullopt;
+    return PveUkSpreadLegs{std::move(first), std::move(path), split};
 }
 
 // Read the paired core's basic NPC-to-player table without rolling RNG,

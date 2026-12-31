@@ -31,8 +31,17 @@ bool CurrentEncounterSource(Map& map, Creature& source, std::uint32_t canonicalS
         return false;
     auto* instanceMap = map.ToInstanceMap();
     auto* instance = instanceMap ? instanceMap->GetInstanceScript() : nullptr;
-    if (!instance || instance->GetBossState(cast->Selector) != IN_PROGRESS ||
-        instance->GetGuidData(cast->Selector) != source.GetGUID())
+    if (!instance || instance->GetBossState(cast->Selector) != IN_PROGRESS)
+        return false;
+    // The Blazing Skeleton is an add. Selector 10 belongs to the living Valithria, never to the skeleton.
+    if (canonicalSpell == SkeletonFireball)
+    {
+        auto* dragon = instance->GetCreature(cast->Selector);
+        if (!dragon || dragon->GetEntry() != 36789 || !dragon->IsAlive() || !dragon->IsInWorld() ||
+            dragon->GetMap() != &map || !dragon->InSamePhase(&source))
+            return false;
+    }
+    else if (instance->GetGuidData(cast->Selector) != source.GetGUID())
         return false;
     auto observed = CapturePveContent(*instance);
     return observed && observed->ProfileId == IcecrownMap;
@@ -57,6 +66,18 @@ void ObserveEncounterCast(Map& map, EncounterCastSignals& signals, std::uint64_t
     }
     if (lifecycle == EnemyCastLifecycle::Executed)
     {
+        // Spell::AddUnitTarget computes timeDelay before OnSpellCast. Refuse redirected or unbounded flights.
+        if (cast->Root == SkeletonFireball)
+        {
+            auto* targets = spell.GetUniqueTargetInfo();
+            if (!targets || targets->size() != 1 ||
+                targets->front().targetGUID != spell.m_targets.GetUnitTargetGUID() || !targets->front().timeDelay ||
+                targets->front().timeDelay > FireballFlightLimit)
+            {
+                signals.Cancelled(key);
+                return;
+            }
+        }
         signals.Executed(key, now);
         return;
     }

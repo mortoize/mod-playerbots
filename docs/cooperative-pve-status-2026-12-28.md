@@ -1,8 +1,8 @@
-# Playerbots fejlesztési állapot — 2026-12-31 03:42 UTC
+# Playerbots fejlesztési állapot — 2026-12-31 04:02 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1537 motorteszt, 20 natív LFG-teszt, 100 elkülönített MySQL-teszt, 83 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 36 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1544 motorteszt, 20 natív LFG-teszt, 100 elkülönített MySQL-teszt, 89 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 37 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -327,6 +327,16 @@ Razuviousnál tízfős csapatban két tank külön kristályt, huszonöt főnél
 Az ICC Infest és Pungent Blight előtt a Divine Guardian után az Aura Mastery is választható saját Shadow Resistance Aurával. A hat natív eset az érintett karaktereket és az ellenállás növekedését is vizsgálja. A tényleges elnyelt sebzés ebből nem állapítható meg.
 
 Két korábban mért indulóhelyen a kibővített felálláskeresés 144 és 88 lehetőséget vizsgált. A járhatóság, az észlelési távolság és a gyógyítói vagy sebzői elérés együtt egyiknél sem teljesült. A felszerelés-összehasonlító próba a harcosnál üresen hagyja a hiányzó fegyverismeretet igénylő helyet. A külön szerverfutás eredménye nem része a fenti tesztszámnak.
+
+## Fegyverismeret, sárkányterem és csatornázás
+
+Az első összehasonlító szerverpróbán a nyolc műhelyharc mindegyikében a pap kliensének küldött szervercsomag jelezte a Heroic Throw melléütését. A harcos kardismerete mellett a 50738-as egykezes buzogány használatát a próba nem állította azonos szintre. A felszerelés hatásának összehasonlítására ez a mérés alkalmatlan. Öt élő karakterrel a 125953-as sárkánynál több mint 150 másodpercig változatlan helyzetben maradtak. A 148 elutasítást követő kézi leállítás kilépési kódja 137. A külön tesztszolgáltatások leálltak.
+
+A javított próbában a két fegyverismeret azonos, a teszt felszerelés után a tényleges fegyvert is ellenőrzi. Az önálló szervező és a Heroic Throw előtti ellenőrzés a harcos tank aktuális fegyverét vizsgálja. A megengedett tíz pont lemaradás saját szinthez viszonyított tervezési döntés a szerver találati képletének töréspontja alapján. A modul a játékosok és a botok fegyverismeretét nem állítja át.
+
+A mágus saját Ice Barrier pajzsa a két vizsgált normál helyzetben kimarad a támadás időkorlátjából. A gyógyító a tank útját ellenőrzi. A sárkányteremben a botok a hosszabb helyezkedést két lépésre bonthatják, érkezéskor újramérve az útvonalat. A 288 és 176 felállásból még egy sem felelt meg. Az ellenfelek mozgásának vizsgálata három konkrét eredeti NPC-re vonatkozik. A közvetlen észlelési távolságot végig ellenőrizzük.
+
+Razuviousnál a pap a tanítvány és a boss közös hatótávolságába helyezkedik. Az irányítás saját, aktív csatornázáshoz és aurához kötött. Az ICC Aura Mastery öt új natív próbája Sindragosa Blistering Cold varázslatát, a Blazing Skeleton célzott Fireball lövedékét, valamint a téves iskolát és az emberi elsőbbséget is vizsgálja. A tűzvédelemhez a célpont legfeljebb 40 százalék életerőn lehet. A mérés az ellenállás tényleges változását igazolja.
 
 ## Ötfős és raidcsapatok
 

@@ -18,6 +18,7 @@ PveActorIdentity CapturePveActor(Player const* player, PlayerbotAI* ai);
 // Owner-map-thread observation only; this nominal build role never grants combat readiness.
 Role CapturePveCandidateRole(Player& player);
 // Owner-map only. This excludes native activity; world-side pool/LFG/lease checks are independent.
+bool HasPveWarriorTankSkill(Player& player);
 Readiness CapturePveFormationAvailability(Player& player, PlayerbotAI* ai);
 PveReadinessSnapshot CapturePveReadiness(Player& player, PlayerbotAI* ai, PveReadinessTicket ticket);
 void PublishRequestedPveReadiness(Player* player);

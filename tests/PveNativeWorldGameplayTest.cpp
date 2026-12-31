@@ -802,7 +802,7 @@ protected:
         std::vector<uint16> skills{SKILL_DEFENSE};
         if (player->getClass() == CLASS_WARRIOR)
         {
-            skills.push_back(SKILL_SWORDS);
+            skills.insert(skills.end(), {SKILL_SWORDS, SKILL_MACES});
             player->SetSkill(SKILL_PLATE_MAIL, 0, 1, 1);
             player->SetSkill(SKILL_SHIELD, 0, 1, 1);
         }
@@ -842,6 +842,11 @@ protected:
                 ASSERT_TRUE(item);
                 ASSERT_EQ(player->CanUseItem(item), EQUIP_ERR_OK);
                 ASSERT_EQ(player->GetItemByPos(INVENTORY_SLOT_BAG_0, slot), item);
+                if (slot == EQUIPMENT_SLOT_MAINHAND && player->getClass() == CLASS_WARRIOR)
+                {
+                    ASSERT_NE(item->GetSkill(), 0u);
+                    ASSERT_GE(player->GetSkillValue(item->GetSkill()), maximumSkill);
+                }
             }
             ASSERT_TRUE(player->UpdateAllStats());
             EXPECT_GT(player->GetMaxHealth(), oldHealth);

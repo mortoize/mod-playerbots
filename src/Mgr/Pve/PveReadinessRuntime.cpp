@@ -337,6 +337,18 @@ Role CapturePveCandidateRole(Player& player)
     return active ? NativeCandidateRole(player) : Role::Unknown;
 }
 
+// Unit::MeleeSpellMissChance increases the PvE penalty above ten missing
+// skill points. Compare with the actor's own level before target modifiers.
+// Equipment proficiency alone does not establish a trained weapon.
+bool HasPveWarriorTankSkill(Player& player)
+{
+    auto* weapon = player.GetWeaponForAttack(BASE_ATTACK, true);
+    if (!weapon || player.getClass() != CLASS_WARRIOR)
+        return false;
+    auto skill = weapon->GetSkill();
+    return skill && player.HasSkill(skill) && player.GetSkillValue(skill) + 10u >= player.GetMaxSkillValueForLevel();
+}
+
 Readiness CapturePveFormationAvailability(Player& player, PlayerbotAI* ai)
 {
     auto actor = CapturePveActor(&player, ai);
@@ -449,6 +461,9 @@ PveReadinessSnapshot CapturePveReadiness(Player& player, PlayerbotAI* ai, PveRea
     // Requiring actual talent points avoids the classifier's level/no-talents default build.
     if (snapshot.TalentData == Readiness::Ready && snapshot.ActiveTalentPoints)
         snapshot.CandidateRole = NativeCandidateRole(player);
+    if (snapshot.FormationAvailability == Readiness::Ready && snapshot.CandidateRole == Role::Tank &&
+        player.getClass() == CLASS_WARRIOR && !HasPveWarriorTankSkill(player))
+        snapshot.FormationAvailability = Readiness::NotReady;
     static_assert(std::tuple_size_v<decltype(snapshot.Glyphs)> == MAX_GLYPH_SLOT_INDEX);
     for (std::uint8_t slot = 0; slot < MAX_GLYPH_SLOT_INDEX; ++slot)
         snapshot.Glyphs[slot] = player.GetGlyph(slot);
