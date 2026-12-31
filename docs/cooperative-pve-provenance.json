@@ -8481,6 +8481,25 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Ground a short local leg at the third forge without teleportation. Compare one native unguarded Frostbolt against a real Heroic Throw and budget two projected ordinary high rolls before automatic casting."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Raid redirect reserves and activity role accounting",
+      "paths": [
+        "src/server/game/Groups/Group.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Combat/ThreatManager.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "tests/PveFormationPlannerTest.cpp",
+        "src/Bot/Debug/BotActivityLocation.h",
+        "src/Bot/Debug/BotActivityRuntime.cpp",
+        "tests/BotActivityStatsTest.cpp"
+      ],
+      "behavior": "Prefer verified active raid threat redirect providers from the admitted pool while preserving fixed roles and ability coverage. Report leased roles only for the matching current actor, group, instance, mode and map."
     }
   ],
   "external_modules_added": [],

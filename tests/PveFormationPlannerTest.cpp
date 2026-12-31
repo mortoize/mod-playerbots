@@ -2440,6 +2440,171 @@ TEST(PveFormationPlannerTest, RaidTidePlacementUsesReadyReservesAndCoversDistinc
     }
 }
 
+namespace
+{
+void AddRedirectReserve(std::vector<PveFormationCandidate>& pool, std::uint64_t guid, AbilityFamily family)
+{
+    auto spare = *std::find_if(pool.begin(), pool.end(),
+                               [](auto const& member) { return member.Actor.CandidateRole == Role::Damage; });
+    auto& actor = spare.Actor;
+    actor.Ticket.Actor = {guid, guid + 1, guid + 2, false};
+    actor.ActiveSpec = 1;
+    actor.Class = family == AbilityFamily::Misdirection ? CLASS_HUNTER : CLASS_ROGUE;
+    actor.CombatStrategies = {family == AbilityFamily::Misdirection ? "mm" : "combat"};
+    auto id = FindSupportAbility(family)->CanonicalSpell;
+    actor.Spells = {{family, id, id, Readiness::Ready}};
+    spare.Applicant.reset();
+    pool.push_back(std::move(spare));
+}
+
+bool HasRaidMember(PveFormationDecision const& plan, std::uint64_t guid)
+{
+    return std::any_of(plan.Composition.Assignments.begin(), plan.Composition.Assignments.end(),
+                       [&](auto const& member) { return member.Guid == guid; });
+}
+}  // namespace
+
+TEST(PveFormationPlannerTest, PrefersBothRaidRedirectsBeforeBackupsWithoutRebindingSpecialistSlots)
+{
+    std::uint8_t cursor = 0;
+    for (unsigned mode = 0; mode < 4; ++mode)
+    {
+        auto request = NextPveRaidFormationRequest(631, 1, cursor);
+        ASSERT_TRUE(request);
+        request->Content = Readiness::Ready;
+        auto pool = LevelCandidates(*request);
+        auto count = pool.size();
+        auto healer = std::find_if(pool.begin(), pool.end(),
+                                   [](auto const& member) { return member.Actor.CandidateRole == Role::Healer; });
+        ASSERT_NE(healer, pool.end());
+        healer->Actor.Class = CLASS_SHAMAN;
+        healer->Actor.CombatStrategies = {"resto"};
+        healer->Actor.Spells.push_back({AbilityFamily::ManaTide, 16190, 16190, Readiness::Ready});
+        auto original = PlanPveFormation(*request, pool, 1000);
+        ASSERT_TRUE(original.Proposal);
+        for (auto guid : {102u, 101u, 103u})
+            AddRedirectReserve(pool, guid, AbilityFamily::Misdirection);
+        for (auto guid : {202u, 201u, 203u})
+            AddRedirectReserve(pool, guid, AbilityFamily::TricksOfTheTrade);
+        std::reverse(pool.begin(), pool.end());
+        auto plan = PlanPveFormation(*request, pool, 1000);
+        ASSERT_TRUE(plan.Proposal);
+        ASSERT_EQ(plan.Composition.Assignments.size(), count);
+        ASSERT_EQ(plan.Proposal->Actors.size(), count);
+        ASSERT_EQ(plan.Proposal->Reservation.Participants.size(), count);
+        ASSERT_EQ(plan.Proposal->Composition.Assignments.size(), count);
+        EXPECT_EQ(plan.Proposal->LeaderGuid, original.Proposal->LeaderGuid);
+        EXPECT_TRUE(HasRaidMember(plan, 101));
+        EXPECT_TRUE(HasRaidMember(plan, 201));
+        EXPECT_EQ(HasRaidMember(plan, 102), count == 25);
+        EXPECT_EQ(HasRaidMember(plan, 202), count == 25);
+        EXPECT_FALSE(HasRaidMember(plan, 103));
+        EXPECT_FALSE(HasRaidMember(plan, 203));
+        std::set<std::uint64_t> seen;
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            auto const& assignment = plan.Composition.Assignments[i];
+            auto const& actor = plan.Proposal->Actors[i];
+            auto const& lease = plan.Proposal->Reservation.Participants[i];
+            auto const& role = plan.Proposal->Roles.at(i);
+            EXPECT_TRUE(seen.insert(assignment.Guid).second);
+            EXPECT_EQ(assignment.Guid, plan.Proposal->Composition.Assignments[i].Guid);
+            EXPECT_EQ(assignment.Guid, actor.Ticket.Actor.Guid);
+            EXPECT_EQ(assignment.Guid, lease.Guid);
+            EXPECT_EQ(actor.Ticket.Actor.SessionEpoch, lease.SessionEpoch);
+            EXPECT_EQ(actor.Ticket.Actor.AiEpoch, lease.AiEpoch);
+            EXPECT_EQ(actor.ActiveSpec, assignment.Loadout);
+            EXPECT_FALSE(assignment.NeedsActivation);
+            EXPECT_EQ(assignment.Slot, role.Slot);
+            EXPECT_EQ(assignment.AssignedRole, role.AssignedRole);
+            EXPECT_EQ(actor.CandidateRole, role.AssignedRole);
+            EXPECT_EQ(lease.Subgroup, original.Proposal->Reservation.Participants[i].Subgroup);
+            if (role.AssignedRole != Role::Damage)
+                EXPECT_EQ(assignment.Guid, original.Composition.Assignments[i].Guid);
+            else
+                EXPECT_TRUE(role.Required.empty());
+        }
+    }
+}
+
+TEST(PveFormationPlannerTest, KeepsNaxxControllersAndRejectsAnUnformableHardAssignmentDespiteRedirectReserves)
+{
+    std::uint8_t cursor = 1;
+    auto request = NextPveRaidFormationRequest(533, 1, cursor);
+    ASSERT_TRUE(request);
+    request->Content = Readiness::Ready;
+    auto pool = LevelCandidates(*request);
+    ASSERT_EQ(pool.size(), 25u);
+    for (auto& member : pool)
+        member.Actor.Ticket.Query.Spells = {605};
+    for (auto i : {23u, 24u})
+    {
+        pool[i].Actor.Class = CLASS_PRIEST;
+        pool[i].Actor.Spells.push_back({AbilityFamily::Unknown, 605, 605, Readiness::Ready});
+    }
+    AddRedirectReserve(pool, 101, AbilityFamily::Misdirection);
+    AddRedirectReserve(pool, 201, AbilityFamily::TricksOfTheTrade);
+    auto plan = PlanPveFormation(*request, pool, 1000);
+    ASSERT_TRUE(plan.Proposal);
+    EXPECT_TRUE(HasRaidMember(plan, 101));
+    EXPECT_TRUE(HasRaidMember(plan, 201));
+    for (auto const& assignment : plan.Composition.Assignments)
+        if (request->Roles.at(assignment.Slot - 1).Required.contains(RaidMindControl))
+            EXPECT_TRUE(assignment.Guid == 24 || assignment.Guid == 25);
+    pool[24].Actor.Spells.front().Knowledge = Readiness::Unknown;
+    EXPECT_FALSE(PlanPveFormation(*request, pool, 1000).Proposal);
+}
+
+TEST(PveFormationPlannerTest, RedirectsNeverCostTheLastKnownAbilityEvenAfterAnEarlierSwap)
+{
+    auto request = Request(10);
+    auto pool = LevelCandidates(request);
+    pool[5].Actor.Spells.push_back({AbilityFamily::Rebirth, 48477, 48477, Readiness::Ready});
+    pool[6].Actor.Spells.push_back({AbilityFamily::DivineSacrifice, 64205, 64205, Readiness::Ready});
+    pool[7].Actor.Spells.push_back({AbilityFamily::Unknown, 116, 42842, Readiness::Ready});
+    for (auto i : {8u, 9u})
+        pool[i].Actor.Spells.push_back({AbilityFamily::Heroism, 32182, 32182, Readiness::Ready});
+    AddRedirectReserve(pool, 101, AbilityFamily::Misdirection);
+    AddRedirectReserve(pool, 201, AbilityFamily::TricksOfTheTrade);
+    auto plan = PlanPveFormation(request, pool, 1000);
+    ASSERT_TRUE(plan.Proposal);
+    for (auto guid : {6u, 7u, 8u, 9u, 101u})
+        EXPECT_TRUE(HasRaidMember(plan, guid));
+    EXPECT_FALSE(HasRaidMember(plan, 10));
+    EXPECT_FALSE(HasRaidMember(plan, 201));
+}
+
+TEST(PveFormationPlannerTest, UnverifiedRedirectsAndUnrelatedDestinationsCannotDisplaceEligibleDamage)
+{
+    auto request = Request(10);
+    auto pool = LevelCandidates(request);
+    for (unsigned guid = 101; guid <= 108; ++guid)
+        AddRedirectReserve(pool, guid, AbilityFamily::Misdirection);
+    pool[10].Actor.Spells.front().Knowledge = Readiness::Unknown;
+    pool[11].Actor.Spells.front().LearnedSpell = 57934;
+    pool[12].Actor.Class = CLASS_MAGE;
+    pool[13].Actor.Spells.push_back(pool[13].Actor.Spells.front());
+    pool[14].Actor.ControllerGuid = 2;
+    pool[15].Capacity = Readiness::Unknown;
+    pool[16].Actor.Ticket.SampledAt = 1001;
+    pool[17].Actor.FormationAvailability = Readiness::Unknown;
+    auto plan = PlanPveFormation(request, pool, 1000);
+    ASSERT_TRUE(plan.Proposal);
+    for (auto const& member : plan.Composition.Assignments)
+        EXPECT_LE(member.Guid, 10u);
+
+    AddRedirectReserve(pool, 201, AbilityFamily::TricksOfTheTrade);
+    auto applicants = RaidApplicants(pool, 0);
+    PveRaidEntryWindow window{631, 0, 10, 2};
+    applicants.back().EntranceTrigger = 55;
+    auto entry = [&] { return PlanPveRaidEntry(request, pool, window, applicants, 1000, false); };
+    auto separate = entry();
+    ASSERT_TRUE(separate.Proposal);
+    EXPECT_FALSE(HasRaidMember(separate, 201));
+    applicants.back().EntranceTrigger = 56;
+    EXPECT_TRUE(HasRaidMember(entry(), 201));
+}
+
 TEST(PveFormationPlannerTest, RaidDiscoveryCursorsStayIndependentAndRejectInvalidSources)
 {
     std::uint8_t icc = 0, naxx = 0;

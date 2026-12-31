@@ -44,6 +44,120 @@ Readiness Observation(PveReadinessSnapshot const& actor, PveFormationRequest con
     return behavior == Readiness::Ready ? EvaluatePveRoleEquipmentConstraints(actor, actor.CandidateRole) : behavior;
 }
 
+std::set<CapabilityKey> FormationCapabilities(PveReadinessSnapshot const& actor)
+{
+    std::set<CapabilityKey> capabilities;
+    for (auto const& spell : actor.Spells)
+        if (spell.Knowledge == Readiness::Ready && spell.LearnedSpell)
+        {
+            if (spell.Family != AbilityFamily::Unknown)
+                capabilities.insert({CapabilityKind::SupportAbility, static_cast<std::uint32_t>(spell.Family)});
+            else if (spell.RequestedSpell)
+                capabilities.insert({CapabilityKind::KnownSpell, spell.RequestedSpell});
+        }
+    return capabilities;
+}
+
+// CaptureSpell publishes one canonical row per support family. Only prefer a verified active spell,
+// never infer readiness from class, a requested query root or a different actor's cooldown.
+AbilityFamily RaidRedirect(PveReadinessSnapshot const& actor)
+{
+    auto family = actor.Class == CLASS_HUNTER  ? AbilityFamily::Misdirection
+                  : actor.Class == CLASS_ROGUE ? AbilityFamily::TricksOfTheTrade
+                                               : AbilityFamily::Unknown;
+    if (family == AbilityFamily::Unknown || actor.CandidateRole != Role::Damage)
+        return AbilityFamily::Unknown;
+    auto spell = FindSupportAbility(family)->CanonicalSpell;
+    bool seen = false;
+    for (auto const& row : actor.Spells)
+        if (row.Family == family)
+        {
+            if (seen || row.Knowledge != Readiness::Ready || row.RequestedSpell != spell || row.LearnedSpell != spell)
+                return AbilityFamily::Unknown;
+            seen = true;
+        }
+    return seen ? family : AbilityFamily::Unknown;
+}
+
+// PlanRoles has already solved the hard constraints. Only replace a generic damage assignment
+// with an unused active damage loadout from the same admission pool. Never change slot or subgroup.
+// Two primary choices, plus one backup per family in 25. No extra matching search or required spell.
+void PreferRaidRedirects(std::span<PveFormationCandidate const> candidates, PveFormationRequest const& request,
+                         Milliseconds now, std::vector<RoleAssignment>& assignments)
+{
+    if (candidates.size() <= assignments.size() || assignments.size() != request.Roles.size())
+        return;
+
+    std::map<std::uint64_t, PveFormationCandidate const*> byGuid;
+    for (auto const& candidate : candidates)
+        byGuid.emplace(candidate.Actor.Ticket.Actor.Guid, &candidate);
+
+    std::set<std::uint64_t> selected;
+    std::map<AbilityFamily, unsigned> represented;
+    std::map<CapabilityKey, unsigned> coverage;
+    std::map<std::uint64_t, std::set<CapabilityKey>> interchangeable;
+    for (std::size_t i = 0; i < assignments.size(); ++i)
+    {
+        auto const& placed = assignments[i];
+        auto const& slot = request.Roles[i];
+        auto member = byGuid.find(placed.Guid);
+        if (member == byGuid.end() || placed.Slot != slot.Slot || placed.AssignedRole != slot.AssignedRole ||
+            placed.NeedsActivation || placed.Loadout != member->second->Actor.ActiveSpec ||
+            !selected.insert(placed.Guid).second)
+            return;
+        auto const& actor = member->second->Actor;
+        auto capabilities = FormationCapabilities(actor);
+        for (auto const& key : capabilities)
+            ++coverage[key];
+        auto family = RaidRedirect(actor);
+        if (family != AbilityFamily::Unknown)
+            ++represented[family];
+        else if (slot.AssignedRole == Role::Damage && slot.Required.empty())
+            interchangeable.emplace(placed.Guid, std::move(capabilities));
+    }
+
+    std::map<AbilityFamily, std::vector<PveReadinessSnapshot const*>> reserves;
+    for (auto const& [guid, candidate] : byGuid)
+    {
+        auto const& actor = candidate->Actor;
+        auto family = RaidRedirect(actor);
+        if (family != AbilityFamily::Unknown && !selected.contains(guid) && candidate->Capacity == Readiness::Ready &&
+            actor.FormationAvailability == Readiness::Ready && Observation(actor, request, now) == Readiness::Ready)
+            reserves[family].push_back(&actor);
+    }
+
+    auto desired = assignments.size() == 25 ? 2u : 1u;
+    for (unsigned round = 1; round <= desired; ++round)
+        for (auto family : {AbilityFamily::Misdirection, AbilityFamily::TricksOfTheTrade})
+        {
+            auto& available = reserves[family];
+            if (represented[family] >= round || available.empty())
+                continue;
+            auto outgoing = std::find_if(interchangeable.rbegin(), interchangeable.rend(),
+                                         [&](auto const& entry)
+                                         {
+                                             return std::all_of(entry.second.begin(), entry.second.end(),
+                                                                [&](auto const& key) { return coverage.at(key) > 1; });
+                                         });
+            if (outgoing == interchangeable.rend())
+                return;
+            auto* incoming = available.front();
+            auto slot = std::find_if(assignments.begin(), assignments.end(),
+                                     [&](auto const& placed) { return placed.Guid == outgoing->first; });
+            if (slot == assignments.end())
+                return;
+
+            // Do not count new abilities as proof that another original specialist is replaceable.
+            for (auto const& key : outgoing->second)
+                --coverage.at(key);
+            slot->Guid = incoming->Ticket.Actor.Guid;
+            slot->Loadout = incoming->ActiveSpec;
+            interchangeable.erase(outgoing->first);
+            available.erase(available.begin());
+            ++represented[family];
+        }
+}
+
 // Mana Tide is party-local. Specialize interchangeable healer slots only in a new raid.
 // Prefer the subgroup with a second healer, then cover distinct groups. This is placement,
 // not permission to cast or proof of range, mana need or cooldown availability.
@@ -774,15 +888,7 @@ PveFormationDecision PlanPveFormation(PveFormationRequest const& request,
         loadout.Id = actor.ActiveSpec;
         loadout.AssignedRole = actor.CandidateRole;
         loadout.Gear = candidate.Capacity;
-        for (auto const& spell : actor.Spells)
-            if (spell.Knowledge == Readiness::Ready && spell.LearnedSpell)
-            {
-                if (spell.Family != AbilityFamily::Unknown)
-                    loadout.Capabilities.insert(
-                        {CapabilityKind::SupportAbility, static_cast<std::uint32_t>(spell.Family)});
-                else if (spell.RequestedSpell)
-                    loadout.Capabilities.insert({CapabilityKind::KnownSpell, spell.RequestedSpell});
-            }
+        loadout.Capabilities = FormationCapabilities(actor);
         member.Loadouts.push_back(std::move(loadout));
         roster.push_back(std::move(member));
     }
@@ -793,6 +899,8 @@ PveFormationDecision PlanPveFormation(PveFormationRequest const& request,
     auto composition = PlanRoles(std::move(roster), roles, false, false, false);
     if (composition.State != Readiness::Ready)
         return {std::move(composition), std::nullopt};
+    if (request.Raid)
+        PreferRaidRedirects(candidates, request, now, composition.Assignments);
     PveRunProposal proposal;
     proposal.ProfileId = request.ProfileId;
     proposal.Reservation.Run.Profile = request.Profile;

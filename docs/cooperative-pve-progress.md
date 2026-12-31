@@ -1,10 +1,10 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2026-12-31 00:37 UTC
+Frissítve 2026-12-31 00:45 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1446 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba, nyolc Onyxia-próba, két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A húsz Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1451 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba, nyolc Onyxia-próba, két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A húsz Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -221,6 +221,12 @@ A teljes szerveres próbában két Forge Master és kilenc további műhelyellen
 Onyxia első őrénél mindkét raidméretben 271,5 fenyegetést adott a tank első találata. Az automatikus Frostbolt indítását a tényleges döntési kód letiltotta. Az ellenpéldaként szándékosan elindított varázslat a 10 fős próbában 895, a 25 fősben 934 fenyegetést eredményezett, és az őr a mágusra váltott. A bot a saját aktuális fenyegetésén felül két normál, magas sebzésű találat becsült költségével számol. A kritikus találatok és további hatások kockázata megmarad.
 
 A világteszt a lezárt harcok után a ténylegesen kiírt csomag- és útvonalnapló hosszát is rögzíti. Megszakításkor csak a legutóbbi teljes határig olvas, ellenőrzi a csomagok számát, bájtméretét és a címzettet, és külön jelzi a részleges értékelést. Az eredeti teszt státusza ettől nem változik.
+
+## Raidösszeállítás és a példányok szerepstatisztikája
+
+A már alkalmas jelöltekből a szabad sebzőhelyekre előnyt kap a Misdirection és a Tricks of the Trade egy-egy használója, 25 főnél lehetőség szerint tartalékkal. A kötelező szerepek és az egyéb képességek lefedése megmarad. A periódikus statisztika külön jelzi a tankot, gyógyítót, sebzőt, egyéb szerepet és az ismeretlen kiosztást. A besoroláshoz egyező aktuális karakter, munkamenet, csapat, térkép, példány és nehézség kell.
+
+Az első 25 fős Onyxia-összehasonlításban 271,5 tankfenyegetés után az őr EVADE állapotba került, a cél és a fenyegetés eltűnt. Az ismétlés sikeres volt, az eredeti hibát külön megőriztük. Az ötfős UK-futásban a 125895-ös munkásnál 150 másodpercig mindenki állt, 389 rálátási elutasítással. Az izolált próbát leállítottuk, mind az öt karakter élt. Ez a futás sikertelen.
 
 ## Ötfős és raidcsapatok
 

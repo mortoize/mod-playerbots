@@ -10,6 +10,7 @@
 #include <string_view>
 
 #include "BotActivityStore.h"
+#include "PveRunMapStore.h"
 
 namespace PlayerbotPve
 {
@@ -46,6 +47,70 @@ inline std::map<ActivityLocation, ActivityLocationDetails> DescribeBotLocations(
             ++row.BotOnly;
         else
             ++row.Unclassified;
+    }
+    return result;
+}
+
+struct ActivityAssignments
+{
+    std::size_t Tanks = 0;
+    std::size_t Healers = 0;
+    std::size_t Damage = 0;
+    std::size_t Other = 0;
+    std::size_t Unknown = 0;
+};
+
+// Join the immutable map and world samples to the current ownership store.
+// Class, combat strategy and native group flags alone do not prove an assignment.
+// The reader validates the lease and authority witnesses at the sampling instant.
+template <class ReadOwner>
+std::map<ActivityLocation, ActivityAssignments> DescribeActivityAssignments(
+    std::vector<BotActivityEntry> const& entries, Milliseconds now, ReadOwner readOwner)
+{
+    std::map<ActivityLocation, ActivityAssignments> result;
+    for (auto const& entry : entries)
+    {
+        if (!entry.Local || entry.Local->Identity != entry.Identity ||
+            !IsFresh(entry.Local->SampledAt, now, ActivityMaximumAge))
+            continue;
+        auto const& loc = entry.Local->Location;
+        if (loc.Kind != Place::Dungeon && loc.Kind != Place::Raid)
+            continue;
+        auto& row = result[loc];
+        ++row.Unknown;
+        if (!entry.Identity.IsValid() || !loc.InstanceId || !entry.World || entry.World->Identity != entry.Identity ||
+            !entry.World->GroupGuid || !IsFresh(entry.World->SampledAt, now, ActivityMaximumAge))
+            continue;
+        PveActorIdentity actor{entry.Identity.Guid, entry.Identity.SessionEpoch, entry.Identity.AiEpoch, false};
+        auto owner = readOwner(entry.World->GroupGuid, actor, now);
+        if (!owner || owner->Group != entry.World->GroupGuid || owner->Instance != loc.InstanceId ||
+            owner->ProfileId != loc.MapId || owner->Difficulty != loc.Difficulty ||
+            (owner->State != PveRunState::Staging && owner->State != PveRunState::Running))
+            continue;
+        for (auto const& member : owner->Members)
+            if (member.Actor == actor)
+            {
+                switch (member.AssignedRole)
+                {
+                    case Role::Tank:
+                        ++row.Tanks;
+                        break;
+                    case Role::Healer:
+                        ++row.Healers;
+                        break;
+                    case Role::Damage:
+                        ++row.Damage;
+                        break;
+                    case Role::Controller:
+                    case Role::Vehicle:
+                        ++row.Other;
+                        break;
+                    default:
+                        continue;
+                }
+                --row.Unknown;
+                break;
+            }
     }
     return result;
 }

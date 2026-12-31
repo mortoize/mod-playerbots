@@ -240,3 +240,50 @@ TEST(BotActivityStatsTest, ModeLabelsDistinguishDungeonAndRaidDifficultyNumbers)
     EXPECT_EQ(ActivityMode(Place::Dungeon, 2), "n/a");
     EXPECT_EQ(ActivityMode(Place::World, 0), "n/a");
 }
+
+TEST(BotActivityStatsTest, CurrentInstanceAssignmentsAreNotInferredFromClassOrGroup)
+{
+    ActivityLocation loc{Place::Raid, 249, 42, 1, 1, 1};
+    PveOwnedRunFrame owner;
+    owner.Group = 7;
+    owner.Instance = 42;
+    owner.ProfileId = 249;
+    owner.Difficulty = 1;
+    owner.State = PveRunState::Running;
+    std::vector<BotActivityEntry> entries;
+    for (auto role : {Role::Tank, Role::Healer, Role::Damage, Role::Controller, Role::Unknown})
+    {
+        BotIdentity id{entries.size() + 1, 3, 4};
+        auto local = MakeSample(id);
+        local.Location = loc;
+        BotWorldActivity world{id, 10000, BotKind::Random, 7};
+        entries.push_back({id, local, world});
+        PveOwnedRunMember member;
+        member.Actor = {id.Guid, 3, 4, false};
+        member.AssignedRole = role;
+        owner.Members.push_back(member);
+    }
+    auto read = [&](auto group, auto const&, auto now)
+    {
+        EXPECT_EQ(group, 7u);
+        EXPECT_EQ(now, 10000u);
+        return std::optional{owner};
+    };
+    auto row = DescribeActivityAssignments(entries, 10000, read).at(loc);
+    EXPECT_EQ(row.Tanks, 1u);
+    EXPECT_EQ(row.Healers, 1u);
+    EXPECT_EQ(row.Damage, 1u);
+    EXPECT_EQ(row.Other, 1u);
+    EXPECT_EQ(row.Unknown, 1u);
+    owner.Instance = 43;
+    EXPECT_EQ(DescribeActivityAssignments(entries, 10000, read).at(loc).Unknown, 5u);
+    owner.Instance = 42;
+    owner.Members[0].Actor.SessionEpoch++;
+    entries[1].World->SampledAt = 1;
+    entries[2].World->Identity.AiEpoch++;
+    entries[3].Local->SampledAt = 1;
+    row = DescribeActivityAssignments(entries, 10000, read).at(loc);
+    EXPECT_EQ(row.Unknown, 4u);
+    EXPECT_EQ(row.Tanks + row.Healers + row.Damage + row.Other, 0u);
+    EXPECT_TRUE(DescribeActivityAssignments(entries, 20000, read).empty());
+}

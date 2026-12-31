@@ -132,6 +132,9 @@ void PrintActivityStats()
     auto const sampledAt = MonotonicNow();
     auto const summary = SummarizeActivity(samples, sampledAt);
     auto const details = DescribeBotLocations(samples, sampledAt);
+    auto const assignments =
+        DescribeActivityAssignments(samples, sampledAt, [](auto group, auto const& actor, auto now)
+                                    { return PveRunOwnershipStore::Instance().Read(group, actor, now); });
     LOG_INFO("playerbots",
              "PvE activity: tracked={} fresh={} stale={} unknown={}; world={} dungeon={} raid={} other={}",
              summary.Tracked, summary.Fresh, summary.Stale, summary.Unknown, summary.World, summary.Dungeon,
@@ -171,14 +174,18 @@ void PrintActivityStats()
                                : nullptr;
         auto const capacity = mode && mode->maxPlayers ? mode->maxPlayers : mode && map ? map->maxPlayers : 0;
         auto const& detail = details.at(location);
+        auto assigned = assignments.find(location);
+        ActivityAssignments const roles = assigned == assignments.end() ? ActivityAssignments{} : assigned->second;
         LOG_INFO("playerbots",
                  "PvE place: map={} instance={} difficulty={} zone={} area={} kind={} bots={} "
                  "mapName='{}' areaName='{}' mode={} maxPlayers={} combat={} recovery={} inMixed={} inBotOnly={} "
-                 "unclassified={}",
+                 "unclassified={} assignedTanks={} assignedHealers={} assignedDamage={} assignedOther={} "
+                 "assignmentUnknown={}",
                  location.MapId, location.InstanceId, location.Difficulty, location.ZoneId, location.AreaId,
                  static_cast<std::uint8_t>(location.Kind), bots, name(map ? map->name[0] : nullptr),
                  name(area ? area->area_name[0] : nullptr), ActivityMode(location.Kind, location.Difficulty), capacity,
-                 detail.Combat, detail.Recovery, detail.Mixed, detail.BotOnly, detail.Unclassified);
+                 detail.Combat, detail.Recovery, detail.Mixed, detail.BotOnly, detail.Unclassified, roles.Tanks,
+                 roles.Healers, roles.Damage, roles.Other, roles.Unknown);
     }
     if (otherBots)
         LOG_INFO("playerbots", "PvE place: otherBuckets={} bots={}", summary.Locations.size() - maximumLocations,
