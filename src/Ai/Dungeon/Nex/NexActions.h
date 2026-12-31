@@ -36,6 +36,7 @@ class ChaoticRiftTargetAction : public AttackAction
 {
 public:
     ChaoticRiftTargetAction(PlayerbotAI* botAI) : AttackAction(botAI, "chaotic rift target") {}
+    Unit* GetTarget() override;
     bool Execute(Event event) override;
     bool isUseful() override;
 };
@@ -52,6 +53,16 @@ class IntenseColdJumpAction : public MovementAction
 {
 public:
     IntenseColdJumpAction(PlayerbotAI* botAI) : MovementAction(botAI, "intense cold jump") {}
+    bool Execute(Event event) override;
+};
+
+class NexCrystalCleanseAction : public Action
+{
+public:
+    NexCrystalCleanseAction(PlayerbotAI* ai) : Action(ai, "nexus crystal cleanse") {}
+    Unit* GetTarget() override;
+    uint32 GetSupportSpellId() override;
+    bool isUseful() override;
     bool Execute(Event event) override;
 };
 

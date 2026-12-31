@@ -19,6 +19,8 @@ import time
 from party_inputs import prepare
 from actor_databases import prepare_actor_databases
 from combat_packets import read_capture
+from forge_attempts import observe as observe_forge_attempts
+from route_progress import route_progress
 
 LABEL = 'playerbots-cooperative-pve-full-native-integration'
 parser = argparse.ArgumentParser(description=__doc__)
@@ -240,6 +242,8 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
     party_mounts = prepare(core, run, MODULE)
     report = dict(kind='Native in-process full-world integration; controlled encounter probes, not autonomous route/capacity acceptance',
         tooling_sha256={path.name: sha(path) for path in [Path(__file__), Path(__file__).with_name('party_inputs.py'),
+                                                       Path(__file__).with_name('forge_attempts.py'),
+                                                       Path(__file__).with_name('route_progress.py'),
                                                        Path(__file__).with_name('combat_packets.py'),
                                                        Path(__file__).with_name('actor_databases.py')]},
         bootstrap_receipt=str(args.prepared_receipt), source_manifest=str(source / 'source-manifest.json'),
@@ -517,13 +521,24 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
             app_state = json.loads(inspect(app, '{{json .State}}'))
             if not app_state['Running']:
                 break
-            print(json.dumps(dict(stage='native-full-world-progress', seconds=round(time.monotonic() - start))), flush=True)
+            progress = dict(stage='native-full-world-progress', seconds=round(time.monotonic() - start))
+            if args.controller_rdf_owned_forge_combat:
+                progress['sample'] = route_progress(run)
+            print(json.dumps(progress), flush=True)
             time.sleep(15)
         else:
             raise RuntimeError(f'Native full-world integration exceeded {timeout} seconds')
         output = subprocess.check_output(['docker', 'logs', app], stderr=subprocess.STDOUT, text=True)
         (run / 'console.log').write_text(output)
         report['exit_code'] = app_state['ExitCode']
+        # Decode a closed forge capture even if a later boss fails or no
+        # GoogleTest receipt was written. Preserve every original verdict.
+        if args.controller_rdf_owned_forge_combat:
+            try:
+                report['forge_attempts'] = observe_forge_attempts(run, report)
+            except (OSError, ValueError, KeyError, TypeError, IndexError, csv.Error) as error:
+                report['forge_attempts_unavailable'] = str(error)[:250]
+            save()
         result = None
         if (run / 'tests.json').exists():
             result = json.loads((run / 'tests.json').read_text())
@@ -996,5 +1011,12 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
         if database:
             stop_owned(database, run / 'mysql.log')
         report['owned_services_stopped'] = True
+        if args.controller_rdf_owned_forge_combat:
+            # A killed test may never flush tests.json. Keep its last observation
+            # and checksums without manufacturing a Google Test result.
+            report['last_party_sample'] = route_progress(run)
+            report['route_artifacts'] = {path.name: sha(path)
+                                         for prefix in ('forge-combat', 'owned-prince')
+                                         for path in run.glob(prefix + '*.tsv*') if path.is_file()}
         save()
     raise SystemExit(0 if report['status'] == 'passed' else 1)

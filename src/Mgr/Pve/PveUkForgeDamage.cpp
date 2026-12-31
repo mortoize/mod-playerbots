@@ -24,6 +24,7 @@
 #include "PveUkDrakeDamage.h"
 #include "PveUkForgeAssistance.h"
 #include "PveUkForgeHealing.h"
+#include "PveUkGallery.h"
 #include "PveUkPrince.h"
 #include "PveUkRoomGuard.h"
 #include "SpellInfo.h"
@@ -264,6 +265,35 @@ std::optional<PveUkForgeDamageEstimate> ObservePveUkPrinceDamage(Creature& boss,
     std::array sources{&boss};
     return ObserveFocusDamage(sources, party, snapshots, phase, IsPveUkPrinceSource);
 }
+std::optional<PveUkForgeDamageEstimate> ObservePveUkGalleryDamage(Creature& ghoul, std::span<Player* const> party,
+                                                                  std::span<PveReadinessSnapshot const> snapshots,
+                                                                  std::uint32_t phase)
+{
+    std::array<Creature*, 1> targets{&ghoul};
+    return ObserveFocusDamage(
+        targets, party, snapshots, phase,
+        [](Creature& source, std::uint32_t mask)
+        {
+            auto* map = source.FindMap();
+            auto const* data = source.GetCreatureData();
+            if (!IsPveUkGalleryGhoul(source.GetEntry(), source.GetSpawnId()) || !map || map->GetId() != 574 ||
+                map->GetDifficulty() != DUNGEON_DIFFICULTY_NORMAL || !map->GetInstanceId() || !data || !data->dbData ||
+                data->mapid != 574 || data->id != 24084 || !(data->spawnMask & 1u) ||
+                !(mask & data->phaseMask & source.GetPhaseMask()) ||
+                data != sObjectMgr->GetCreatureData(source.GetSpawnId()) || !source.IsInWorld() ||
+                source.IsDuringRemoveFromWorld() || source.GetFormation() || !source.IsAlive() || !source.GetHealth() ||
+                source.GetHealth() != source.GetMaxHealth() || source.GetVictim() || source.IsInEvadeMode() ||
+                source.GetCharmerOrOwnerGUID() || source.IsControlledByPlayer() || source.GetTransport() ||
+                source.GetVehicle() || source.GetVehicleKit() || source.GetAIName() != "SmartAI" ||
+                !source.IsAIEnabled || !source.AI() || !source.IsStopped() || source.IsCrowdControlled() ||
+                source.IsNonMeleeSpellCast(false) || source.HasBreakableByDamageCrowdControlAura() ||
+                source.GetExactDist(data->posX, data->posY, data->posZ) > 0.1f)
+                return false;
+            auto [first, last] = map->GetCreatureBySpawnIdStore().equal_range(source.GetSpawnId());
+            return first != last && std::next(first) == last && first->second == &source;
+        });
+}
+
 bool IsPveUkRoomSource(Creature& source, std::uint32_t phase)
 {
     auto* map = source.FindMap();

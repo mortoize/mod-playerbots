@@ -42,6 +42,19 @@ GroupRosterMember const* CurrentMember(Player const& player, GroupRosterSnapshot
     return found == roster.Members.end() ? nullptr : &*found;
 }
 
+// Match GroupRosterRuntime.cpp at use time. SetSessionOrigin can change without a new session epoch.
+bool CurrentRecipient(Player& tank, GroupRosterMember const& member)
+{
+    auto* session = tank.GetSession();
+    if (!session || session->IsLoggingOut() || !member.SessionEpoch ||
+        member.SessionEpoch != session->GetSessionEpoch())
+        return false;
+    if (member.Kind == RosterMemberKind::Human)
+        return session->GetSessionOrigin() == SessionOrigin::HumanClient;
+    return member.Kind == RosterMemberKind::Bot && session->GetSessionOrigin() == SessionOrigin::Headless &&
+           sPlayerbotsMgr.GetLifecycleAI(&tank);
+}
+
 bool AssignedTank(Player& player, GroupRosterMember const& member)
 {
     if (member.Flags & MEMBER_FLAG_MAINTANK)
@@ -77,8 +90,8 @@ Player* CurrentTank(Player& bot, Unit& enemy, GroupRosterSnapshot const& roster)
 {
     auto* tank = enemy.GetVictim() ? enemy.GetVictim()->ToPlayer() : nullptr;
     auto const* member = tank ? CurrentMember(*tank, roster) : nullptr;
-    if (!member || member->Kind == RosterMemberKind::Unknown || tank == &bot || !tank->IsAlive() ||
-        !tank->IsInWorld() || tank->IsDuringRemoveFromWorld() || tank->IsBeingTeleported() || !bot.GetGroup() ||
+    if (!member || !CurrentRecipient(*tank, *member) || tank == &bot || !tank->IsAlive() || !tank->IsInWorld() ||
+        tank->IsDuringRemoveFromWorld() || tank->IsBeingTeleported() || !bot.GetGroup() ||
         tank->GetGroup() != bot.GetGroup() || tank->GetMap() != bot.GetMap() || !bot.InSamePhase(tank) ||
         !AssignedTank(*tank, *member))
         return nullptr;
@@ -107,6 +120,32 @@ bool IsCurrentThreatOpener(PlayerbotAI& ai, SupportTask const& task, GroupRoster
     auto* tank = CurrentTank(*bot, *enemy, roster);
     return tank && tank->GetGUID().GetRawValue() == task.TargetGuid &&
            tank->GetSession()->GetSessionEpoch() == task.TargetSessionEpoch;
+}
+
+bool AllowsAutomaticThreatTarget(PlayerbotAI& ai, Player& target, GroupContextKey const& context, Milliseconds now)
+{
+    auto* actor = ai.GetBot();
+    if (!actor || !actor->GetGroup() || actor->GetGroup() != target.GetGroup() ||
+        actor->GetGroup()->GetGUID().GetRawValue() != context.GroupGuid || actor->GetMapId() != context.MapId ||
+        actor->GetInstanceId() != context.InstanceId || actor->GetMap() != target.GetMap() ||
+        !actor->InSamePhase(&target) || !target.IsAlive() || !target.IsInWorld() || target.IsBeingTeleported() ||
+        target.IsDuringRemoveFromWorld())
+        return false;
+
+    auto roster = GroupRosterStore::Instance().Snapshot(context.GroupGuid, now);
+    if (!roster || roster->Revision != context.WorldRosterRevision || !roster->Authority ||
+        !roster->Authority->load(std::memory_order_acquire))
+        return false;
+    auto const* member = CurrentMember(target, *roster);
+    if (!member || !CurrentRecipient(target, *member))
+        return false;
+
+    // LowTankThreatTrigger and BuffOnMainTankAction use the nominal main tank. After a swap
+    // a second automatic redirect must respect the same enemy's actual assigned tank.
+    // Keep recovery available when a healer or damage dealer has drawn aggro.
+    auto* enemy = CurrentEnemy(ai);
+    auto* tank = enemy ? CurrentTank(*actor, *enemy, *roster) : nullptr;
+    return (!tank || tank == &target) && roster->Authority->load(std::memory_order_acquire);
 }
 
 bool ThreatOpenerAvailable(Player& actor, Player& tank, AbilityFamily family)

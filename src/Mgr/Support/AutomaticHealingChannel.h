@@ -1,0 +1,38 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+#ifndef PLAYERBOTS_AUTOMATIC_HEALING_CHANNEL_H
+#define PLAYERBOTS_AUTOMATIC_HEALING_CHANNEL_H
+
+#include <functional>
+#include <span>
+
+#include "SupportCasterRotation.h"
+
+class Player;
+class PlayerbotAI;
+
+namespace PlayerbotPve
+{
+struct GroupRosterSnapshot;
+struct SupportRequest;
+class SupportReservations;
+
+class AutomaticHealingChannel
+{
+public:
+    using Submit = std::function<bool(PlayerbotAI&, SupportRequest const&)>;
+    void Update(std::span<Player* const> players, GroupRosterSnapshot const& roster, SupportReservations& ledger,
+                Milliseconds now, Submit const& submit);
+
+private:
+    SupportCasterRotation _rotation;
+};
+
+bool HealingChannelStillNeeded(Player& actor, GroupRosterSnapshot const& roster, SupportTask const& task);
+}  // namespace PlayerbotPve
+
+#endif

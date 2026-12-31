@@ -21,6 +21,7 @@
 #include "CellImpl.h"
 #include "CharmInfo.h"
 #include "CombatAI.h"
+#include "ConditionMgr.h"
 #include "Corpse.h"
 #include "CreatureAIFactory.h"
 #include "CreatureScript.h"
@@ -56,6 +57,7 @@
 #include "Item.h"
 #include "LFG.h"
 #include "LFGMgr.h"
+#include "LootMgr.h"
 #include "MageTriggers.h"
 #include "MapGrid.h"
 #include "MapMgr.h"
@@ -67,6 +69,7 @@
 #include "NativeMapParty.h"
 #include "NativeResurrectRequest.h"
 #include "NewRpgAction.h"
+#include "NexKeristrasza.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
 #include "PartyMemberSnaredTargetValue.h"
@@ -105,6 +108,7 @@
 #include "PveNpcCombatInput.h"
 #include "PveOnyxiaRoute.h"
 #include "PveOnyxiaWarderContact.h"
+#include "PveOnyxiaWarderDecision.h"
 #include "PveOnyxiaWarderPolicy.h"
 #include "PveOpeningPackGoals.h"
 #include "PveOpeningPull.h"
@@ -184,6 +188,8 @@ void AddSC_instance_onyxias_lair();
 void AddSC_instance_utgarde_keep();
 void AddSC_instance_trial_of_the_crusader();
 void AddSC_boss_northrend_beasts();
+void AddSC_instance_ulduar();
+void AddSC_boss_mimiron();
 void AddSC_instance_halls_of_reflection();
 void AddSC_instance_nexus();
 void AddSC_boss_keristrasza();
@@ -480,6 +486,7 @@ public:
     static inline EncounterCastSignals* Signals = nullptr;
     static inline std::uint64_t Incarnation = 0;
     static inline std::vector<std::pair<ObjectGuid, ObjectGuid>> SharedDischarges;
+    static inline std::vector<std::pair<std::uint32_t, ObjectGuid>> MagneticCasts;
     static inline std::vector<std::string> TideCasts;
     static inline std::vector<std::pair<ObjectGuid, std::uint8_t>> SmashTargets;
     static inline std::vector<std::pair<ObjectGuid, SpellMissInfo>> SmashMisses;
@@ -621,6 +628,12 @@ public:
     }
     void OnSpellCast(Spell* spell, Unit*, SpellInfo const*, bool) override
     {
+        if (spell && spell->GetCaster() && spell->GetCaster()->GetMapId() == 603 && MagneticCasts.size() < 8)
+        {
+            auto id = spell->GetSpellInfo()->Id;
+            if (id == 64444 || id == 64436 || id == 64438)
+                MagneticCasts.emplace_back(id, spell->GetCaster()->GetGUID());
+        }
         // Spell::cast publishes this hook after SPELL_STATE_DELAYED,
         // before the missile impact. Never infer damage from the roll.
         if (spell && spell->GetSpellInfo()->Id == PveHeroicThrow && spell->GetCaster() &&
@@ -805,8 +818,8 @@ public:
         ASSERT_TRUE(load(sVehicleSeatStore, "VehicleSeat.dbc"));
         if (std::getenv("PLAYERBOTS_NATIVE_BQL_TEST"))
             ASSERT_TRUE(load(sOverrideSpellDataStore, "OverrideSpellData.dbc"));
-        if (std::getenv("PLAYERBOTS_NATIVE_POS_SOURCE_TEST") || std::getenv("PLAYERBOTS_NATIVE_UK_DRAKE_DAMAGE_TEST") ||
-            std::getenv("PLAYERBOTS_NATIVE_BQL_TEST"))
+        if (std::getenv("PLAYERBOTS_NATIVE_MIMIRON_TEST") || std::getenv("PLAYERBOTS_NATIVE_POS_SOURCE_TEST") ||
+            std::getenv("PLAYERBOTS_NATIVE_UK_DRAKE_DAMAGE_TEST") || std::getenv("PLAYERBOTS_NATIVE_BQL_TEST"))
             ASSERT_TRUE(load(sVehicleStore, "Vehicle.dbc"));
         ASSERT_TRUE(load(sAchievementStore, "Achievement.dbc"));
         if (std::getenv("PLAYERBOTS_NATIVE_NEXUS_TEST"))
@@ -826,7 +839,7 @@ public:
         TestMap::EnsureDBC();
         ScriptRegistry<DatabaseScript>::InitEnabledHooksIfNeeded(DATABASEHOOK_END);
         if (std::getenv("PLAYERBOTS_NATIVE_NPC_COMBAT_INPUT_TEST") || std::getenv("PLAYERBOTS_NATIVE_ONYXIA_WARDERS") ||
-            std::getenv("PLAYERBOTS_NATIVE_NEXUS_TEST"))
+            std::getenv("PLAYERBOTS_NATIVE_NEXUS_TEST") || std::getenv("PLAYERBOTS_NATIVE_MIMIRON_TEST"))
             ASSERT_TRUE(WorldDatabase.PrepareStatements());
         std::vector<std::uint32_t> ids(InfestVariants.begin(), InfestVariants.end());
         if (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_TRIAL"))
@@ -949,6 +962,8 @@ public:
         // is performed only for these loaded entries and reset by TearDownTestSuite.
         if (std::getenv("PLAYERBOTS_NATIVE_NEXUS_TEST"))
             catalogSpells.insert({3365, 47854});
+        if (std::getenv("PLAYERBOTS_NATIVE_NEXUS_COLD_TEST"))
+            catalogSpells.insert({48094, 48095, 50997, 48179, 527, 4987, 50155, 8599, 48096});
         std::set<std::uint32_t> horSpells;
         if (std::getenv("PLAYERBOTS_NATIVE_HOR_TEST"))
         {
@@ -987,6 +1002,10 @@ public:
         }
         if (std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"))
             catalogSpells.insert({57723, 57724});  // Original Exhaustion and Sated for both spell_sha scripts.
+        if (std::getenv("PLAYERBOTS_NATIVE_MIMIRON_TEST"))
+            catalogSpells.insert({64444, 64436, 64438});
+        if (std::getenv("PLAYERBOTS_NATIVE_MIMIRON_LOOT_TEST"))
+            catalogSpells.insert({64668, 64323});  // Assault Bot SmartAI and Book of Glyph Mastery.
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
         {
@@ -1049,6 +1068,9 @@ public:
             for (auto name :
                  {"instance_nexus", "boss_keristrasza", "achievement_intense_cold", "npc_crystalline_frayer"})
                 names.push_back(name);
+        if (std::getenv("PLAYERBOTS_NATIVE_MIMIRON_TEST"))
+            for (auto name : {"instance_ulduar", "npc_ulduar_aerial_command_unit"})
+                names.push_back(name);
         std::sort(names.begin(), names.end());  // Native GetScriptId uses sorted names, before any registration.
         sObjectMgr->LoadInstanceTemplate();
         ASSERT_TRUE(sObjectMgr->GetInstanceTemplate(631));
@@ -1088,6 +1110,12 @@ public:
             AddSC_instance_trial_of_the_crusader();
             AddSC_boss_northrend_beasts();
         }
+        if (std::getenv("PLAYERBOTS_NATIVE_MIMIRON_TEST"))
+        {
+            ASSERT_TRUE(sObjectMgr->GetInstanceTemplate(603));
+            AddSC_instance_ulduar();
+            AddSC_boss_mimiron();
+        }
         ScriptRegistry<CreatureScript>::AddALScripts();
         ScriptRegistry<InstanceMapScript>::AddALScripts();
         ASSERT_TRUE(ScriptRegistry<InstanceMapScript>::GetScriptById(sObjectMgr->GetScriptId("instance_utgarde_keep")));
@@ -1107,6 +1135,11 @@ public:
             names.push_back("spell_hor_shared_suffering_aura");
         names.push_back("spell_hun_misdirection");
         names.push_back("spell_hun_misdirection_proc");
+        if (std::getenv("PLAYERBOTS_NATIVE_MIMIRON_TEST"))
+        {
+            names.push_back("spell_mimiron_magnetic_core_aura");
+            names.push_back("spell_mimiron_magnetic_core_summon");
+        }
         names.push_back("spell_pal_hand_of_protection");
         names.push_back("spell_pal_hand_of_sacrifice");
         names.push_back("spell_pri_guardian_spirit");
@@ -1990,6 +2023,10 @@ protected:
                 auto range = ObserveSupportSpellMaximumRange(*member, *recipient, *info);
                 ASSERT_TRUE(range);
                 bool inRange = member->IsWithinDistInMap(recipient, *range) && member->IsWithinLOSInMap(recipient);
+                // Keep the independent geometry oracle and compare every assigned actor in both raid sizes.
+                auto liveReach = OnyxiaWarder::ObserveSpellReach(*member, *recipient, *info, healer);
+                EXPECT_EQ(liveReach, healer ? inRange : WarderBoltGeometry(*member, enemy, 0, true));
+                EXPECT_TRUE(liveReach) << member->GetGUID().ToString();
                 if (healer)
                     heals += inRange;
                 else
@@ -2133,6 +2170,12 @@ protected:
                 closing = true;
                 ASSERT_EQ(mageCount, difficulty ? 17 : 5);
                 ASSERT_GE(trail.size(), 3u);
+                ASSERT_TRUE(OnyxiaWarder::RallyAtTank(shot.InRange, tank->GetExactDist(_supportPlayers.back())));
+                auto rally = ObservePveGroundPath(*_supportPlayers.back(),
+                                                  {tank->GetPositionX(), tank->GetPositionY(), tank->GetPositionZ()});
+                ASSERT_TRUE(rally);
+                ASSERT_LE(rally->Length, 12.0f);
+                RecordProperty("native_warder_rally_path", std::to_string(rally->Length));
                 RecordProperty("native_warder_first_throw_mages", static_cast<int>(countBolts(0)));
                 RecordProperty("native_warder_first_throw_range", std::to_string(tank->GetExactDist(enemy)));
                 RecordProperty("native_warder_first_throw_rear",
@@ -2305,6 +2348,8 @@ protected:
             EXPECT_NEAR(amount, static_cast<float>(damage) * threat->pctMod, 0.5f);
             EXPECT_EQ(ledger.GetLastVictim(), tank);
             EXPECT_TRUE(enemy->IsInCombatWith(tank));
+            EXPECT_TRUE(
+                OnyxiaWarder::TankEstablished(enemy->IsInCombatWith(tank), ledger.GetLastVictim() == tank, amount, 0));
             RecordProperty("native_warder_throw_hit", 1);
         }
         else
@@ -4042,6 +4087,27 @@ protected:
                 EXPECT_GE(cursor[1], -32.0f);
             }
             RecordProperty("native_uk_second_turn_legs", turnLegs);
+            // A 0.99 yard displacement produced a 7.01233 yard return loop at forge three.
+            Point thirdMaster{347.623f, 4.63357f, 24.7349f};
+            Point exitTurn{373.728f, 5.01239f, 24.5817f};
+            unsigned exitLegs = 0;
+            while (exitTurn[0] > 367 && exitLegs < 7)
+            {
+                _player->Relocate(exitTurn[0], exitTurn[1], exitTurn[2], 0);
+                PveGroundPathDiagnostic diag;
+                auto leg = ObservePveLivingRouteStep(*_player, thirdMaster, &diag);
+                ASSERT_TRUE(leg) << diag.Reason << " from " << exitTurn[0] << "," << exitTurn[1];
+                ASSERT_LE(leg->Length, 6.0f);
+                ASSERT_GT(distance(exitTurn, leg->Destination), 1.0f);
+                ASSERT_LT(distance(leg->Destination, thirdMaster), distance(exitTurn, thirdMaster));
+                auto again = ObservePveGroundPath(*_player, leg->Destination);
+                ASSERT_TRUE(again);
+                ASSERT_LE(again->Length, 6.0f);
+                exitTurn = leg->Destination;
+                ++exitLegs;
+            }
+            EXPECT_LE(exitTurn[0], 367);
+            RecordProperty("native_uk_third_turn_legs", exitLegs);
             RecordProperty("native_uk_forge_turn_steps", checked);
             RecordProperty("native_uk_forge_ledge_offset_milliyards", static_cast<int>(offset * 1000));
             RecordProperty("native_uk_forge_ramp_support_starts", 2);
@@ -10392,6 +10458,295 @@ protected:
                        1);  // Presence only; periodic effect execution is not proved here.
     }
 
+    void CheckNativeAssaultBotLoot(std::uint8_t difficulty, Player* human)
+    {
+        constexpr std::uint32_t coreItem = 46029;
+        auto const entry = difficulty ? 34115u : 34057u;
+        LoadLootTemplates_Creature();
+        ASSERT_TRUE(LootTemplates_Creature.GetLootFor(entry));
+        ASSERT_TRUE(sObjectMgr->GetItemTemplate(45912));  // Preserve the second, low-chance loot row too.
+        ASSERT_EQ(sSmartScriptMgr->GetScript(34057, SMART_SCRIPT_TYPE_CREATURE).size(), 1u);
+        ASSERT_FALSE(sGroupMgr->GetGroupByGUID(_supportGroup->GetGUID().GetCounter()));
+        sGroupMgr->AddGroup(_supportGroup.get());
+        _admissionGroupRegistered = true;
+        // Supply the first round-robin turn. Unit::Kill and Loot::FillLoot own the
+        // actual tap, loot generation, permissions, corpse and next turn.
+        _supportGroup->SetLootMethod(GROUP_LOOT);
+        _supportGroup->SetLootThreshold(ITEM_QUALITY_RARE);
+        _supportGroup->SetLooterGuid(_player->GetGUID());
+        ASSERT_EQ(_player->GetItemCount(coreItem, false), 0u);
+        ASSERT_EQ(human->GetItemCount(coreItem, false), 0u);
+        ASSERT_FALSE(_player->GetLootGUID());
+        ASSERT_FALSE(human->GetLootGUID());
+        Position const pos(_player->GetPositionX() + 1.0f, _player->GetPositionY(), _player->GetPositionZ(), 0.0f);
+        auto* body = _map->SummonCreature(34057, pos, nullptr, 60000);
+        ASSERT_TRUE(body);
+        _ownedSummons.push_back(body->GetGUID());
+        ASSERT_EQ(body->GetCreatureTemplate()->Entry, entry);
+        ASSERT_EQ(body->GetCreatureTemplate()->lootid, entry);
+        ASSERT_TRUE(body->loot.items.empty());
+        ASSERT_TRUE(body->IsAlive());
+        Unit::DealDamage(_player, body, body->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, nullptr,
+                         false);
+        ASSERT_FALSE(body->IsAlive());
+        ASSERT_TRUE(body->HasDynamicFlag(UNIT_DYNFLAG_LOOTABLE));
+        ASSERT_EQ(body->GetLootRecipientGroup(), _supportGroup.get());
+        ASSERT_EQ(body->GetLootRecipient(), _player);
+        ASSERT_EQ(body->loot.roundRobinPlayer, _player->GetGUID());
+        EXPECT_EQ(_supportGroup->GetLooterGuid(), human->GetGUID());
+        ASSERT_TRUE(_player->isAllowedToLoot(body));
+        EXPECT_FALSE(human->isAllowedToLoot(body));
+        ASSERT_TRUE(_player->IsWithinLOSInMap(body));
+        ASSERT_TRUE(_player->IsWithinDistInMap(body, INTERACTION_DISTANCE));
+
+        auto* session = _player->GetSession();
+        auto const guid = body->GetGUID();
+        WorldPacket open(CMSG_LOOT);
+        open << guid;
+        session->HandleLootOpcode(open);
+        ASSERT_EQ(_player->GetLootGUID(), guid);
+        EXPECT_EQ(open.rpos(), open.size());
+        ASSERT_EQ(body->loot.loot_type, LOOT_CORPSE);
+        auto const& items = body->loot.items;
+        // Never assume slot zero. Paired 34057 and 34115 can also drop 45912.
+        auto slot = std::find_if(items.begin(), items.end(), [](auto const& drop) { return drop.itemid == coreItem; });
+        ASSERT_NE(slot, items.end());
+        ASSERT_LT(slot - items.begin(), MAX_NR_LOOT_ITEMS);
+        ASSERT_TRUE(slot->AllowedForPlayer(_player, guid));
+        ASSERT_FALSE(slot->is_blocked || slot->is_looted);
+        ASSERT_EQ(slot->count, 1u);
+        ASSERT_EQ(_player->GetItemCount(coreItem, false), 0u);
+        auto const books = _player->GetItemCount(45912, false);
+        auto const index = static_cast<std::uint8_t>(slot - items.begin());
+        WorldPacket take(CMSG_AUTOSTORE_LOOT_ITEM);
+        take << index;
+        session->HandleAutostoreLootItemOpcode(take);
+        EXPECT_EQ(take.rpos(), take.size());
+        ASSERT_LT(index, body->loot.items.size());
+        EXPECT_TRUE(body->loot.items[index].is_looted);
+        if (_player->GetLootGUID() == guid)
+        {
+            WorldPacket close(CMSG_LOOT_RELEASE);
+            close << guid;
+            session->HandleLootReleaseOpcode(close);
+            EXPECT_EQ(close.rpos(), close.size());
+        }
+        EXPECT_FALSE(_player->GetLootGUID());
+        EXPECT_FALSE(human->GetLootGUID());
+        ASSERT_EQ(_player->GetItemCount(coreItem, false), 1u);
+        EXPECT_EQ(_player->GetItemCount(45912, false), books);
+        EXPECT_EQ(human->GetItemCount(coreItem, false), 0u);
+        auto* core = _player->GetItemByEntry(coreItem);
+        ASSERT_TRUE(core);
+        EXPECT_EQ(core->GetOwnerGUID(), _player->GetGUID());
+        EXPECT_EQ(_player->GetItemByPos(core->GetBagSlot(), core->GetSlot()), core);
+        RecordProperty("native_mimiron_loot_entry", entry);
+        RecordProperty("native_mimiron_loot_slot", static_cast<int>(index));
+        RecordProperty("native_mimiron_inventory_after_loot", _player->GetItemCount(coreItem, false));
+    }
+
+    void CheckNativeMimironMagneticCore(std::uint8_t difficulty, bool fromLoot = false)
+    {
+        ASSERT_LE(difficulty, 1u);
+        auto* assets = std::getenv("PLAYERBOTS_NATIVE_ENCOUNTER_TEST_DATA");
+        ASSERT_TRUE(assets);
+        ASSERT_EQ(std::string_view(assets), "/pve-client-data");
+        struct WorkingDirectory
+        {
+            std::filesystem::path Previous = std::filesystem::current_path();
+            ~WorkingDirectory() { std::filesystem::current_path(Previous); }
+        } workingDirectory;
+        std::filesystem::current_path(assets);  // Native MMapMgr's unconfigured DataDir defaults to '.'.
+        ON_CALL(*GetWorldMock(), GetDataPath()).WillByDefault(::testing::ReturnRefOfCopy(std::string(assets) + "/"));
+        for (auto option : {CONFIG_ENABLE_MMAPS, CONFIG_VMAP_ENABLE_LOS, CONFIG_VMAP_ENABLE_HEIGHT})
+            ON_CALL(*GetWorldMock(), getBoolConfig(option)).WillByDefault(::testing::Return(true));
+        EnableSupport();
+        if (!sCreatureAIRegistry->HasItem("AggressorAI"))
+            std::make_unique<CreatureAIFactory<AggressorAI>>("AggressorAI").release()->RegisterSelf();
+        if (!sCreatureAIRegistry->HasItem("NullCreatureAI"))
+            std::make_unique<CreatureAIFactory<NullCreatureAI>>("NullCreatureAI").release()->RegisterSelf();
+        if (!sCreatureAIRegistry->HasItem("SmartAI"))
+            std::make_unique<CreatureAIFactory<SmartAI>>("SmartAI").release()->RegisterSelf();
+        if (!sMovementGeneratorRegistry->HasItem(IDLE_MOTION_TYPE))
+            std::make_unique<IdleMovementFactory>().release()->RegisterSelf();
+        sObjectMgr->LoadCreatureModelInfo();
+        sObjectMgr->LoadCreatureClassLevelStats();
+        sObjectMgr->LoadCreatureTemplates();
+        sObjectMgr->LoadEquipmentTemplates();
+        sObjectMgr->LoadItemTemplates();
+        sSmartScriptMgr->LoadSmartAIFromDB();
+        constexpr std::uint32_t itemEntry = 46029, summonSpell = 64444, coreEntry = 34068;
+        constexpr std::uint32_t magnetic = 64436, visual = 64438;
+        auto const* itemTemplate = sObjectMgr->GetItemTemplate(itemEntry);
+        ASSERT_TRUE(itemTemplate);
+        ASSERT_EQ(itemTemplate->Spells[0].SpellId, summonSpell);
+        ASSERT_EQ(sSmartScriptMgr->GetScript(coreEntry, SMART_SCRIPT_TYPE_CREATURE).size(), 2u);
+        // db_world 2026_08_02_06: separate entry conditions (33670 and 34109) on each effect.
+        auto const* summonInfo = sSpellMgr->GetSpellInfo(summonSpell);
+        auto const* magneticInfo = sSpellMgr->GetSpellInfo(magnetic);
+        ASSERT_TRUE(summonInfo && magneticInfo);
+        // SpellInfo objects are suite-owned. Reloading conditions in the second difficulty
+        // would invalidate the first set of spell effect condition pointers.
+        if (!summonInfo->Effects[0].ImplicitTargetConditions)
+            sConditionMgr->LoadConditions();
+        ASSERT_TRUE(summonInfo->Effects[0].ImplicitTargetConditions);
+        ASSERT_TRUE(magneticInfo->Effects[1].ImplicitTargetConditions);
+        ASSERT_EQ(summonInfo->Effects[0].ImplicitTargetConditions->size(), 2u);
+        ASSERT_EQ(magneticInfo->Effects[1].ImplicitTargetConditions->size(), 2u);
+        ASSERT_EQ(summonInfo->Effects[0].MiscValue, coreEntry);
+        ASSERT_EQ(magneticInfo->Effects[1].ApplyAuraName, SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN);
+        _base = std::make_unique<Map>(603, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(603, 976030 + difficulty, difficulty, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        ASSERT_EQ(_map->GetScriptName(), "instance_ulduar");
+        ASSERT_EQ(_map->GetMaxPlayers(), difficulty ? 25u : 10u);
+
+        // boss_mimiron.cpp::ACUSummonPos. The original destination script projects this
+        // airborne position onto the paired 603 floor. The two players stand to one side.
+        Position const spawn(2744.650f, 2569.460f, 380.0f, 3.141593f);
+        Cell cell(spawn.GetPositionX(), spawn.GetPositionY());
+        _map->SupplyEmptyFixtureObjectGrid(GridCoord(cell.GridX(), cell.GridY()));
+        float const floor = _map->GetHeight(spawn);
+        ASSERT_NEAR(floor, 364.4f, 1.0f);
+        for (std::uint32_t index = 0; index < 2; ++index)
+        {
+            auto* player = CreateTestPlayer(976100 + index);
+            player->RemoveFromWorld();
+            player->ResetMap();
+            player->SetMap(_map.get());
+            player->SetRaceForTest(RACE_HUMAN);
+            player->SetByteValue(UNIT_FIELD_BYTES_0, 0, RACE_HUMAN);
+            player->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_MAGE);
+            player->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+            player->SetLevel(80);
+            player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            player->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            player->SetMaxHealth(10000);
+            player->SetHealth(10000);
+            player->Relocate(spawn.GetPositionX() + 6.0f + index, spawn.GetPositionY(), floor);
+            player->GetSession()->SetSessionOrigin(index ? SessionOrigin::HumanClient : SessionOrigin::Headless);
+            _map->InsertFixtureObject<Player>(*player);
+            player->AddToWorld();
+            player->GetMapRef().link(_map.get(), player);
+            ObjectAccessor::AddObject<Player>(player);
+            player->GetMotionMaster()->Initialize();
+            _supportPlayers.push_back(player);
+        }
+        _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers, 976110 + difficulty);
+        _supportGroup->SetFixtureRaid(true);
+        for (auto* player : _supportPlayers)
+            player->SetGroup(_supportGroup.get(), 0);
+        _player = static_cast<TestPlayer*>(_supportPlayers.front());
+        auto* human = _supportPlayers.back();
+        sPlayerbotsMgr.AddPlayerbotData(_player, true);
+        _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(_player));
+        ASSERT_TRUE(_supportAis.front());
+        ASSERT_EQ(_player->GetSession()->GetPlayer(), _player);
+        auto* aerial = _map->SummonCreature(33670, spawn, nullptr, 60000);
+        ASSERT_TRUE(aerial);
+        _ownedSummons.push_back(aerial->GetGUID());
+        ASSERT_EQ(_instance->GetCreature(303), aerial);  // DATA_MIMIRON_ACU
+        ASSERT_EQ(aerial->GetCreatureTemplate()->Entry, difficulty ? 34109u : 33670u);
+        ASSERT_EQ(aerial->GetScriptName(), "npc_ulduar_aerial_command_unit");
+        ASSERT_TRUE(aerial->AI());
+        aerial->AI()->SetData(1, 3);  // Original phase-three activation, no earlier phases played.
+        ASSERT_TRUE(aerial->IsHovering());
+        ASSERT_FLOAT_EQ(aerial->GetHoverHeight(), 15.0f);
+        ASSERT_FLOAT_EQ(aerial->GetCombatReach(), 5.0f);
+        ASSERT_GT(aerial->GetPositionZ() - floor, 12.0f);
+        ASSERT_FALSE(aerial->HasAura(magnetic));
+        ASSERT_FALSE(aerial->HasAura(visual));
+
+        if (fromLoot)
+        {
+            ASSERT_NO_FATAL_FAILURE(CheckNativeAssaultBotLoot(difficulty, human));
+        }
+        else
+        {
+            ASSERT_TRUE(_player->StoreNewItemInBestSlots(itemEntry, 1));
+        }
+        auto* item = _player->GetItemByEntry(itemEntry);
+        ASSERT_TRUE(item);
+        auto const itemGuid = item->GetGUID();
+        auto& casts = NativeEncounterCastHook::MagneticCasts;
+        casts.clear();
+        WorldPacket use(CMSG_USE_ITEM, 24);
+        use << item->GetBagSlot() << item->GetSlot() << std::uint8_t(1) << summonSpell << item->GetGUID()
+            << std::uint32_t(0) << std::uint8_t(0) << std::uint32_t(0);
+        _player->GetSession()->HandleUseItemOpcode(use);
+        // 64444 is a missile. Spell::CalculateDelayMomentForDst uses the
+        // projected destination, so the 6 yard throw at 15 yd/s takes 400 ms.
+        ASSERT_FLOAT_EQ(summonInfo->Speed, 15.0f);
+        std::list<Creature*> cores;
+        unsigned elapsed = 0;
+        while (cores.empty() && elapsed < 1500)
+        {
+            _player->m_Events.Update(25);
+            elapsed += 25;
+            _player->GetCreatureListWithEntryInGrid(cores, coreEntry, 40.0f);
+        }
+        RecordProperty("native_mimiron_impact_ms", elapsed);
+        EXPECT_GE(elapsed, 375u);
+        EXPECT_LE(elapsed, 475u);
+
+        for (auto* creature : cores)
+            _ownedSummons.insert(_ownedSummons.begin(), creature->GetGUID());
+        EXPECT_EQ(use.rpos(), use.size());
+        if (fromLoot)
+        {
+            EXPECT_FALSE(_player->GetItemByGuid(itemGuid));
+            EXPECT_EQ(_player->GetItemCount(itemEntry, false), 0u);
+            EXPECT_EQ(human->GetItemCount(itemEntry, false), 0u);
+            RecordProperty("native_mimiron_inventory_after_use", _player->GetItemCount(itemEntry, false));
+        }
+        EXPECT_FALSE(_player->GetItemByEntry(itemEntry));
+        ASSERT_EQ(cores.size(), 1u);
+        auto* core = cores.front()->ToTempSummon();
+        ASSERT_TRUE(core);
+        ASSERT_EQ(core->GetSummonerGUID(), _player->GetGUID());
+        // SpellEffects.cpp::summonWild uses zero as creation spell for SummonProperties 64.
+        // Observe 64444 on the real cast hook instead of inferring it from a creation field.
+        ASSERT_EQ(core->GetUInt32Value(UNIT_CREATED_BY_SPELL), 0u);
+        ASSERT_EQ(casts.size(), 1u);
+        EXPECT_EQ(casts.front(), std::make_pair(summonSpell, _player->GetGUID()));
+        ASSERT_EQ(core->GetAIName(), "SmartAI");
+        ASSERT_NEAR(core->GetPositionZ(), floor, 0.25f);
+        ASSERT_LT(core->GetExactDist2d(aerial), 0.25f);
+        ASSERT_GT(core->GetExactDist(aerial), 12.0f);
+        // SmartAI waits 3000 ms. No direct cast, AI action or forced target in this interval.
+        for (std::size_t tick = 0; tick < 29; ++tick)
+            core->Update(100);
+        EXPECT_TRUE(aerial->IsHovering());
+        EXPECT_FALSE(aerial->HasAura(magnetic));
+        for (std::size_t tick = 0; tick < 6 && !aerial->HasAura(magnetic); ++tick)
+            core->Update(100);
+        ASSERT_TRUE(core->HasAura(magnetic));
+        EXPECT_EQ(std::count(casts.begin(), casts.end(), std::make_pair(magnetic, core->GetGUID())), 1);
+        EXPECT_EQ(std::count(casts.begin(), casts.end(), std::make_pair(visual, aerial->GetGUID())), 1);
+        auto* aura = aerial->GetAura(magnetic, core->GetGUID());
+        ASSERT_TRUE(aura);
+        ASSERT_TRUE(aura->GetEffect(EFFECT_1));
+        EXPECT_EQ(aura->GetEffect(EFFECT_1)->GetAmount(), 50);
+        EXPECT_EQ(aura->GetMaxDuration(), 20000);
+        EXPECT_TRUE(aerial->HasAura(visual));
+        EXPECT_FALSE(aerial->IsHovering());
+        EXPECT_TRUE(aerial->HasReactState(REACT_PASSIVE));
+        EXPECT_FALSE(_player->HasAura(magnetic));
+        EXPECT_FALSE(human->HasAura(magnetic));
+        EXPECT_FALSE(human->HasAura(visual));
+
+        // Exercise the real aura removal hook without simulating the intervening boss rotation.
+        aerial->RemoveAurasDueToSpell(magnetic);
+        EXPECT_FALSE(aerial->HasAura(visual));
+        EXPECT_FALSE(aerial->IsHovering());
+        aerial->m_Events.Update(2100);
+        EXPECT_TRUE(aerial->IsHovering());
+        EXPECT_TRUE(aerial->HasReactState(REACT_AGGRESSIVE));
+        EXPECT_NE(_instance->GetBossState(10), DONE);
+    }
+
     void CheckNativeTocr(std::uint8_t difficulty)
     {
         ASSERT_LT(difficulty, 4);
@@ -10542,9 +10897,254 @@ protected:
         EXPECT_EQ(_instance->GetBossState(0), IN_PROGRESS);
     }
 
+    void CheckNativeKeristrasza(Creature& boss, std::uint8_t difficulty)
+    {
+        ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_NEXUS_ROUTE_TEST"));
+        ASSERT_EQ(boss.GetSpawnId(), 126453u);
+        ASSERT_FALSE(boss.HasAura(NexCold::Prison));
+        ASSERT_EQ(_player->GetSession()->GetSessionOrigin(), SessionOrigin::HumanClient);
+        EnableSupport();
+        _blizzardPreviousSight = sPlayerbotAIConfig.SightDistance;
+        sPlayerbotAIConfig.SightDistance = 60.0f;
+        _supportPlayers.push_back(_player);
+        bool const heroic = difficulty == DUNGEON_DIFFICULTY_HEROIC;
+        auto const dispel = heroic ? 4987u : 527u;
+        auto const root = heroic ? NexCold::Crystallize : NexCold::Chains;
+        auto* bot = CreateTestPlayer(975790 + difficulty);
+        bot->RemoveFromWorld();
+        bot->ResetMap();
+        bot->SetMap(_map.get());
+        bot->SetRaceForTest(RACE_HUMAN);
+        bot->SetByteValue(UNIT_FIELD_BYTES_0, 0, RACE_HUMAN);
+        bot->SetByteValue(UNIT_FIELD_BYTES_0, 1, heroic ? CLASS_PALADIN : CLASS_PRIEST);
+        bot->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+        bot->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+        bot->SetObjectScale(1.0f);
+        bot->SetLevel(80);
+        bot->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+        bot->SetMaxHealth(100000);
+        bot->SetHealth(100000);
+        bot->setPowerType(POWER_MANA);
+        bot->SetCreateMana(heroic ? 4394 : 3863);
+        bot->SetMaxPower(POWER_MANA, 20000);
+        bot->SetPower(POWER_MANA, 20000);
+        bot->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+        bot->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        // Supplied starting position on the human's side of Keristrasza. The remainder
+        // is the native MotionMaster spline. Never relocate the actor to clear 48095.
+        float const x = boss.GetPositionX() - boss.GetMeleeRange(bot) - 0.25f;
+        float const y = boss.GetPositionY();
+        float const floor = _map->GetHeight(1, x, y, boss.GetPositionZ() + 2.0f, true, 6.0f);
+        if (!InNexusChamber({x, y, floor}))
+        {
+            bot->ResetMap();
+            bot->SetMap(GetTestMap());
+            bot->AddToWorld();
+            FAIL() << "native chamber floor " << x << "/" << y << "/" << floor;
+        }
+        bot->Relocate(x, y, floor, Position(x, y, floor).GetAngle(_player));
+        _map->InsertFixtureObject<Player>(*bot);
+        bot->AddToWorld();
+        bot->GetMapRef().link(_map.get(), bot);
+        ObjectAccessor::AddObject<Player>(bot);
+        bot->GetMotionMaster()->Initialize();
+        _supportPlayers.push_back(bot);
+        // The supplied starting floor is below zero. Player::IsFalling also
+        // compares the last fall origin, still at the fixture default of zero.
+        ASSERT_FALSE(bot->Unit::IsFalling());
+        bot->SetFallInformation(0, bot->GetPositionZ());
+        ASSERT_FALSE(bot->IsFalling());
+        ASSERT_TRUE(bot->IsWithinLOSInMap(_player));
+        ASSERT_TRUE(bot->IsWithinDistInMap(_player, 30.0f));
+        _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers, 975810 + difficulty);
+        for (auto* member : _supportPlayers)
+            member->SetGroup(_supportGroup.get(), 0);
+        ASSERT_TRUE(bot->addSpell(dispel, SPEC_MASK_ALL, true));
+        sPlayerbotsMgr.AddPlayerbotData(bot, true);
+        _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(bot));
+        auto* ai = _supportAis.back().get();
+        ASSERT_TRUE(ai);
+        auto* context = ai->GetAiObjectContext();
+        auto* cold = context->GetTrigger("intense cold");
+        auto* hop = context->GetAction("intense cold jump");
+        auto* crystal = context->GetTrigger("nexus crystal root");
+        auto* release = context->GetAction("nexus crystal cleanse");
+        ASSERT_TRUE(cold && hop && crystal && release);
+        ASSERT_EQ(context->GetValue<uint32>("spell id", heroic ? "cleanse" : "dispel magic")->Get(), dispel);
+        ASSERT_FALSE(cold->IsActive());
+        ASSERT_FALSE(crystal->IsActive());
+        // boss_keristrasza.cpp::JustEngagedWith starts 48094. Only combat contact
+        // is supplied. Exercise the original area application and both 2-second ticks.
+        auto const humanStart = _player->GetPosition();
+        auto const selection = _player->GetTarget();
+        boss.EngageWithTarget(_player);
+        ASSERT_EQ(_instance->GetBossState(3), IN_PROGRESS);
+        ASSERT_TRUE(bot->IsInCombatWith(&boss));
+        ASSERT_TRUE(_player->IsInCombatWith(&boss));
+        auto advance = [&]
+        {
+            boss.m_Events.Update(25);
+            NativeSupportSpellTick::Update(boss, 25);
+            _player->m_Events.Update(25);
+            NativeSupportSpellTick::Update(*_player, 25);
+            bot->Unit::Update(25);
+        };
+        // SpellAuras.cpp::UnitAura::FillTargetMap selects enemies for effect 129.
+        // Keristrasza owns the area aura; only enemies receive aura applications.
+        for (unsigned tick = 0; tick < 20 && !boss.GetOwnedAura(NexCold::Pulse, boss.GetGUID()); ++tick)
+            advance();
+        auto* pulse = boss.GetOwnedAura(NexCold::Pulse, boss.GetGUID());
+        ASSERT_TRUE(pulse) << "owner=" << boss.GetGUID().GetRawValue() << " casting=" << boss.IsNonMeleeSpellCast(false)
+                           << " bot pulse=" << bot->HasAura(NexCold::Pulse)
+                           << " human pulse=" << _player->HasAura(NexCold::Pulse);
+        ASSERT_TRUE(pulse->GetEffect(EFFECT_0));
+        EXPECT_EQ(pulse->GetEffect(EFFECT_0)->GetAmplitude(), 2000u);
+        bool observedFirst = false;
+        for (unsigned tick = 0; tick < 200; ++tick)
+        {
+            advance();
+            auto* stacks = bot->GetAura(NexCold::Cold);
+            if (!stacks)
+                continue;
+            if (stacks->GetStackAmount() >= 2)
+                break;
+            if (!observedFirst)
+            {
+                EXPECT_FALSE(cold->IsActive());
+                observedFirst = true;
+            }
+        }
+        ASSERT_TRUE(bot->HasAura(NexCold::Pulse, boss.GetGUID()))
+            << "distance=" << boss.GetExactDist(bot) << " phase=" << bot->GetPhaseMask()
+            << " valid enemy=" << boss.IsValidAttackTarget(bot)
+            << " human pulse=" << _player->HasAura(NexCold::Pulse, boss.GetGUID())
+            << " cold=" << bot->HasAura(NexCold::Cold) << " human cold=" << _player->HasAura(NexCold::Cold);
+        ASSERT_TRUE(observedFirst) << "stacks="
+                                   << (bot->HasAura(NexCold::Cold) ? int(bot->GetAura(NexCold::Cold)->GetStackAmount())
+                                                                   : 0);
+        ASSERT_TRUE(bot->HasAura(NexCold::Cold));
+        ASSERT_EQ(bot->GetAura(NexCold::Cold)->GetStackAmount(), 2u);
+        auto currentBoss = ObservePveDungeonGoalAnchors(*_map, 1, 7, bot->GetPhaseMask());
+        ASSERT_TRUE(currentBoss && currentBoss->size() == 1)
+            << "db=" << (boss.GetCreatureData() != nullptr) << " phase=" << bot->GetPhaseMask()
+            << " live=" << boss.IsInWorld() << " count=" << _map->GetCreatureBySpawnIdStore().count(126453);
+        ASSERT_EQ(currentBoss->front().Guid, boss.GetGUID().GetRawValue());
+        ASSERT_TRUE(cold->IsActive())
+            << "move=" << ai->CanMove() << " stopped=" << bot->IsStopped() << " mover=" << (bot->m_mover == bot)
+            << " combat=" << bot->IsInCombat() << " bound=" << bot->IsInCombatWith(&boss)
+            << " pvp=" << bot->GetCombatManager().HasPvPCombat() << " ai=" << (sPlayerbotsMgr.GetLifecycleAI(bot) == ai)
+            << " cast=" << bot->IsNonMeleeSpellCast(false) << " paused=" << ai->GetSupportState().IsPaused()
+            << " stay=" << ai->HasStrategy("stay", BOT_STATE_COMBAT) << ai->HasStrategy("stay", BOT_STATE_NON_COMBAT)
+            << " guard=" << ai->HasStrategy("guard", BOT_STATE_COMBAT) << ai->HasStrategy("guard", BOT_STATE_NON_COMBAT)
+            << " evade=" << boss.IsInEvadeMode() << " prison=" << boss.HasAura(NexCold::Prison)
+            << " passive=" << boss.HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE) << " state=" << int(_instance->GetBossState(3))
+            << " lost=" << bot->HasUnitState(UNIT_STATE_LOST_CONTROL) << " rooted=" << bot->IsRooted()
+            << " immobile=" << bot->HasUnitState(UNIT_STATE_NOT_MOVE) << " moving=" << bot->isMoving()
+            << " falling=" << bot->IsFalling();
+        auto jumpDiagnostic = [&]
+        {
+            std::ostringstream trace;
+            float radius = boss.GetExactDist2d(bot);
+            trace << " reach=" << boss.GetMeleeRange(bot) << " victim=" << (boss.GetVictim() == bot)
+                  << " actor=" << bot->GetPositionX() << "/" << bot->GetPositionY() << "/" << bot->GetPositionZ();
+            for (float delta : {-2.0f, 2.0f, -1.25f, 1.25f})
+            {
+                if (radius < 1)
+                    break;
+                float tx = bot->GetPositionX() + delta * (bot->GetPositionX() - boss.GetPositionX()) / radius;
+                float ty = bot->GetPositionY() + delta * (bot->GetPositionY() - boss.GetPositionY()) / radius;
+                float tz = _map->GetHeight(bot->GetPhaseMask(), tx, ty, bot->GetPositionZ() + 1, true, 3);
+                PveGroundPathDiagnostic check;
+                auto step = ObservePveGroundPath(*bot, {tx, ty, tz}, &check);
+                trace << " delta=" << delta << " z=" << tz << " reason=" << check.Reason << " type=" << check.PathType
+                      << " length=" << (step ? step->Length : check.Length);
+            }
+            return trace.str();
+        };
+        ASSERT_TRUE(hop->Execute(Event()))
+            << "radius=" << boss.GetExactDist2d(bot) << " melee=" << PlayerbotAI::IsMelee(bot) << " z=" << floor
+            << " speed=" << bot->GetSpeed(MOVE_RUN) << jumpDiagnostic();
+        ASSERT_FALSE(bot->movespline->Finalized());
+        float top = floor;
+        for (unsigned tick = 0; tick < 50 && !bot->movespline->Finalized(); ++tick)
+        {
+            advance();
+            top = std::max(top, bot->GetPositionZ());
+        }
+        EXPECT_TRUE(bot->movespline->Finalized());
+        EXPECT_GT(top, floor + 0.2f);
+        EXPECT_GT(bot->GetExactDist2d(x, y), 1.0f);
+        EXPECT_LT(bot->GetExactDist2d(x, y), 2.5f);
+        EXPECT_FALSE(bot->IsBeingTeleported());
+        ASSERT_FALSE(bot->HasAura(NexCold::Cold));
+        EXPECT_TRUE(bot->HasAura(NexCold::Pulse, boss.GetGUID()));
+        EXPECT_FALSE(cold->IsActive());
+        EXPECT_FALSE(hop->Execute(Event()));
+        ASSERT_TRUE(_player->HasAura(NexCold::Cold));
+        ASSERT_GE(_player->GetAura(NexCold::Cold)->GetStackAmount(), 2u);
+
+        // The script's spell choice is supplied here; no forced hit or AddAura.
+        // Allow real hostile misses, with a bounded number of independent casts.
+        for (unsigned attempt = 0; attempt < 8; ++attempt)
+        {
+            ASSERT_EQ(boss.CastSpell(heroic ? static_cast<Unit*>(&boss) : static_cast<Unit*>(_player), root, true),
+                      SPELL_CAST_OK);
+            advance();
+            if (_player->HasAura(root, boss.GetGUID()) && (!heroic || bot->HasAura(root, boss.GetGUID())))
+                break;
+        }
+        ASSERT_TRUE(_player->HasAura(root, boss.GetGUID()));
+        ASSERT_TRUE(_player->HasUnitState(UNIT_STATE_ROOT));
+        ASSERT_EQ(bot->HasAura(root, boss.GetGUID()), heroic);
+        if (heroic)
+            EXPECT_TRUE(bot->HasUnitState(UNIT_STATE_ROOT));
+        ASSERT_TRUE(crystal->IsActive()) << "human root flag=" << _player->IsRooted()
+                                         << " bot root flag=" << bot->IsRooted();
+        ASSERT_EQ(release->GetTarget(), _player);
+        ASSERT_EQ(release->GetSupportSpellId(), dispel);
+        auto const mana = bot->GetPower(POWER_MANA);
+        ASSERT_TRUE(release->Execute(Event()))
+            << "dispel=" << dispel << " mana=" << mana << " distance=" << bot->GetExactDist(_player)
+            << " ready=" << ai->CanCastSpell(dispel, _player);
+        for (unsigned tick = 0; tick < 20 && _player->HasAura(root); ++tick)
+            advance();
+        EXPECT_LT(bot->GetPower(POWER_MANA), mana);
+        EXPECT_FALSE(_player->HasAura(root));
+        EXPECT_FALSE(_player->HasUnitState(UNIT_STATE_ROOT));
+        EXPECT_EQ(bot->HasAura(root, boss.GetGUID()), heroic);
+        EXPECT_EQ(_player->GetTarget(), selection);
+        EXPECT_FLOAT_EQ(_player->GetExactDist(humanStart), 0.0f);
+        EXPECT_TRUE(boss.IsAlive());
+        EXPECT_EQ(_instance->GetBossState(3), IN_PROGRESS);
+        RecordProperty("native_nexus_dispel", dispel);
+        RecordProperty("native_nexus_jump_height", std::to_string(top - floor));
+    }
+
     void CheckNativeNexus(std::uint8_t difficulty)
     {
         ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_NEXUS_TEST"));
+        bool const survey = std::getenv("PLAYERBOTS_NATIVE_NEXUS_ROUTE_TEST") != nullptr;
+        struct NexusDirectory
+        {
+            std::filesystem::path Previous;
+            ~NexusDirectory()
+            {
+                if (!Previous.empty())
+                    std::filesystem::current_path(Previous);
+            }
+        } directory;
+        if (survey)
+        {
+            auto* assets = std::getenv("PLAYERBOTS_NATIVE_ENCOUNTER_TEST_DATA");
+            ASSERT_TRUE(assets);
+            ASSERT_EQ(std::string_view(assets), "/pve-client-data");
+            directory.Previous = std::filesystem::current_path();
+            std::filesystem::current_path(assets);
+            ON_CALL(*GetWorldMock(), GetDataPath())
+                .WillByDefault(::testing::ReturnRefOfCopy(std::string(assets) + "/"));
+            for (auto option : {CONFIG_ENABLE_MMAPS, CONFIG_VMAP_ENABLE_LOS, CONFIG_VMAP_ENABLE_HEIGHT})
+                ON_CALL(*GetWorldMock(), getBoolConfig(option)).WillByDefault(::testing::Return(true));
+        }
         if (!sCreatureAIRegistry->HasItem("AggressorAI"))
             std::make_unique<CreatureAIFactory<AggressorAI>>("AggressorAI").release()->RegisterSelf();
         if (!sCreatureAIRegistry->HasItem("NullCreatureAI"))
@@ -10635,7 +11235,8 @@ protected:
             ASSERT_NE(_instance->GetBossState(5 + i), DONE);
         }
 
-        // Supply a human session and positions only. No bot authority or path completion is inferred.
+        // A human session exercises the original gameobject handler. The optional survey
+        // samples the next position from a verified segment endpoint, without a motion command.
         _player = CreateTestPlayer(975770 + difficulty);
         _player->RemoveFromWorld();
         _player->ResetMap();
@@ -10656,7 +11257,32 @@ protected:
             _player->Relocate(go.GetPositionX() + 1, go.GetPositionY(), go.GetPositionZ(), 0);
             _map->InsertFixtureObject<Player>(*_player);
         };
-        position(*spheres.Objects.front());
+        auto inside = [](std::array<float, 3> const& p)
+        { return p[0] >= 265 && p[0] <= 340 && p[1] >= -45 && p[1] <= 35 && p[2] >= -22 && p[2] <= -10; };
+        auto ground = [&](GameObject const& go, float offset)
+        {
+            auto x = go.GetPositionX() + offset;
+            auto y = go.GetPositionY();
+            return std::array{x, y, _map->GetHeight(_player->GetPhaseMask(), x, y, go.GetPositionZ() + 1, true, 3)};
+        };
+        if (survey)
+        {
+            _player->SetRaceForTest(RACE_HUMAN);
+            _player->SetByteValue(UNIT_FIELD_BYTES_0, 0, RACE_HUMAN);
+            _player->SetObjectScale(1.0f);
+            ASSERT_GT(_player->GetCollisionHeight(), 0.0f);
+            auto const& first = *spheres.Objects.front();
+            auto start = ground(first, 1.0f);
+            ASSERT_TRUE(inside(start)) << start[2];
+            ASSERT_NEAR(start[2], first.GetPositionZ(), 1.5f);
+            _player->Relocate(start[0], start[1], start[2], 0);
+            _map->InsertFixtureObject<Player>(*_player);
+            ASSERT_TRUE(_map->GetMapCollisionData().GetStaticTreeSharedPtr());
+            ASSERT_TRUE(_map->GetMapCollisionData().GetMMapData().GetNavMesh());
+            ASSERT_TRUE(_map->GetMapCollisionData().GetMMapData().GetNavMeshQuery());
+        }
+        else
+            position(*spheres.Objects.front());
         _player->AddToWorld();
         _player->GetMapRef().link(_map.get(), _player);
         ObjectAccessor::AddObject<Player>(_player);
@@ -10702,7 +11328,69 @@ protected:
                 ASSERT_FALSE(go->IsWithinDistInMap(_player, go->GetInteractionDistance()));
                 click(*go);
                 ASSERT_NE(_instance->GetBossState(5 + i), DONE);
-                position(*go);
+                if (!survey)
+                    position(*go);
+                else
+                {
+                    auto end = ground(*go, 0.0f);
+                    ASSERT_TRUE(inside(end)) << go->GetSpawnId() << " floor=" << end[2];
+                    ASSERT_NEAR(end[2], go->GetPositionZ(), 1.5f);
+                    ASSERT_FALSE(ObservePveLivingRouteStep(*_player, {end[0], end[1], end[2] + 100.0f}));
+                    unsigned segments = 0;
+                    float yards = 0;
+                    while (!go->IsWithinDistInMap(_player, go->GetInteractionDistance()))
+                    {
+                        SCOPED_TRACE(::testing::Message()
+                                     << "mode=" << static_cast<int>(difficulty) << " spawn=" << go->GetSpawnId()
+                                     << " segment=" << segments << " xyz=" << _player->GetPositionX() << "/"
+                                     << _player->GetPositionY() << "/" << _player->GetPositionZ() << " to=" << end[0]
+                                     << "/" << end[1] << "/" << end[2]);
+                        ASSERT_LT(segments, 64u);
+                        ASSERT_TRUE(_player->IsStopped());
+                        ASSERT_FALSE(_player->IsInCombat());
+                        ASSERT_FALSE(_player->IsBeingTeleported());
+                        ASSERT_TRUE(boss->HasAura(47854));
+                        ASSERT_NE(_instance->GetBossState(5 + i), DONE);
+                        auto current = CapturePveContent(*_instance);
+                        ASSERT_TRUE(current);
+                        auto next = SelectPveNexusSphere(*current, difficulty, goal);
+                        ASSERT_TRUE(next);
+                        ASSERT_EQ(next->Spawn, go->GetSpawnId());
+                        PveGroundPathDiagnostic check;
+                        auto step = ObservePveLivingRouteStep(*_player, end, &check);
+                        ASSERT_TRUE(step)
+                            << check.Reason << " type=" << check.PathType << " length=" << check.Length
+                            << " height=" << check.ObservedHeight << " point=" << check.Point[0] << "/"
+                            << check.Point[1] << "/" << check.Point[2] << " previous=" << check.Previous[0] << "/"
+                            << check.Previous[1] << "/" << check.Previous[2];
+                        ASSERT_EQ(step->Actor, _player->GetGUID().GetRawValue());
+                        ASSERT_EQ(step->Map, 576u);
+                        ASSERT_EQ(step->Instance, _map->GetInstanceId());
+                        ASSERT_EQ(step->Phase, _player->GetPhaseMask());
+                        ASSERT_GE(step->Length, 1.0f);
+                        ASSERT_LE(step->Length, 6.0f);
+                        ASSERT_GE(step->Points.size(), 2u);
+                        ASSERT_TRUE(inside(step->Start) && inside(step->Destination));
+                        ASSERT_TRUE(std::all_of(step->Points.begin(), step->Points.end(), inside));
+                        auto repeat = ObservePveGroundPath(*_player, step->Destination, &check);
+                        ASSERT_TRUE(repeat) << check.Reason;
+                        ASSERT_EQ(repeat->Points, step->Points);
+                        ASSERT_FLOAT_EQ(repeat->Length, step->Length);
+                        // Fixture sampling only. Do not invent a successful spline or move to the GO.
+                        auto const& landed = repeat->Points.back();
+                        ASSERT_GT(_player->GetExactDist(landed[0], landed[1], landed[2]), 0.5f);
+                        _player->RemoveFromGrid();
+                        _player->Relocate(landed[0], landed[1], landed[2], 0.0f);
+                        _map->InsertFixtureObject<Player>(*_player);
+                        ++segments;
+                        yards += repeat->Length;
+                    }
+                    ASSERT_GT(segments, 1u);
+                    RecordProperty("native_nexus_steps_" + std::to_string(go->GetSpawnId()),
+                                   static_cast<int>(segments));
+                    RecordProperty("native_nexus_yards_" + std::to_string(go->GetSpawnId()), std::to_string(yards));
+                    ASSERT_NE(_instance->GetBossState(5 + i), DONE);
+                }
             }
             ASSERT_TRUE(_player->CanUseGameObjectNow());
             ASSERT_TRUE(go->IsWithinDistInMap(_player, go->GetInteractionDistance()));
@@ -10746,6 +11434,10 @@ protected:
         }
         EXPECT_TRUE(boss->IsAlive());
         EXPECT_EQ(_instance->GetBossState(3), NOT_STARTED);
+        if (std::getenv("PLAYERBOTS_NATIVE_NEXUS_COLD_TEST"))
+        {
+            ASSERT_NO_FATAL_FAILURE(CheckNativeKeristrasza(*boss, difficulty));
+        }
     }
 
     void CheckNativeHor(std::uint8_t difficulty)
@@ -13772,6 +14464,34 @@ protected:
     std::vector<std::unique_ptr<PlayerbotAI>> _supportAis;
     std::unique_ptr<NativeSupportFixtureGroup> _supportGroup;
 };
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeMimironLootMagneticCore10)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_MIMIRON_TEST") || !std::getenv("PLAYERBOTS_NATIVE_MIMIRON_LOOT_TEST"))
+        GTEST_SKIP();
+    CheckNativeMimironMagneticCore(0, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeMimironLootMagneticCore25)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_MIMIRON_TEST") || !std::getenv("PLAYERBOTS_NATIVE_MIMIRON_LOOT_TEST"))
+        GTEST_SKIP();
+    CheckNativeMimironMagneticCore(1, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeMimironMagneticCore10)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_MIMIRON_TEST"))
+        GTEST_SKIP();
+    CheckNativeMimironMagneticCore(0);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeMimironMagneticCore25)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_MIMIRON_TEST"))
+        GTEST_SKIP();
+    CheckNativeMimironMagneticCore(1);
+}
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeTocrIcehowl10Normal)
 {

@@ -5,6 +5,7 @@
  */
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <memory>
 #include <string>
@@ -14,6 +15,7 @@
 #include "AiObjectContext.h"
 #include "AutomaticDefensiveSupport.h"
 #include "BotActivityRuntime.h"
+#include "ChannelCoveragePolicy.h"
 #include "Group.h"
 #include "GroupRosterStore.h"
 #include "GroupSupportMgr.h"
@@ -62,6 +64,8 @@ public:
         m_guid = ObjectGuid::Create<HighGuid::Group>(920035);
         m_leaderGuid = leader->GetGUID();
     }
+
+    void MarkRaid() { m_groupType = GROUPTYPE_RAID; }
 };
 
 class ChannelEffectUnitAccess : public Unit
@@ -347,6 +351,15 @@ protected:
                 task.Claims.push_back({{task.Token.Actor.Guid, ResourceKind::Channel, 2, 0},
                                        {task.CastWindow.Begin, task.CastWindow.End + budget->GlobalCooldown}});
         }
+        if (IsSharedChannel(family))
+        {
+            auto budget = ForecastSupportBudget(*_bot, spellId);
+            ASSERT_TRUE(budget);
+            auto order = ChannelOrder(task.Token.Context.GroupGuid, family, _bot->GetSubGroup(), task.CastWindow,
+                                      budget->CastOccupancy);
+            ASSERT_TRUE(order);
+            task.Claims.push_back(*order);
+        }
         if (family == AbilityFamily::Innervate)
             task.Claims.push_back(
                 {{0, ResourceKind::TargetAura, spellId, task.TargetGuid},
@@ -397,7 +410,7 @@ protected:
             _observer->Executed(_bot, spell);
     }
 
-    void AddRecipient(bool staleSession)
+    void AddRecipient(bool staleSession, uint8 subgroup = 0)
     {
         _recipient = CreateTestPlayer(920036, "SupportRecipient");
         _recipient->SetUInt32Value(UNIT_FIELD_DISPLAYID, Display);
@@ -407,7 +420,9 @@ protected:
         _recipient->SetHealth(100);
         _recipient->SetMaxPower(POWER_MANA, 100);
         _recipient->SetPower(POWER_MANA, 10);
-        _recipient->SetGroup(_group.get(), 0);
+        if (subgroup)
+            _group->MarkRaid();
+        _recipient->SetGroup(_group.get(), subgroup);
         ObjectAccessor::AddObject(_recipient);
         _recipient->GetMapRef().link(GetTestMap(), _recipient);
         auto& store = GroupRosterStore::Instance();
@@ -415,9 +430,9 @@ protected:
         auto roster = store.Snapshot(_group->GetGUID().GetRawValue(), now);
         ASSERT_TRUE(roster);
         auto expected = roster->Revision;
-        roster->Members.push_back({_recipient->GetGUID().GetRawValue(),
-                                   _recipient->GetSession()->GetSessionEpoch() + (staleSession ? 1 : 0), 0, 0,
-                                   RosterMemberKind::Human});
+        roster->Raid = _group->isRaidGroup();
+        auto const epoch = _recipient->GetSession()->GetSessionEpoch() + (staleSession ? 1 : 0);
+        roster->Members.push_back({_recipient->GetGUID().GetRawValue(), epoch, subgroup, 0, RosterMemberKind::Human});
         ASSERT_TRUE(store.Publish(*roster, expected, now));
         GroupSupportMgr::Instance().DestroyMap(GetTestMap());
         GroupSupportMgr::Instance().UpdateMap(GetTestMap());
@@ -1125,13 +1140,139 @@ protected:
 
     void TearDown() override
     {
+        if (_recipient)
+        {
+            _recipient->InterruptNonMeleeSpells(true);
+            _recipient->m_Events.KillAllEvents(true);
+            _recipient->RemoveAllAuras();
+        }
+        if (_humanSpell)
+            sSpellMgr->SetSpellInfoForTest(_humanSpell, nullptr);
         PlayerbotSupportChannelEffectTest::TearDown();
         _nativeObserver.reset();
         ChannelEffectHook::NativeObservation = false;
     }
 
+    void CheckHumanChannel(uint32 spell, uint8 subgroup, AbilityFamily planned, bool shouldYield)
+    {
+        ASSERT_NO_FATAL_FAILURE(AddRecipient(false, subgroup));
+        ASSERT_FALSE(sPlayerbotsMgr.GetLifecycleAI(_recipient));
+        _recipient->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        _recipient->SetPhaseMask(1, false);
+        _bot->SetPhaseMask(1, false);
+        _recipient->SetLevel(80);
+        _recipient->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+        if (spell != Root)
+        {
+            // Only exercise the native channel lifetime. No simulated heal or mana delivery.
+            ASSERT_FALSE(sSpellMgr->GetSpellInfo(spell));
+            auto* info = SpellInfoBuilder()
+                             .WithId(spell)
+                             .WithAttributesEx(SPELL_ATTR1_IS_CHANNELED)
+                             .WithEffect(0, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_DUMMY)
+                             .WithEffectImplicitTargets(0, TARGET_UNIT_CASTER)
+                             .Build();
+            info->DurationEntry = &_duration;
+            sSpellMgr->SetSpellInfoForTest(spell, info);
+            _humanSpell = spell;
+        }
+        ASSERT_TRUE(_recipient->addSpell(spell, SPEC_MASK_ALL, true));
+        auto now = MonotonicNow();
+        auto roster = GroupRosterStore::Instance().Snapshot(_ledger->Context().GroupGuid, now);
+        ASSERT_TRUE(roster);
+        ASSERT_EQ(_recipient->GetSubGroup(), subgroup);
+        std::array<Player*, 2> members{_bot, _recipient};
+        std::array<std::uint64_t, 1> targets{_bot->GetGUID().GetRawValue()};
+        SupportTask task;
+        task.Token = {_ledger->Context(),
+                      _ai->GetSupportState().Identity(),
+                      1,
+                      1,
+                      _ai->GetSupportState().ControlEpoch(),
+                      _ai->GetSupportState().SpatialEpoch()};
+        task.Family = planned;
+        task.CastWindow = {now, now + 1000};
+        task.EffectWindow = {now, now + 1200};
+        auto claim = ChannelOrder(roster->GroupGuid, planned, _bot->GetSubGroup(), task.CastWindow, 200);
+        ASSERT_TRUE(claim);
+        ASSERT_TRUE(CanScheduleChannel(*_bot, *roster, *claim, targets, now));
+        // A scheduled pulse cannot claim the healer's original recipients
+        // after movement puts them beyond the spell's actual footprint.
+        auto before = _recipient->GetPosition();
+        std::array<std::uint64_t, 1> other{_recipient->GetGUID().GetRawValue()};
+        _recipient->Relocate(_bot->GetPositionX() + (planned == AbilityFamily::Tranquility ? 31.0f : 41.0f),
+                             _bot->GetPositionY(), _bot->GetPositionZ());
+        EXPECT_FALSE(CanScheduleChannel(*_bot, *roster, *claim, other, now));
+        _recipient->Relocate(before);
+        if (planned == AbilityFamily::Tranquility && subgroup)
+        {
+            std::array<std::uint64_t, 1> foreign{_recipient->GetGUID().GetRawValue()};
+            EXPECT_FALSE(CanScheduleChannel(*_bot, *roster, *claim, foreign, now));
+        }
+        task.Claims.push_back(*claim);
+        ASSERT_TRUE(_ledger->Reserve(task, now).Allowed);
+        ASSERT_EQ(_recipient->CastSpell(_recipient, spell, false), SPELL_CAST_OK);
+        _recipient->m_Events.Update(1);
+        auto* channel = _recipient->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+        ASSERT_TRUE(channel);
+        ASSERT_EQ(channel->getState(), SPELL_STATE_CASTING);
+        ASSERT_EQ(channel->GetSpellInfo()->Id, spell);
+        auto const initial = channel->GetCastTimeRemaining();
+        ASSERT_GT(initial, 25);
+        ASSERT_LE(initial, 200);
+        _recipient->m_Events.Update(25);
+        channel = _recipient->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+        ASSERT_TRUE(channel);
+        ASSERT_EQ(channel->getState(), SPELL_STATE_CASTING);
+        ASSERT_EQ(channel->GetCastTimeRemaining(), initial - 25);
+
+        auto const end = now + channel->GetCastTimeRemaining();
+        auto boundary = *claim;
+        boundary.Window = {end, end + 200};
+        EXPECT_TRUE(CanScheduleChannel(*_bot, *roster, boundary, targets, now));
+        --boundary.Window.Begin;
+        EXPECT_EQ(CanScheduleChannel(*_bot, *roster, boundary, targets, now), !shouldYield);
+        EXPECT_EQ(CanScheduleChannel(*_bot, *roster, *claim, targets, now), !shouldYield);
+        ReconcileLiveChannels(members, *roster, *_ledger, now);
+        auto const* held = _ledger->Find(task.Token);
+        ASSERT_TRUE(held);
+        EXPECT_EQ(held->AssignmentRevoked, shouldYield);
+        EXPECT_EQ(held->State, shouldYield ? TaskState::Cancelled : TaskState::Reserved);
+        EXPECT_EQ(_ledger->ChannelClaimConflicts(*claim), !shouldYield);
+        ASSERT_EQ(_recipient->GetCurrentSpell(CURRENT_CHANNELED_SPELL), channel);
+        EXPECT_EQ(channel->getState(), SPELL_STATE_CASTING);
+        _recipient->InterruptNonMeleeSpells(true);
+        EXPECT_TRUE(CanScheduleChannel(*_bot, *roster, *claim, targets, now));
+    }
+
+    uint32 _humanSpell = 0;
     std::unique_ptr<ScopedPlayerbotSpellObserver> _nativeObserver;
 };
+
+TEST_F(PlayerbotNativeChannelGuardTest, AHumanDivineHymnTakesOverHealingAcrossRaidSubgroups)
+{
+    CheckHumanChannel(Root, 1, AbilityFamily::Tranquility, true);
+}
+
+TEST_F(PlayerbotNativeChannelGuardTest, AHumanTranquilityTakesOverItsOwnParty)
+{
+    CheckHumanChannel(48447, 0, AbilityFamily::Tranquility, true);
+}
+
+TEST_F(PlayerbotNativeChannelGuardTest, AHumanTranquilityLeavesTheOtherPartyFree)
+{
+    CheckHumanChannel(48447, 1, AbilityFamily::Tranquility, false);
+}
+
+TEST_F(PlayerbotNativeChannelGuardTest, AHumanManaHymnTakesOverManaAcrossRaidSubgroups)
+{
+    CheckHumanChannel(64901, 1, AbilityFamily::HymnOfHope, true);
+}
+
+TEST_F(PlayerbotNativeChannelGuardTest, AHumanManaHymnLeavesRaidHealingFree)
+{
+    CheckHumanChannel(64901, 1, AbilityFamily::DivineHymn, false);
+}
 
 TEST_F(PlayerbotNativeChannelGuardTest, AssignedChannelUsesTheRegisteredRootSourceAndEffectiveHealHooks)
 {

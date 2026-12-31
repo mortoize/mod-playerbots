@@ -1,0 +1,176 @@
+"""Read-only UK forge measurements. Never feeds discovery or changes test status.
+
+Sources: PveNativeWorldGameplayTest::CheckNativeOwnedForgeCombat, NativeCombatPacketCapture,
+PveEntranceMuster::ObserveForgeContact and the paired combat_packets wire decoder.
+An authorized planning sample near a real hit is a correlation, not an execution receipt.
+"""
+import argparse
+import csv
+import hashlib
+import json
+from pathlib import Path
+
+from combat_packets import read_capture
+
+
+DAMAGE = {'melee_damage', 'spell_damage', 'periodic_damage'}
+LIMITS = ('One tank-visible stream, configured L80 team after L68 normal UK admission. '
+          'Not live L80 eligibility, heroic evidence, a full-run result or an authority source. '
+          'Hit-to-observed-death time excludes pre-hit travel. HP and mana minima are samples. '
+          'Missing packets, failed pulls and unsampled actions are not zero capability.')
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def cohort(inputs):
+    roles, levels, classes, learned = {}, {}, {}, set()
+    for row in inputs:
+        if row['context'] != 'configured_group':
+            continue
+        actor = int(row['actor'])
+        cls = int(row['class'])
+        require(actor > 0 and classes.setdefault(actor, cls) == cls, 'changed class')
+        if row['category'] == 'actor' and row['key'] in ('level', 'candidate_role'):
+            values = levels if row['key'] == 'level' else roles
+            require(actor not in values, 'ambiguous actor')
+            values[actor] = int(row['value'])
+        if row['category'] == 'known_spell' and row['key'] == 'known' and row['value'] == '1':
+            learned.add((actor, int(row['index'])))
+    require(roles.keys() == levels.keys() == classes.keys() and set(levels.values()) == {80},
+            'incomplete L80 inputs')
+    require(sorted((r, classes[a]) for a, r in roles.items()) ==
+            [(1, 1), (2, 5), (3, 8), (3, 8), (3, 8)], 'different configured party')
+    tank, = [a for a in roles if roles[a] == 1]
+    require((tank, 57755) in learned and all((a, 42842) in learned for a in roles if roles[a] == 3),
+            'unmatched spell inputs')
+    return roles, tank
+
+
+def properties(row):
+    return dict(item.split('=', 1) for item in row['info'].split(',') if '=' in item)
+
+
+def match(rows, events, roles, tank):
+    """Match only complete quiet-bounded packs to one observed stationary tank opening."""
+    require({int(row['guid']) for row in rows if row['event'] == 'player'} == roles.keys(), 'different roster')
+    require(all(event['recipient'] == tank for event in events), 'different visibility recipient')
+    result, omitted = [], []
+    offset, previous = 0, -1
+    seen, spawns_seen = set(), set()
+    for index, boundary in enumerate(rows):
+        if boundary['event'] != 'pack-cleared':
+            continue
+        part = rows[offset:index]
+        offset = index + 1
+        quiet = int(boundary['ms'])
+        require(quiet > previous and int(boundary['guid']) == tank, 'invalid quiet boundary')
+        contacts = [r for r in part if r['event'] == 'engaged']
+        enemies = {}
+        for r in contacts:
+            guid, spawn = int(r['guid']), int(r['spawn'])
+            expected = 24078 if spawn <= 125902 else 24079 if spawn <= 125905 else 24080
+            require(guid > 0 and guid not in roles and 125894 <= spawn <= 125910 and
+                    int(r['entry']) == expected and enemies.setdefault(guid, spawn) == spawn, 'foreign source')
+        deaths = [r for r in part if r['event'] == 'death']
+        require(enemies and len(deaths) == len(enemies) == len(set(enemies.values())) and
+                {int(r['guid']): int(r['spawn']) for r in deaths if int(r['health']) == 0} == enemies and
+                seen.isdisjoint(enemies) and spawns_seen.isdisjoint(enemies.values()), 'ambiguous source lifecycle')
+        seen.update(enemies)
+        spawns_seen.update(enemies.values())
+        first = min(int(r['ms']) for r in contacts)
+        death = max(int(r['ms']) for r in deaths)
+        require(previous < first <= death <= quiet - 1000, 'inconsistent encounter times')
+        start, previous = previous, quiet
+        summary = dict(pack=int(boundary['info']), spawns=sorted(enemies.values()))
+        throws = [e for e in events if start < e['milliseconds'] <= death and e['source'] == tank
+                  and e['target'] in enemies and e['kind'] == 'spell_damage' and e['spell'] == 57755 and e['amount'] > 0]
+        if len(throws) != 1 or abs(throws[0]['milliseconds'] - first) > 250:
+            omitted.append(dict(**summary, reason='no unique opening hit near first contact'))
+            continue
+        hit = throws[0]
+        plans = []
+        for r in part:
+            ms = int(r['ms'])
+            if r['event'] != 'route' or int(r['guid']) != tank or not 0 <= hit['milliseconds'] - ms <= 1000:
+                continue
+            plan = properties(r)
+            if (plan.get('step') != 'heroic-throw' or plan.get('authorized') != '1' or
+                    plan.get('frame') != '1' or plan.get('progress') != '1' or int(plan.get('task', 0)) <= 0):
+                continue
+            plans.append((ms, plan))
+        if not plans or len({p['task'] for _, p in plans}) != 1:
+            omitted.append(dict(**summary, reason='no unambiguous recent authorized task'))
+            continue
+        sampled, plan = plans[-1]
+        if (int(plan['blocker']) != hit['target'] or
+                sorted(int(x) for x in plan['spawns'].split('/') if x) != summary['spawns'] or
+                not 0 < int(plan['horizon']) <= 120000):
+            omitted.append(dict(**summary, reason='different forecast or assistance group'))
+            continue
+        begin = min(first, hit['milliseconds'])
+        packets = [e for e in events if begin <= e['milliseconds'] <= death]
+        players = {}
+        for actor, role in sorted(roles.items()):
+            samples = [r for r in part if r['event'] == 'player' and int(r['guid']) == actor and
+                       begin <= int(r['ms']) <= death]
+            if not samples or any(int(r['health']) <= 0 for r in samples):
+                break
+            bolts = [e for e in packets if role == 3 and e['kind'] == 'spell_damage' and e['source'] == actor
+                     and e['target'] in enemies and e['spell'] == 42842 and e['amount'] > 0]
+            heals = [e for e in packets if role == 2 and e['source'] == actor and e['target'] == tank and
+                     e['kind'] in {'spell_heal', 'periodic_heal'}]
+            incoming = [e for e in packets if e['target'] == actor and e['source'] in enemies and e['kind'] in DAMAGE]
+            players[str(actor)] = dict(role=role, samples=len(samples),
+                minimum_health=min(int(r['health']) for r in samples),
+                minimum_mana=min(int(r['mana']) for r in samples) if role != 1 else None,
+                incoming_logged=sum(e['amount'] for e in incoming),
+                frostbolt_hits=len(bolts) if role == 3 else None,
+                frostbolt_logged=sum(e['amount'] for e in bolts) if role == 3 else None,
+                effective_healing_on_tank=sum(e['effective'] for e in heals) if heals else None,
+                healing_events_on_tank=len(heals) if role == 2 else None)
+        if len(players) != 5:
+            omitted.append(dict(**summary, reason='incomplete living cohort samples'))
+            continue
+        result.append(dict(**summary, task=int(plan['task']), sample_ms=sampled, hit_ms=hit['milliseconds'],
+                           target=hit['target'], target_spawn=enemies[hit['target']], observed_death_ms=death,
+                           forecast_ms=int(plan['horizon']), hit_to_last_death_ms=death - hit['milliseconds'],
+                           planned_heals=int(plan['heals']), actors=players))
+    return dict(matched=result, unmatched=omitted,
+                unfinished_contacts=any(row['event'] == 'engaged' for row in rows[offset:]), limits=LIMITS)
+
+
+def observe(run, report):
+    require(report.get('native_controller_rdf_owned_forge_combat_requested') is True and
+            report.get('live_sql') is False and report.get('live_deployment') is False, 'not isolated forge fixture')
+    capture = run / 'forge-combat-packets.tsv'
+    meta = Path(str(capture) + '.json')
+    actors = run / 'native-capacity-inputs.tsv'
+    combat = run / 'forge-combat.tsv'
+    paths = (capture, meta, actors, combat)
+    for path in paths:
+        require(path.is_file() and 0 < path.stat().st_size <= 64 * 1024 * 1024, 'missing or oversized ' + path.name)
+    metadata = json.loads(meta.read_text())
+    require(metadata['format'] == 'pve-native-packets-v1' and metadata['complete_write'] is True and
+            metadata['truncated'] is False, 'incomplete native stream')
+    with actors.open() as stream:
+        roles, tank = cohort(csv.DictReader(stream, delimiter='\t'))
+    events = read_capture(capture)
+    require(events and len(events) == metadata['packets'] and metadata['recipient_guid'] == tank,
+            'incomplete or foreign packets')
+    with capture.open() as stream:
+        size = sum(len(bytes.fromhex(line.split('\t')[-1])) for line in stream if line.strip() and not line.startswith('#'))
+    require(size == metadata['payload_bytes'], 'packet byte mismatch')
+    with combat.open() as stream:
+        result = match(list(csv.DictReader(stream, delimiter='\t')), events, roles, tank)
+    return dict(**result, module=report['module_commit'], core=report['core'], binary=report['binary_sha256'],
+                sha256={path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in paths})
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('run', type=Path)
+    folder = parser.parse_args().run
+    print(json.dumps(observe(folder, json.loads((folder / 'receipt.json').read_text())), indent=2))

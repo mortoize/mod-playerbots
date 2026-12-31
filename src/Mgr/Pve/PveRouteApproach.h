@@ -81,8 +81,11 @@ struct PveRouteCapture
 {
     std::optional<PveRunMapReadiness> Report;
     std::vector<PveReadinessSnapshot> Members;
+    std::optional<PveEntranceMusterObservation> GalleryThrow;
+    std::uint64_t GalleryTarget = 0;
     std::optional<PveUkDrakeContact> Drake;
     std::optional<OnyxiaWarder::Decision> Warder;
+    std::optional<PveEntranceMusterObservation> WarderThrow;
 };
 
 // Full current native pull assessment plus exact tank-only geometry. No movement is dispatched.

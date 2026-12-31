@@ -5,10 +5,12 @@
  */
 
 #include "NexMultipliers.h"
+
 #include "ChooseTargetActions.h"
 #include "GenericSpellActions.h"
 #include "MovementActions.h"
 #include "NexActions.h"
+#include "NexRift.h"
 #include "NexTriggers.h"
 #include "Playerbots.h"
 #include "ThreatHelpers.h"
@@ -71,14 +73,8 @@ float TelestraMultiplier::GetValue(Action* action)
 
 float AnomalusMultiplier::GetValue(Action* action)
 {
-    Unit* boss = FindThreatTarget(bot, "anomalus");
-    if (boss && boss->HasAura(BUFF_RIFT_SHIELD))
-    {
-        if (dynamic_cast<DpsAssistAction*>(action))
-        {
-            return 0.0f;
-        }
-    }
+    if (dynamic_cast<DpsAssistAction*>(action) && NexRift::Select(*botAI))
+        return 0.0f;
     return 1.0f;
 }
 

@@ -32,6 +32,7 @@
 #include "PlayerbotMgr.h"
 #include "PveCombatStrategyConstraints.h"
 #include "PveMusterClearance.h"
+#include "PveNexusSpheres.h"
 #include "PveNpcCombatInput.h"
 #include "PveOnyxiaRoute.h"
 #include "PveOnyxiaWarderContact.h"
@@ -44,6 +45,7 @@
 #include "PveRunMapRuntime.h"
 #include "PveUkFirstFloor.h"
 #include "PveUkForgeDamage.h"
+#include "PveUkGallery.h"
 #include "PveUkHallProgress.h"
 #include "PveUkPrince.h"
 #include "SmartAI.h"
@@ -143,6 +145,7 @@ struct Clearance
     bool ForgeMotion = false;
     bool Regroup = false;
     bool ForgeExit = false;
+    std::uint64_t FrozenBoss = 0;
     std::size_t Visited = 0;
     bool Blocked = false;
     bool Unknown = false;
@@ -183,6 +186,11 @@ struct Clearance
                 return;
             }
             auto* creature = unit->ToCreature();
+            if (FrozenBoss && creature && Observer.GetMapId() == 576 &&
+                creature->GetGUID().GetRawValue() == FrozenBoss && creature->GetEntry() == 26723 &&
+                creature->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE) && creature->HasAura(47854) &&
+                !creature->IsInCombat() && !creature->GetVictim() && creature->IsStopped())
+                return;
             bool entryNpc = creature && IsPveCurrentUkEntryQuestGiver(Observer, *creature);
             // The original fixed entry NPC may be faction-hostile while its actual native
             // reaction is passive. Its unscripted, unowned, idle metadata is checked above.
@@ -239,6 +247,13 @@ struct Clearance
         }
         else if (object.GetTypeId() == TYPEID_DYNAMICOBJECT)
             Stop("native-persistent-effect", object);
+        else if (auto* sphere = object.ToGameObject();
+                 FrozenBoss && sphere && Observer.GetMapId() == 576 && sphere->GetGoType() == GAMEOBJECT_TYPE_GOOBER &&
+                 sphere->GetSpawnId() >= 65547 && sphere->GetSpawnId() <= 65549 &&
+                 sphere->GetEntry() == 188526 + (sphere->GetSpawnId() - 65547) && sphere->GetGameObjectData() &&
+                 sphere->GetGameObjectData()->dbData && !sphere->GetOwnerGUID() && sphere->GetGOInfo() &&
+                 sphere->GetGOInfo()->AIName == "SmartGameObjectAI")
+            return;
         else if (auto* go = object.ToGameObject(); go && distance <= 15.0)
             switch (go->GetGoType())
             {
@@ -284,7 +299,7 @@ struct Clearance
 
 bool Clear(Player& player, PveGroundPathObservation const& path, std::uint64_t group,
            PveRouteApproachDiagnostic* diagnostic, std::span<std::uint64_t const> intendedGuards = {},
-           bool forgeMotion = false, bool regroup = false, bool forgeExit = false)
+           bool forgeMotion = false, bool regroup = false, bool forgeExit = false, std::uint64_t frozenBoss = 0)
 {
     auto fail = [&](std::string_view reason, std::uint64_t blocker = 0)
     {
@@ -316,7 +331,7 @@ bool Clear(Player& player, PveGroundPathObservation const& path, std::uint64_t g
             DistanceToPath({trigger->x, trigger->y, trigger->z}, path) <= radius + 3.0)
             return fail("scripted-area-trigger");
     }
-    Clearance clearance{player, path, group, intendedGuards, forgeMotion, regroup, forgeExit};
+    Clearance clearance{player, path, group, intendedGuards, forgeMotion, regroup, forgeExit, frozenBoss};
     Cell::VisitObjects(path.Start[0], path.Start[1], map, clearance, 80.0f);
     if (clearance.Blocked || clearance.Unknown)
         return fail(clearance.Reason, clearance.Blocker);
@@ -983,6 +998,257 @@ struct DrakeAssistScan
     {
     }
 };
+
+// Paired smart_scripts 24084/0, Spell.dbc 42702 and Creature::CallAssistance.
+// No summoned, scripted or modified variant may inherit this normal-only model.
+bool GalleryGhoulEvents(Creature& unit)
+{
+    auto* ai = dynamic_cast<SmartAI*>(unit.AI());
+    auto const* script = ai ? ai->GetScript() : nullptr;
+    auto const* data = unit.GetCreatureData();
+    if (!data || unit.GetScriptId() || !script || script->GetEvents().size() != 1 ||
+        !unit.HasReactState(REACT_AGGRESSIVE) || unit.HasOffhandWeaponForAttack() || !unit.GetAppliedAuras().empty() ||
+        unit.m_CombatDistance != 0 || data->movementType != IDLE_MOTION_TYPE ||
+        unit.GetDefaultMovementType() != IDLE_MOTION_TYPE || data->wander_distance != 0 ||
+        unit.GetWanderDistance() != 0 || unit.GetMotionMaster()->empty() ||
+        unit.GetMotionMaster()->GetCurrentMovementGeneratorType() != IDLE_MOTION_TYPE || !unit.movespline ||
+        !unit.movespline->Finalized())
+        return false;
+    auto const& row = script->GetEvents().front();
+    auto const& event = row.event;
+    auto const& timer = event.minMaxRepeat;
+    auto const& action = row.action;
+    if (row.entryOrGuid != 24084 || row.source_type != SMART_SCRIPT_TYPE_CREATURE || row.link || row.event_id ||
+        event.type != SMART_EVENT_UPDATE_IC || event.event_phase_mask || event.event_flags != 6 ||
+        event.event_chance != 100 || timer.min != 1000 || timer.max != 2000 || timer.repeatMin != 8000 ||
+        timer.repeatMax != 12000 || timer.rangeMin || timer.rangeMax || action.type != SMART_ACTION_CAST ||
+        action.cast.spell != 42702 || action.cast.castFlags != SMARTCAST_INTERRUPT_PREVIOUS ||
+        action.cast.triggerFlags || action.cast.targetsLimit || action.raw.param5 || action.raw.param6 ||
+        row.target.type != SMART_TARGET_VICTIM || row.target.raw.param1 || row.target.raw.param2 ||
+        row.target.raw.param3 || row.target.raw.param4 || row.target.x || row.target.y || row.target.z || row.target.o)
+        return false;
+    auto const* info = sSpellMgr->GetSpellInfo(42702);
+    auto scripts = sObjectMgr->GetSpellScriptsBounds(42702);
+    return info && scripts.first == scripts.second && sSpellMgr->GetSpellIdForDifficulty(42702, &unit) == 42702 &&
+           info->GetDuration() == 10000 && info->Effects[0].IsEffect(SPELL_EFFECT_APPLY_AURA) &&
+           info->Effects[0].ApplyAuraName == SPELL_AURA_MOD_STAT && info->Effects[0].MiscValue == STAT_STRENGTH &&
+           info->Effects[0].BasePoints == -101 && info->Effects[1].IsEffect(SPELL_EFFECT_APPLY_AURA) &&
+           info->Effects[1].ApplyAuraName == SPELL_AURA_MOD_DECREASE_SPEED && info->Effects[1].BasePoints == -31 &&
+           !info->Effects[2].Effect;
+}
+
+bool GalleryPatrolSafe(Map& map, Creature& ghoul, std::span<Player* const> party, std::uint32_t phase, float assist,
+                       std::uint32_t horizon)
+{
+    auto now = MonotonicNow();
+    auto reserve = 2 + (horizon + PveUkOpeningPartyEstimate{}.ApproachAllowanceMs + 999) / 1000;
+    Creature* overseer = nullptr;
+    for (auto const& row : PveUkHallSources())
+    {
+        if (!IsPveUkGalleryGhoul(row.Source.Entry, row.Source.Spawn) && row.Source.Spawn != 125974)
+            continue;
+        auto [first, last] = map.GetCreatureBySpawnIdStore().equal_range(row.Source.Spawn);
+        auto* unit = first != last ? first->second : nullptr;
+        if (first != last && (!unit || std::next(first) != last || unit->FindMap() != &map ||
+                              !(unit->GetPhaseMask() & phase) || unit->GetEntry() != row.Source.Entry))
+            return false;
+        if (!unit || !unit->IsAlive())
+        {
+            auto respawn = FirstFloorRespawn(map, row.Source, unit, phase, now);
+            if (!respawn || respawn->RespawnAtSeconds <= respawn->NativeNowSeconds ||
+                respawn->RespawnAtSeconds - respawn->NativeNowSeconds <= reserve)
+                return false;
+            continue;
+        }
+        if (unit->GetSpawnId() == 125974)
+            overseer = unit;
+        else if (!unit->IsStopped() || !unit->movespline || !unit->movespline->Finalized() ||
+                 unit->GetDefaultMovementType() != IDLE_MOTION_TYPE || unit->GetWanderDistance() != 0 ||
+                 unit->GetExactDist(row.Home[0], row.Home[1], row.Home[2]) > 0.1f)
+            return false;
+    }
+    if (!overseer)
+        return true;
+    auto const* path = sWaypointMgr->GetPath(1259740);
+    if (!path || path->Id != 1259740 || overseer->GetWaypointPath() != path->Id ||
+        path->Nodes.size() != PveUkOverseerRoute.size() - 1 || overseer->GetFormation() ||
+        overseer->GetDefaultMovementType() != WAYPOINT_MOTION_TYPE || overseer->GetMotionMaster()->empty() ||
+        overseer->GetMotionMaster()->GetCurrentMovementGeneratorType() != WAYPOINT_MOTION_TYPE ||
+        PveUkGalleryOutsidePatrol(overseer->GetPositionX(), overseer->GetPositionY(), 1.0f))
+        return false;
+    for (std::size_t i = 0; i < path->Nodes.size(); ++i)
+    {
+        auto const& node = path->Nodes[i];
+        auto const& expected = PveUkOverseerRoute[i + 1];
+        auto deviation = std::hypot(node.X - expected[0], node.Y - expected[1], node.Z - expected[2]);
+        if (node.Id != i + 1 || node.EventId || node.Velocity != 0 || node.Delay || node.SmoothTransition ||
+            node.MoveType != WAYPOINT_MOVE_TYPE_WALK || !node.SplinePoints.empty() || !std::isfinite(deviation) ||
+            deviation > 0.1f)
+            return false;
+    }
+    if (!PveUkGalleryOutsidePatrol(ghoul.GetPositionX(), ghoul.GetPositionY(),
+                                   assist + ghoul.GetCombatReach() + overseer->GetCombatReach() + 2.0f))
+        return false;
+    for (auto* player : party)
+    {
+        float aggro = overseer->GetAggroRange(player), distance = overseer->GetAttackDistance(player);
+        auto margin = std::max(aggro, distance) + player->GetCombatReach() + overseer->GetCombatReach() + 2.0f;
+        if (!std::isfinite(aggro) || !std::isfinite(distance) || aggro < 0 || distance < 0 ||
+            !PveUkGalleryOutsidePatrol(player->GetPositionX(), player->GetPositionY(), margin))
+            return false;
+    }
+    return true;
+}
+
+std::optional<PveEntranceMusterObservation> ObserveGalleryThrow(Map& map, PveStagedRunFrame const& frame,
+                                                                PveRouteCapture const& capture,
+                                                                std::span<Player* const> party, Player& tank,
+                                                                PveUkHallProgress const& hall)
+{
+    auto now = MonotonicNow();
+    auto const& report = capture.Report;
+    if (!report || frame.ProfileId != 574 || frame.ProfileVersion != 1 || !frame.IsCurrent(now) ||
+        frame.Difficulty != DUNGEON_DIFFICULTY_NORMAL || map.GetDifficulty() != frame.Difficulty ||
+        report->Publication != frame.Publication || report->Control != frame.Control ||
+        report->Cohesion != Readiness::Ready || report->OpeningActorControl != Readiness::Ready ||
+        report->Encounter.State != PveObjectiveState::Pending || report->Encounter.Goal != 2 ||
+        report->Encounter.InProgress || !report->SampledAt || now < report->SampledAt ||
+        now - report->SampledAt > 250 || party.size() != 5 || report->Members.size() != 5 ||
+        capture.Members.size() != 5 || frame.Members.size() != 5 || !tank.IsStopped() ||
+        tank.getClass() != CLASS_WARRIOR || !PlayerbotAI::IsTank(&tank) ||
+        !PveUkGalleryContact(hall, tank.GetGUID().GetRawValue(), frame.Instance, now))
+        return std::nullopt;
+    auto const& contact = hall.Blockers.front();
+    auto* target = map.GetCreature(ObjectGuid(contact.Guid));
+    if (!target || target->GetEntry() != contact.Source.Entry || target->GetSpawnId() != contact.Source.Spawn ||
+        !GalleryGhoulEvents(*target) || tank.IsWithinMeleeRange(target) || !tank.IsValidAttackTarget(target) ||
+        !target->isTargetableForAttack(true, &tank) || !tank.IsWithinLOSInMap(target))
+        return std::nullopt;
+
+    auto ready = [](Player& player, SpellInfo const* info)
+    {
+        return info && player.HasActiveSpell(info->Id) && player.GetSpellHistory()->IsReady(info) &&
+               !player.GetSpellHistory()->HasGlobalCooldown(info);
+    };
+    auto const* opening = sSpellMgr->GetSpellInfo(PveHeroicThrow);
+    if (!ready(tank, opening) || !ready(tank, sSpellMgr->GetSpellInfo(355)))
+        return std::nullopt;
+    auto range = ObserveSupportSpellMaximumRange(tank, *target, *opening);
+    if (!range || *range <= 0.5f || !tank.IsWithinCombatRange(target, *range - 0.5f))
+        return std::nullopt;
+
+    auto radius = sWorld->getFloatConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_RADIUS);
+    if (!std::isfinite(radius) || radius < 0 || radius > 100)
+        return std::nullopt;
+    if (radius > 0)
+    {
+        for (auto dx : {-radius, radius})
+            for (auto dy : {-radius, radius})
+                if (!map.IsGridLoaded(target->GetPositionX() + dx, target->GetPositionY() + dy))
+                    return std::nullopt;
+        DrakeAssistScan scan{Acore::AnyAssistCreatureInRangeCheck(target, &tank, radius), *target, {}};
+        Cell::VisitObjects(target, scan, radius);
+        if (scan.Unknown || !scan.Helpers.empty())
+            return std::nullopt;
+    }
+
+    auto phase = target->GetPhaseMask();
+    for (std::size_t i = 0; i < party.size(); ++i)
+    {
+        auto* player = party[i];
+        auto const& member = frame.Members[i];
+        auto* ai = player ? sPlayerbotsMgr.GetLifecycleAI(player) : nullptr;
+        if (!ai || ai->GetMaster() || !ai->HasStrategy("wotlk-uk", BOT_STATE_COMBAT) ||
+            WaitForAttackStrategy::ShouldWait(ai) || member.Actor.Ticket.Actor.Human ||
+            !ForgeMemberReady(*player, member, report->Members[i], capture.Members[i]) ||
+            (member.Role == Role::Tank) != (player == &tank) || !player->IsStopped() || player->GetPetGUID() ||
+            !player->m_Controlled.empty() || target->CanStartAttack(player) || !player->GetMaxHealth() ||
+            std::uint64_t{player->GetHealth()} * 10 < std::uint64_t{player->GetMaxHealth()} * 9)
+            return std::nullopt;
+        phase &= player->GetPhaseMask();
+        PveGroundPathObservation fixed;
+        fixed.Start = {player->GetPositionX(), player->GetPositionY(), player->GetPositionZ()};
+        fixed.Points = {fixed.Start};
+        if (!WithinPveUkHall(fixed.Start) || !Clear(*player, fixed, frame.Group, nullptr))
+            return std::nullopt;
+    }
+    if (!phase)
+        return std::nullopt;
+    // Confirm a native ground connection; this path is never dispatched.
+    auto path = ObservePveGroundPath(tank, {target->GetPositionX(), target->GetPositionY(), target->GetPositionZ()});
+    if (!path || path->Length <= 1 || path->Length > 40 ||
+        !std::all_of(path->Points.begin(), path->Points.end(), WithinPveUkHall))
+        return std::nullopt;
+
+    PveForgeContactEstimate support;
+    support.Damage = ObservePveUkGalleryDamage(*target, party, capture.Members, phase);
+    if (!support.Damage || support.Damage->State != Readiness::Ready || support.Damage->Damage.size() != 3 ||
+        support.Damage->EnemyHealth != target->GetHealth())
+        return std::nullopt;
+    auto horizon = support.Damage->HorizonMs;
+    auto white = ObservePveNpcBasicMeleeDamageStage(*target, tank);
+    auto swing = ObserveSupportAttackInterval(*target, BASE_ATTACK);
+    support.Healing = ForecastPveUkForgeHealing(*report, frame, MonotonicNow(), horizon);
+    if (!white || !swing || !support.Healing || !support.Healing->Casts ||
+        support.Healing->Recipient.Guid != tank.GetGUID().GetRawValue() ||
+        !GalleryPatrolSafe(map, *target, party, phase, radius, horizon))
+        return std::nullopt;
+    auto const& heal = *support.Healing;
+    auto pressure = [&](auto ms)
+    { return PveUkGhoulPressure(ms, swing->BaseIntervalMs, swing->ResetIntervalMs, white->Maximum); };
+    auto prefix = pressure(std::min(horizon, heal.FirstHealAtMs));
+    auto total = pressure(horizon);
+    if (!prefix || !total)
+        return std::nullopt;
+    auto stationary = hall.Step;
+    stationary.Destination = stationary.Start;
+    stationary.Points = {stationary.Start};
+    stationary.Length = 0;
+    for (std::size_t i = 0; i < party.size(); ++i)
+    {
+        auto& player = *party[i];
+        auto const& member = frame.Members[i];
+        if (&player == &tank)
+            continue;
+        if (!ForgeSupportReady(player, member, tank, *target, support, stationary.Start, stationary))
+            return std::nullopt;
+        if (member.Role == Role::Healer)
+        {
+            if (!PlayerbotAI::IsHeal(&player) || !ready(player, sSpellMgr->GetSpellInfo(heal.Spell)))
+                return std::nullopt;
+        }
+        else
+        {
+            auto const& rows = support.Damage->Damage;
+            auto row = std::find_if(rows.begin(), rows.end(),
+                                    [&](auto const& value) { return value.Caster == member.Actor.Ticket.Actor; });
+            if (row == rows.end() || !ready(player, sSpellMgr->GetSpellInfo(row->LearnedSpell)))
+                return std::nullopt;
+        }
+    }
+
+    auto& store = GroupRosterStore::Instance();
+    auto roster = store.Snapshot(frame.Group, MonotonicNow());
+    if (!roster || ObserveOpeningCooldownSchedule(frame, party, MonotonicNow()) != Readiness::Ready)
+        return std::nullopt;
+    auto end = MonotonicNow();
+    auto sample = std::min(report->SampledAt, hall.Step.SampledAt);
+    if (end < now || end - sample > 250 || !frame.IsCurrent(end) ||
+        !store.IsCurrent(frame.Group, roster->Revision, end, roster->Authority) ||
+        EvaluatePveForgeBudget(tank.GetHealth(), tank.GetMaxHealth(), *prefix, *total, heal.PotentialHealingMinimum,
+                               support.Damage->State, horizon, report->PartyAuraLifetimeMs, end - sample)
+                .State != Readiness::Ready)
+        return std::nullopt;
+    PveEntranceMusterObservation result;
+    result.Source = frame;
+    result.SampledAt = sample;
+    result.RouteGoal = 2;
+    result.OpeningPull = true;
+    result.OpeningRosterAuthority = roster->Authority;
+    result.PullSpell = PveHeroicThrow;
+    result.Members.push_back({heal.Recipient, std::move(stationary)});
+    return result;
+}
 
 // SmartAI event 19 does not require the caster to be engaged. Its native
 // FriendlyMissingBuffInRange checks combat on the prospective invoker.
@@ -2465,8 +2731,8 @@ OnyxiaWarder::Cast WarderCast(Player& actor, Unit& target, SpellInfo const& spel
 
 OnyxiaWarder::Cast WarderBolt(Player& player, Creature& target, PveReadinessSnapshot const& actor)
 {
-    if (actor.Class != CLASS_MAGE || !OnyxiaWarder::Uses(actor.CombatStrategies, 116) ||
-        !player.IsWithinLOSInMap(&target) || !player.HasInArc(float(M_PI), &target))
+    if (actor.Class != CLASS_MAGE || player.getClass() != CLASS_MAGE ||
+        !OnyxiaWarder::Uses(actor.CombatStrategies, 116))
         return {};
     for (auto const& spell : actor.Spells)
     {
@@ -2480,11 +2746,7 @@ OnyxiaWarder::Cast WarderBolt(Player& player, Creature& target, PveReadinessSnap
             target.IsImmunedToSpellEffect(info, 1, &player) ||
             ObservePveUkFrostboltTarget(player, target, *info, actor) != Readiness::Ready)
             continue;
-        auto range = player.GetSpellMaxRangeForTarget(&target, info);
-        auto minimum = player.GetSpellMinRangeForTarget(&target, info);
-        auto distance = player.GetExactDist(&target);
-        if (!std::isfinite(range) || !std::isfinite(minimum) || range <= 0 || minimum < 0 || distance < minimum ||
-            distance > range)
+        if (!OnyxiaWarder::ObserveSpellReach(player, target, *info, false))
             continue;
         auto input = BuildPveCastWorkInput(actor, spell);
         auto done = ObserveSupportMageDamageDoneStage(player, target, *info, 1);
@@ -3047,6 +3309,104 @@ std::optional<PveOnyxiaWarderContact> InspectWarders(Map& map, PveStagedRunFrame
     return out;
 }
 
+std::optional<PveEntranceMusterObservation> ObserveNexusChamber(Map& map, PveStagedRunFrame const& frame,
+                                                                std::optional<std::array<float, 3>> fixed,
+                                                                PveRouteApproachDiagnostic* stop)
+{
+    auto now = MonotonicNow();
+    if (!frame.IsCurrent(now) || frame.ProfileId != 576 || frame.ProfileVersion != 1 || map.GetId() != 576 ||
+        !map.GetInstanceId() || map.GetInstanceId() != frame.Instance || frame.Difficulty > 1 ||
+        frame.Difficulty != map.GetDifficulty() || frame.Members.size() != 5 || map.GetPlayers().getSize() != 5 ||
+        !sPlayerbotAIConfig.AutonomousPveEnabled)
+        return {};
+    std::array<Player*, 5> party{};
+    PlayerbotAI* leader = nullptr;
+    for (auto const& ref : map.GetPlayers())
+    {
+        auto* p = ref.GetSource();
+        if (!p || !p->IsAlive() || p->IsInCombat() || p->GetVictim() || !p->IsStandState() || p->GetTradeData() ||
+            p->IsMounted() || p->IsFalling() || p->IsCrowdControlled() ||
+            !InNexusChamber({p->GetPositionX(), p->GetPositionY(), p->GetPositionZ()}))
+            return {};
+        auto* ai = sPlayerbotsMgr.GetLifecycleAI(p);
+        if (!ai || ai->GetMaster() || ai->GetSupportState().DueIntent())
+            return {};
+        auto id = CapturePveActor(p, ai);
+        auto it = std::find_if(frame.Members.begin(), frame.Members.end(),
+                               [&](auto const& m) { return m.Actor.Ticket.Actor == id; });
+        if (it == frame.Members.end() || id.Human || party[it - frame.Members.begin()])
+            return {};
+        if (it->Role == Role::Tank)
+        {
+            if (leader)
+                return {};
+            leader = ai;
+        }
+        party[it - frame.Members.begin()] = p;
+    }
+    if (!leader || !leader->GetBot())
+        return {};
+    auto& tank = *leader->GetBot();
+    auto owner = PveRunOwnershipStore::Instance().Read(frame.Group, CapturePveActor(&tank, leader), now);
+    if (!owner || (owner->State != PveRunState::Staging && owner->State != PveRunState::Running) ||
+        owner->Control != frame.Control || owner->DatabaseRevision != frame.DatabaseRevision ||
+        owner->ProfileId != 576 || owner->ProfileVersion != 1 || owner->Instance != frame.Instance ||
+        owner->Difficulty != frame.Difficulty || owner->RunAuthority != frame.RunAuthority ||
+        owner->Policy != frame.Policy || owner->GroupAuthority != frame.GroupAuthority)
+        return {};
+    auto goal = ObserveNexusApproach(*leader);
+    if (!goal || !IsNexusSphereRoute(goal->Route))
+        return {};
+    auto destination = goal->Destination;
+    if (fixed)
+        destination = *fixed;
+    else if (goal->InReach)
+        destination = {tank.GetPositionX(), tank.GetPositionY(), tank.GetPositionZ()};
+    else
+    {
+        auto ground = map.GetHeight(tank.GetPhaseMask(), destination[0], destination[1], destination[2] + 1, true, 3);
+        if (!std::isfinite(ground) || std::abs(ground - destination[2]) > 1.5f)
+            return {};
+        destination[2] = ground;
+        auto step = ObservePveLivingRouteStep(tank, destination);
+        if (!step || step->Length > 6 || step->Length <= 1 ||
+            !std::all_of(step->Points.begin(), step->Points.end(), InNexusChamber))
+            return {};
+        destination = step->Destination;
+    }
+    if (!InNexusChamber(destination) || tank.GetExactDist(destination[0], destination[1], destination[2]) > 6.1f)
+        return {};
+    PveEntranceMusterObservation result;
+    result.Source = frame;
+    result.RouteGoal = goal->Route;
+    for (std::size_t i = 0; i < party.size(); ++i)
+    {
+        auto* p = party[i];
+        if (!p || (p != &tank && (p->GetExactDist(&tank) > 12 || !p->IsWithinLOSInMap(&tank))))
+            return {};
+        bool arrived = p->GetExactDist(destination[0], destination[1], destination[2]) <= 1;
+        PveGroundPathObservation path;
+        if (arrived)
+            path.Points.push_back(path.Start = {p->GetPositionX(), p->GetPositionY(), p->GetPositionZ()});
+        else
+        {
+            auto leg = ObservePveGroundPath(*p, destination);
+            if (!leg || leg->Length > 12 || !std::all_of(leg->Points.begin(), leg->Points.end(), InNexusChamber))
+                return {};
+            path = std::move(*leg);
+        }
+        if (!Clear(*p, path, frame.Group, stop, {}, false, false, false, goal->FrozenBoss))
+            return {};
+        if (!arrived)
+            result.Members.push_back({frame.Members[i].Actor.Ticket.Actor, std::move(path)});
+    }
+    result.SampledAt = MonotonicNow();
+    if (result.SampledAt < now || result.SampledAt - now > 250 || !frame.IsCurrent(result.SampledAt) ||
+        !owner->IsCurrent(result.SampledAt))
+        return {};
+    return result;
+}
+
 std::optional<PveEntranceMusterObservation> ObserveOnyxiaStage(Map& map, PveStagedRunFrame const& frame,
                                                                std::optional<std::array<float, 3>> fixed,
                                                                PveRouteApproachDiagnostic* diagnostic,
@@ -3167,8 +3527,20 @@ std::optional<PveEntranceMusterObservation> ObserveOnyxiaStage(Map& map, PveStag
     }
     if (!IsOnyxiaRouteGoal(result.RouteGoal) || !WithinOnyxiaRoute(destination))
         return std::nullopt;
+    float rear = 0;
+    for (std::size_t i = 0; i < frame.Members.size(); ++i)
+    {
+        if (!players[i])
+            return std::nullopt;
+        float gap = tank->GetExactDist(players[i]);
+        if (!std::isfinite(gap))
+            return std::nullopt;
+        rear = std::max(rear, gap);
+    }
     if (fixed)
         destination = *fixed;
+    else if (activeWarder && OnyxiaWarder::RallyAtTank(ObservePveWarderThrow(*tank, *activeWarder).InRange, rear))
+        destination = {tank->GetPositionX(), tank->GetPositionY(), tank->GetPositionZ()};
     else if (auto step = activeWarder ? ObservePveWarderStep(*tank, *activeWarder)
                                       : ObservePveLivingRouteStep(*tank, destination))
         destination = step->Destination;
@@ -3282,12 +3654,62 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
 {
     if (capture)
         *capture = {};
+    if (frame.ProfileId == 576)
+        return ObserveNexusChamber(map, frame, fixedDestination, diagnostic);
     if (frame.ProfileId == 249)
     {
         std::optional<PveOnyxiaWarderContact> contact;
         auto step = ObserveOnyxiaStage(map, frame, fixedDestination, diagnostic, capture ? &contact : nullptr);
+        if (capture)
+        {
+            capture->Warder.reset();
+            capture->WarderThrow.reset();
+        }
         if (capture && contact)
-            capture->Warder = contact->Evaluation;
+        {
+            auto const& sight = *contact;
+            capture->Warder = sight.Evaluation;
+            // Do not start a second tank or walk into an unobserved patrol.
+            auto const tankId = sight.Tanks[0].Guid;
+            bool extra = sight.UnassignedRisk || sight.UnobservedPatrol || !sight.OtherHelpers.empty() ||
+                         !sight.Opening || sight.Opening->Loads[1].Tank;
+            auto* target = map.GetCreature(ObjectGuid(sight.Target));
+            Player* tank = nullptr;
+            for (auto const& ref : map.GetPlayers())
+                if (auto* p = ref.GetSource(); p && p->GetGUID().GetRawValue() == tankId)
+                    tank = p;
+            if (!step && !fixedDestination && tank && target && target->GetEntry() == 12129 &&
+                target->GetSpawnId() == sight.TargetSpawn &&
+                sight.Goal == FirstOnyxiaRouteGoal + sight.TargetSpawn - 12550 && sight.RosterAuthority &&
+                sight.RosterAuthority->load(std::memory_order_acquire))
+            {
+                auto cast = ObservePveWarderThrow(*tank, *target);
+                auto now = MonotonicNow();
+                if (now >= sight.SampledAt && now - sight.SampledAt <= 250 && frame.IsCurrent(now) &&
+                    OnyxiaWarder::SingleOpening(sight.Evaluation, tankId, sight.Target, extra,
+                                                cast.InRange && cast.Available && cast.Facing))
+                {
+                    PveEntranceMusterObservation proposal;
+                    proposal.Source = frame;
+                    proposal.SampledAt = sight.SampledAt;
+                    proposal.RouteGoal = sight.Goal;
+                    proposal.OpeningPull = true;
+                    proposal.PullSpell = PveHeroicThrow;
+                    proposal.OpeningRosterAuthority = sight.RosterAuthority;
+                    PveGroundPathObservation stationary;
+                    stationary.Actor = tankId;
+                    stationary.Map = map.GetId();
+                    stationary.Instance = map.GetInstanceId();
+                    stationary.Phase = tank->GetPhaseMask();
+                    stationary.SampledAt = sight.SampledAt;
+                    stationary.Start =
+                        stationary.Destination = {tank->GetPositionX(), tank->GetPositionY(), tank->GetPositionZ()};
+                    stationary.Points.push_back(stationary.Start);
+                    proposal.Members.push_back({sight.Tanks[0], std::move(stationary)});
+                    capture->WarderThrow = std::move(proposal);
+                }
+            }
+        }
         return step;
     }
     auto fail = [&](std::string_view reason, std::uint64_t actor = 0)
@@ -3500,13 +3922,28 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
     {
         // A replay still belongs to the last observed party step. Once the tank arrives,
         // never advance the others to its next destination or demand clearance beyond it.
-        auto hall = ObservePveUkHallProgress(*tank, diagnostic ? &diagnostic->Ground : nullptr);
+        auto hall = ObservePveUkHallProgress(*tank, diagnostic ? &diagnostic->Ground : nullptr, !fixedDestination);
         if (!hall)
             return fail("duo-native-hall");
         if (!fixedDestination)
         {
             if (!CanStagePveUkHall(*hall, tank->GetGUID().GetRawValue(), frame.Instance, MonotonicNow()))
-                return fail("duo-blocked");
+            {
+                if (capture && !moving)
+                {
+                    capture->GalleryThrow = ObserveGalleryThrow(map, frame, *capture, players, *tank, *hall);
+                    if (capture->GalleryThrow)
+                        capture->GalleryTarget = hall->Blockers.front().Guid;
+                }
+                if (diagnostic)
+                {
+                    diagnostic->Reason = "duo-blocked";
+                    diagnostic->Actor = tank->GetGUID().GetRawValue();
+                    diagnostic->Goal = routeGoal;
+                    diagnostic->Blocker = hall->Blockers.empty() ? 0 : hall->Blockers.front().Guid;
+                }
+                return std::nullopt;
+            }
             center = hall->Step.Destination;
         }
         else

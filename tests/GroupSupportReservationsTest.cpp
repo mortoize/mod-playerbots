@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include "ChannelCoveragePolicy.h"
 #include "HeroismCoveragePolicy.h"
 #include "SupportReservations.h"
 
@@ -38,6 +39,145 @@ ExecutionIntent Assigned(SupportTask const& task)
     return intent;
 }
 }  // namespace
+
+namespace
+{
+SupportTask SharedOrder(AbilityFamily family, unsigned subgroup, std::uint64_t caster, Milliseconds begin = 10000)
+{
+    auto task = MakeTask(caster, caster, begin, begin + 300000);
+    task.Family = family;
+    task.TargetGuid = caster;
+    task.EffectWindow.End = begin + 15000;
+    task.Claims.front().Resource.Value = FindSupportAbility(family)->CanonicalSpell;
+    task.Claims.push_back(*ChannelOrder(TestContext().GroupGuid, family, subgroup, task.CastWindow, 8000));
+    return task;
+}
+}  // namespace
+
+TEST(GroupSupportReservationsTest, AutomaticGroupHealingCountsOnlyReachableRecipientsInScope)
+{
+    using namespace PlayerbotPve;
+    EXPECT_TRUE(ChannelReach(AbilityFamily::Tranquility, 3, 3, 30));
+    EXPECT_FALSE(ChannelReach(AbilityFamily::Tranquility, 3, 2, 1));
+    EXPECT_FALSE(ChannelReach(AbilityFamily::Tranquility, 3, 3, 30.01f));
+    EXPECT_TRUE(ChannelReach(AbilityFamily::DivineHymn, 3, 2, 40));
+    EXPECT_FALSE(ChannelReach(AbilityFamily::DivineHymn, 3, 2, 40.01f));
+    EXPECT_FALSE(ChannelReach(AbilityFamily::DivineHymn, 3, 8, 1));
+    ChannelDemand need;
+    need.Wounded = 1;
+    EXPECT_FALSE(need.Allows(AbilityFamily::Tranquility, true));
+    need.Wounded = 2;
+    EXPECT_TRUE(need.Allows(AbilityFamily::Tranquility, true));
+    EXPECT_TRUE(need.Allows(AbilityFamily::DivineHymn, true));
+}
+
+TEST(GroupSupportReservationsTest, AutomaticManaChannelLeavesUrgentHealingAvailable)
+{
+    using namespace PlayerbotPve;
+    ChannelDemand need;
+    need.Low = 1;
+    EXPECT_TRUE(need.Allows(AbilityFamily::HymnOfHope, true));
+    need.Critical = 1;
+    EXPECT_FALSE(need.Allows(AbilityFamily::HymnOfHope, true));
+    EXPECT_TRUE(need.Allows(AbilityFamily::HymnOfHope, false));
+    need.Critical = 0;
+    need.Low = 2;
+    EXPECT_FALSE(need.Allows(AbilityFamily::HymnOfHope, true));
+}
+
+TEST(GroupSupportReservationsTest, HealingChannelsRespectSubgroupsAndHopeUsesIndependentManaCoverage)
+{
+    auto const group = TestContext().GroupGuid;
+    for (auto id : TranquilitySpellIds)
+        EXPECT_EQ(SupportChannelFamily(id), AbilityFamily::Tranquility);
+    for (auto id : {64844u, 64904u, 44203u, 48445u, 16190u})
+        EXPECT_EQ(SupportChannelFamily(id), AbilityFamily::Unknown);
+
+    EXPECT_FALSE(ChannelOrder(group, AbilityFamily::Tranquility, 8, {1, 2}, 8000));
+    EXPECT_FALSE(ChannelOrder(group, AbilityFamily::Heroism, 1, {1, 2}, 8000));
+    EXPECT_FALSE(ChannelOrder(group, AbilityFamily::HymnOfHope, 1, {1, 2}, 0));
+    EXPECT_FALSE(
+        ChannelOrder(group, AbilityFamily::DivineHymn, 1, {10000, std::numeric_limits<Milliseconds>::max()}, 8000));
+    SupportReservations ledger;
+    ledger.SetContext(TestContext());
+    auto first = SharedOrder(AbilityFamily::Tranquility, 0, 10);
+    auto second = SharedOrder(AbilityFamily::Tranquility, 7, 11);
+    auto hymn = SharedOrder(AbilityFamily::DivineHymn, 2, 12);
+    auto hope = SharedOrder(AbilityFamily::HymnOfHope, 0, 13);
+    ASSERT_TRUE(ledger.Reserve(first, 9000).Allowed);
+    ASSERT_TRUE(ledger.Reserve(second, 9000).Allowed);
+    ASSERT_TRUE(ledger.Reserve(hope, 9000).Allowed);
+    EXPECT_EQ(ledger.Reserve(hymn, 9000).Reason, SupportReason::ResourceReserved);
+    EXPECT_FALSE(ledger.HasResource(hymn.Claims.front().Resource));
+    EXPECT_FALSE(ledger.Reserve(SharedOrder(AbilityFamily::HymnOfHope, 3, 14), 9000).Allowed);
+    EXPECT_FALSE(ledger.Reserve(SharedOrder(AbilityFamily::Tranquility, 0, 15), 9000).Allowed);
+    EXPECT_TRUE(
+        ledger.CheckUsage(second.Claims.back().Resource, {10000, 18000}, Assigned(second), second.Token.Actor, 1, 10000)
+            .Allowed);
+    EXPECT_FALSE(
+        ledger.CheckUsage(hymn.Claims.back().Resource, {10000, 18000}, {}, hymn.Token.Actor, 1, 10000).Allowed);
+    EXPECT_FALSE(SameChannelCoverage(first.Claims.back().Resource, {10, ResourceKind::Channel, 1, 0}));
+    EXPECT_FALSE(SameChannelCoverage(first.Claims.back().Resource, ChannelCoverageKey(group + 1, hymn.Family, 2)));
+}
+
+TEST(GroupSupportReservationsTest, LatestLegalChannelStartProtectsTailButLeavesLaterRotationFree)
+{
+    SupportReservations ledger;
+    ledger.SetContext(TestContext());
+    auto hymn = SharedOrder(AbilityFamily::DivineHymn, 6, 10);
+    ASSERT_TRUE(ledger.Reserve(hymn, 9000).Allowed);
+    auto end = hymn.Claims.back().Window.End;
+    ASSERT_EQ(end, 18999u);
+    EXPECT_FALSE(ledger.Reserve(SharedOrder(AbilityFamily::Tranquility, 0, 11, end - 1), 9000).Allowed);
+    EXPECT_TRUE(ledger.Reserve(SharedOrder(AbilityFamily::Tranquility, 0, 11, end), 9000).Allowed);
+    auto key = ChannelCoverageKey(TestContext().GroupGuid, AbilityFamily::Tranquility, 7);
+    EXPECT_TRUE(ledger.CheckUsage(key, {9000, 10000}, {}, hymn.Token.Actor, 1, 9000).Allowed);
+    EXPECT_FALSE(ledger.CheckUsage(key, {9000, 10001}, {}, hymn.Token.Actor, 1, 9000).Allowed);
+    ledger.Expire(hymn.CastWindow.End);
+    EXPECT_FALSE(ledger.HasResource(hymn.Claims.front().Resource));
+    EXPECT_TRUE(ledger.HasResource(ChannelCoverageKey(TestContext().GroupGuid, AbilityFamily::Tranquility, 0)));
+}
+
+TEST(GroupSupportReservationsTest, LateHumanChannelReleasesOnlyUnspentOverlappingOrders)
+{
+    SupportReservations ledger;
+    ledger.SetContext(TestContext());
+    auto first = SharedOrder(AbilityFamily::Tranquility, 0, 10);
+    auto second = SharedOrder(AbilityFamily::Tranquility, 1, 11);
+    auto prepared = SharedOrder(AbilityFamily::Tranquility, 2, 12);
+    auto casting = SharedOrder(AbilityFamily::Tranquility, 3, 13);
+    auto later = SharedOrder(AbilityFamily::DivineHymn, 2, 14, 22000);
+    auto hope = SharedOrder(AbilityFamily::HymnOfHope, 0, 15);
+    for (auto const& task : {first, second, prepared, casting, later, hope})
+        ASSERT_TRUE(ledger.Reserve(task, 9000).Allowed);
+    ASSERT_TRUE(ledger.RecordPreparation(prepared.Token, 7, 10000));
+    ASSERT_TRUE(ledger.RecordCast(casting.Token, 8, 10000));
+    auto active = ChannelOrder(TestContext().GroupGuid, AbilityFamily::Tranquility, 0, {10100, 10101}, 6700);
+    ASSERT_TRUE(active);
+    std::array affected{first.Token.Actor,   second.Token.Actor, prepared.Token.Actor,
+                        casting.Token.Actor, later.Token.Actor,  hope.Token.Actor};
+    auto stale = first.Token.Actor;
+    ++stale.SessionEpoch;
+    EXPECT_EQ(ledger.YieldUnstartedChannels(*active, {&stale, 1}), 0u);
+    EXPECT_EQ(ledger.YieldUnstartedChannels(*active, affected), 1u);
+    EXPECT_EQ(ledger.YieldUnstartedChannels(*active, affected), 0u);
+    ASSERT_TRUE(ledger.Find(first.Token));
+    EXPECT_EQ(ledger.Find(first.Token)->State, TaskState::Cancelled);
+    EXPECT_FALSE(ledger.Due(first.Token.Actor, 1, 10100));
+    EXPECT_FALSE(ledger.HasResource(first.Claims.front().Resource));
+    EXPECT_TRUE(ledger.Due(second.Token.Actor, 1, 10100));
+    active->Resource = ChannelCoverageKey(TestContext().GroupGuid, AbilityFamily::DivineHymn, 4);
+    EXPECT_EQ(ledger.YieldUnstartedChannels(*active, affected), 1u);
+    EXPECT_FALSE(ledger.Due(second.Token.Actor, 1, 10100));
+    EXPECT_TRUE(ledger.Due(hope.Token.Actor, 1, 10100));
+    EXPECT_TRUE(ledger.Due(later.Token.Actor, 1, 22000));
+    EXPECT_TRUE(ledger.HasResource(prepared.Claims.front().Resource));
+    EXPECT_TRUE(ledger.HasResource(casting.Claims.front().Resource));
+    ASSERT_TRUE(ledger.CancelPreparation(prepared.Token, 7));
+    EXPECT_EQ(ledger.YieldUnstartedChannels(*active, affected), 1u);
+    EXPECT_FALSE(ledger.HasResource(prepared.Claims.front().Resource));
+    EXPECT_EQ(ledger.Find(casting.Token)->CastIncarnation, 8u);
+}
 
 TEST(GroupSupportReservationsTest, BloodlustAndHeroismProtectOneGroupOrderAcrossShamansUntilItsDeadline)
 {

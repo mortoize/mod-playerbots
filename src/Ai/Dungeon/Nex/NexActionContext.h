@@ -20,6 +20,7 @@ public:
         creators["telestra split target"] = &WotlkDungeonNexActionContext::telestra_split_target;
         creators["chaotic rift target"] = &WotlkDungeonNexActionContext::chaotic_rift_target;
         creators["dodge spikes"] = &WotlkDungeonNexActionContext::dodge_spikes;
+        creators["nexus crystal cleanse"] = [](PlayerbotAI* ai) -> Action* { return new NexCrystalCleanseAction(ai); };
         creators["intense cold jump"] = &WotlkDungeonNexActionContext::intense_cold_jump;
     }
 private:

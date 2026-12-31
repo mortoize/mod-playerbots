@@ -9,6 +9,7 @@
 
 #include <map>
 #include <optional>
+#include <span>
 
 #include "GroupSupportModel.h"
 
@@ -73,6 +74,10 @@ public:
                       PulseIdentity const& pulse, Milliseconds now);
 
     bool Finish(TaskToken const& token, Milliseconds now);
+
+    // A native channel displaces overlapping forecasts only before their own native preparation.
+    std::size_t YieldUnstartedChannels(ResourceClaim const& active, std::span<BotIdentity const> affected);
+    bool ChannelClaimConflicts(ResourceClaim const& order, std::uint64_t exceptTask = 0) const;
 
     void InvalidateResource(ResourceKey const& resource, SupportReason reason);
 

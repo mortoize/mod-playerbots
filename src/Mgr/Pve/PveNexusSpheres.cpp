@@ -106,14 +106,16 @@ bool MatchesPveNexusSphere(PveContentObservation const& content, std::uint8_t di
            facts.DirectUseAvailable && facts.InReach;
 }
 
-std::optional<PveNexusSphereObservation> ObservePveNexusSphere(PlayerbotAI& ai)
+namespace
+{
+std::optional<PveNexusSphereObservation> ObserveSphere(PlayerbotAI& ai, PveNexusApproach* approach)
 {
     auto* actor = ai.GetBot();
     if (!sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled || !IsPveContentCoreCurrent() ||
         !actor || !actor->IsInWorld() || actor->GetMapId() != 576 || !actor->GetInstanceId() ||
         sPlayerbotsMgr.GetLifecycleAI(actor) != &ai || actor->m_mover != actor || actor->IsMounted() ||
-        actor->IsInFlight() || actor->IsFlying() || actor->GetTransport() || !actor->IsStopped() ||
-        !actor->CanUseGameObjectNow())
+        actor->IsInFlight() || actor->IsFlying() || actor->GetTransport() ||
+        (!approach && (!actor->IsStopped() || !actor->CanUseGameObjectNow())))
         return std::nullopt;
     PveNexusSphereFacts facts;
     facts.AutonomousParty = ObserveParty(*actor, facts);
@@ -161,9 +163,34 @@ std::optional<PveNexusSphereObservation> ObservePveNexusSphere(PlayerbotAI& ai)
     PveNexusSphereObservation result{
         goal,          *source, go->GetGUID().GetRawValue(), actor->GetGUID().GetRawValue(), map->GetInstanceId(),
         MonotonicNow()};
+    if (approach)
+    {
+        if (!facts.OriginalSelectableGoober || !facts.FrozenKeristrasza || !facts.DirectUseAvailable || !result.Guid ||
+            !result.Actor || !result.SampledAt || !result.Instance)
+            return {};
+        *approach = {static_cast<std::uint16_t>(200 + goal),
+                     {go->GetPositionX(), go->GetPositionY(), go->GetPositionZ()},
+                     facts.InReach,
+                     boss->GetGUID().GetRawValue()};
+        if (!InNexusChamber(approach->Destination))
+            return {};
+        return result;
+    }
     if (!MatchesPveNexusSphere(*content, mode, result, facts))
         return std::nullopt;
     return result;
+}
+
+}  // namespace
+
+std::optional<PveNexusSphereObservation> ObservePveNexusSphere(PlayerbotAI& ai) { return ObserveSphere(ai, nullptr); }
+
+std::optional<PveNexusApproach> ObserveNexusApproach(PlayerbotAI& ai)
+{
+    PveNexusApproach approach;
+    if (!IsPveQuietProvisioningCohort(ai) || !ObserveSphere(ai, &approach))
+        return {};
+    return approach;
 }
 
 namespace
@@ -194,6 +221,16 @@ std::optional<NexusOpening> CurrentOpening(PlayerbotAI& ai)
         owner->Difficulty != frame->Difficulty || owner->RunAuthority != frame->RunAuthority ||
         owner->Policy != frame->Policy || owner->GroupAuthority != frame->GroupAuthority)
         return {};
+    // Never open the last prison while a party member is still approaching.
+    for (auto const& ref : player->GetMap()->GetPlayers())
+    {
+        auto* p = ref.GetSource();
+        if (!p || !p->IsStopped() || p->isMoving() || p->IsFalling() || p->GetTradeData() || !p->IsStandState() ||
+            !p->GetMaxHealth() || uint64(p->GetHealth()) * 10 < uint64(p->GetMaxHealth()) * 9 ||
+            !InNexusChamber({p->GetPositionX(), p->GetPositionY(), p->GetPositionZ()}) ||
+            (p != player && (p->GetExactDist(player) > 8 || !p->IsWithinLOSInMap(player))))
+            return {};
+    }
     auto sphere = ObservePveNexusSphere(ai);
     if (!sphere || !frame->IsCurrent(MonotonicNow()) || !owner->IsCurrent(MonotonicNow()))
         return {};

@@ -73,3 +73,14 @@ TEST(UldMimironPolicyTest, OnlyDeploysUnderExposedAirborneHead)
     EXPECT_EQ(DecideCore(true, false, true, true, true, 0), CoreTask::None);
     EXPECT_EQ(DecideCore(true, false, false, true, true, NAN), CoreTask::None);
 }
+
+TEST(UldMimironPolicyTest, CarrierReobservesAfterShortStepsAndNeverChasesADistantHead)
+{
+    using namespace UldMimiron;
+    Point from{0, 0};
+    EXPECT_FLOAT_EQ(Distance(from, CoreStep(from, {12, 16})), 5);
+    EXPECT_FLOAT_EQ(CoreStep(from, {7, 0}).X, 4);
+    EXPECT_FLOAT_EQ(CoreStep(from, {6, 0}).X, 0);
+    EXPECT_FLOAT_EQ(CoreStep(from, {36, 0}).X, 0);
+    EXPECT_FLOAT_EQ(CoreStep(from, {0, NAN}).Y, 0);
+}

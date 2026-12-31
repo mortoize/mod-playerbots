@@ -35,6 +35,7 @@ void WotlkDungeonNexStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         { NextAction("dodge spikes", ACTION_MOVE + 5) }));
 
     // Keristrasza
+    triggers.push_back(new TriggerNode("nexus crystal root", {NextAction("nexus crystal cleanse", ACTION_MOVE + 6)}));
     triggers.push_back(new TriggerNode("intense cold",
         { NextAction("intense cold jump", ACTION_MOVE + 5) }));
     // Flank dragon positioning

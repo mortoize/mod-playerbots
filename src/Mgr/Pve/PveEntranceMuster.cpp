@@ -26,6 +26,7 @@
 #include "PveGroundMovement.h"
 #include "PveGroundPath.h"
 #include "PveMusterClearance.h"
+#include "PveNexusSpheres.h"
 #include "PveOnyxiaRoute.h"
 #include "PveRaidMotion.h"
 #include "PveReadinessRuntime.h"
@@ -33,6 +34,7 @@
 #include "PveRunMapRuntime.h"
 #include "PveUkForgeAssistance.h"
 #include "PveUkForgePatrol.h"
+#include "PveUkGallery.h"
 
 namespace PlayerbotPve
 {
@@ -142,7 +144,10 @@ struct RouteProgress
     Milliseconds SightProbe = 0;
     std::optional<PveRouteApproachDiagnostic> Stop;
     Milliseconds LastRouteReport = 0;
+    PveUkDrakeWatch Gallery{};
     PveUkDrakeWatch Drake{};
+    PveUkDrakeWatch WarderWatch{};
+    Milliseconds LastWarderDiagnostic = 0;
     Milliseconds LastDrakeDiagnostic = 0;
     std::optional<PveForgeContactEstimate> Forge = std::nullopt;
 };
@@ -410,6 +415,8 @@ std::shared_ptr<MusterTask> Due(PlayerbotAI& ai, bool route = false, bool openin
         return {};
     auto task = found->second;
     if (bool(task->RouteGoal) != route || task->OpeningPull != opening ||
+        (opening &&
+         (!task->OpeningRosterAuthority || !task->OpeningRosterAuthority->load(std::memory_order_acquire))) ||
         (route && !sPlayerbotAIConfig.AutonomousPveEnabled))
         return {};
     auto now = MonotonicNow();
@@ -502,14 +509,15 @@ void UpdatePveEntranceMuster(Map& map)
                     auto forward = ObservePveRouteApproach(map, frame, std::nullopt, &stop, &capture);
                     bool clear = forward && !forward->OpeningPull &&
                                  (forward->RouteGoal == 1 || forward->RouteGoal == 2 || forward->RouteGoal == 3 ||
-                                  IsOnyxiaRouteGoal(forward->RouteGoal) || forward->RouteGoal == PveForgeRegroupGoal ||
-                                  IsPveForgeGoal(forward->RouteGoal));
+                                  IsNexusSphereRoute(forward->RouteGoal) || IsOnyxiaRouteGoal(forward->RouteGoal) ||
+                                  forward->RouteGoal == PveForgeRegroupGoal || IsPveForgeGoal(forward->RouteGoal));
                     bool watch = !forward && frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL && capture.Report &&
                                  (CanResumePveForgeWatch(*capture.Report, stop.Goal, stop.Reason, stop.Blocker) ||
+                                  (capture.GalleryThrow && capture.GalleryTarget) ||
                                   (capture.Drake && (capture.Drake->Throw || capture.Drake->Spread)));
                     // Never restore a target, pending destination, task, timer or permission
                     // from the previous party frame. Observe the new obstruction from scratch.
-                    if (clear || watch)
+                    if (clear || watch || (frame.ProfileId == 249 && capture.Warder))
                         route =
                             board->Routes.emplace(frame.Control.Run, RouteProgress{frame, std::nullopt, 0, true}).first;
                 }
@@ -734,6 +742,27 @@ void UpdatePveEntranceMuster(Map& map)
                 progress.LaterForge = {};
             // No movement into the pack. Preserve the obstructed group destination
             // independently of the tank's stationary throw destination.
+            if (map.GetId() == 249 && capture.Warder && !observation &&
+                (!progress.LastWarderDiagnostic || current < progress.LastWarderDiagnostic ||
+                 current - progress.LastWarderDiagnostic >= 5000))
+            {
+                progress.LastWarderDiagnostic = current;
+                auto const& decision = *capture.Warder;
+                LOG_DEBUG("playerbots",
+                          "PvE Onyxia warder instance={} size={} goal={} blocker={} hold={} actor={} target={} atMs={} "
+                          "remaining={} reserved={} conflict={}",
+                          map.GetInstanceId(), frame.Members.size(), stop.Goal, stop.Blocker,
+                          OnyxiaWarder::HoldName(decision.Reason), decision.Actor, decision.Target, decision.AtMs,
+                          decision.PrimaryRemaining, decision.Safety.ReservedFamily, decision.Safety.ConflictActor);
+            }
+            auto warderCandidate = !observation && !progress.Destination && capture.Warder && capture.WarderThrow
+                                       ? capture.Warder->Target
+                                       : 0;
+            if (progress.WarderWatch.Observe(warderCandidate, current) && warderCandidate)
+            {
+                observation = std::move(capture.WarderThrow);
+                forgeTarget = warderCandidate;
+            }
             auto blocker = capture.Drake ? capture.Drake->Blocker : 0;
             // Report failed admission even if no valid damage window or
             // wall evidence exists. No extra map query and no per-tick logging.
@@ -761,6 +790,18 @@ void UpdatePveEntranceMuster(Map& map)
             {
                 observation = std::move(capture.Drake->Throw);
                 forgeTarget = drake;
+            }
+            // The rejected group step never becomes an attack. Only a separate
+            // stationary tank observation, stable across ticks, can propose one.
+            auto gallery = frame.ProfileId == 574 && !observation && !progress.Destination && capture.GalleryThrow &&
+                                   stop.Goal == 2 && stop.Reason == "duo-blocked" &&
+                                   capture.GalleryTarget == stop.Blocker
+                               ? capture.GalleryTarget
+                               : 0;
+            if (progress.Gallery.Observe(gallery, current))
+            {
+                observation = std::move(capture.GalleryThrow);
+                forgeTarget = gallery;
             }
             if (!observation && capture.Drake && capture.Drake->Spread)
             {
@@ -882,7 +923,10 @@ void UpdatePveEntranceMuster(Map& map)
             source.Deadline = std::min(frame.LeaseDeadline, now + 5000);
             source.Authorization = task->Grant.Capture();
             source.ContextAuthority = {frame.RunAuthority, frame.Policy, frame.GroupAuthority};
-            if (task->OpeningPull || task->Spread)
+            // Raid sources retain exactly three group and two per-member witnesses.
+            // Due(), the recaptured proposal and dispatch all verify the separate
+            // opening roster witness. A stationary throw cannot launch a spline.
+            if ((task->OpeningPull || task->Spread) && !IsOnyxiaRouteGoal(task->RouteGoal))
                 source.ContextAuthority.push_back(task->OpeningRosterAuthority);
             for (auto const& participant : frame.Members)
             {
@@ -925,6 +969,24 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
     {
         auto& map = *player->FindMap();
         PveRouteCapture capture;
+        if (IsOnyxiaRouteGoal(task->RouteGoal))
+        {
+            PveRouteApproachDiagnostic stop;
+            if (ObservePveRouteApproach(map, *frame, std::nullopt, &stop, &capture) || !capture.Warder ||
+                capture.Warder->Target != task->ForgeTarget ||
+                capture.Warder->Actor != player->GetGUID().GetRawValue() || !capture.WarderThrow)
+                return std::nullopt;
+            return std::move(capture.WarderThrow);
+        }
+        if (task->Source.ProfileId == 574 && task->RouteGoal == 2)
+        {
+            PveRouteApproachDiagnostic stop;
+            if (ObservePveRouteApproach(map, *frame, std::nullopt, &stop, &capture) || stop.Goal != 2 ||
+                stop.Reason != "duo-blocked" || stop.Blocker != task->ForgeTarget ||
+                capture.GalleryTarget != task->ForgeTarget || !capture.GalleryThrow)
+                return std::nullopt;
+            return std::move(capture.GalleryThrow);
+        }
         if (task->RouteGoal == 1)
         {
             PveRouteApproachDiagnostic stop;
@@ -979,7 +1041,8 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
                         return false;
                     ++stopped;
                 }
-        if (stopped != 5)
+        auto required = IsOnyxiaRouteGoal(task->RouteGoal) ? (frame->Difficulty ? 25u : 10u) : 5u;
+        if (stopped != required || frame->Members.size() != required)
             return false;
     }
     if (task->PullSpell)
@@ -1000,7 +1063,7 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
         bool cast = ready && frame->IsCurrent(MonotonicNow()) &&
                     IsPveGroundMovementSourceCurrent(ai, task->Movement->Source) &&
                     ai.CastSpell(task->PullSpell, target);
-        if (cast && IsPveForgeGoal(task->RouteGoal))
+        if (cast && task->Source.ProfileId == 574 && (IsPveForgeGoal(task->RouteGoal) || task->RouteGoal == 2))
             if (auto board = MusterPlans().Find(*player->FindMap()))
             {
                 board->Pull = {task->Movement->Source.Actor.Guid, task->ForgeTarget, MonotonicNow()};
@@ -1071,8 +1134,25 @@ bool IsPveForgeThrowDispatch(PlayerbotAI& ai, Unit const& target)
 {
     auto task = Due(ai, true, true);
     auto* player = ai.GetBot();
+    if (task && task->Source.ProfileId == 249)
+    {
+        auto const* unit = target.ToCreature();
+        return task->DispatchingThrow && task->PullSpell == PveHeroicThrow && task->OpeningPull &&
+               task->Source.Difficulty <= 1 && task->Source.Members.size() == (task->Source.Difficulty ? 25u : 10u) &&
+               unit && unit->GetEntry() == 12129 && unit->GetSpawnId() >= 12550 && unit->GetSpawnId() <= 12553 &&
+               task->RouteGoal == FirstOnyxiaRouteGoal + unit->GetSpawnId() - 12550 &&
+               task->ForgeTarget == unit->GetGUID().GetRawValue() && player && player->GetMapId() == 249 &&
+               player->GetInstanceId() == task->Source.Instance && player->IsAlive() && !player->IsInCombat() &&
+               player->IsStopped() && player->getClass() == CLASS_WARRIOR && player->HasActiveSpell(PveHeroicThrow) &&
+               player->GetShapeshiftForm() == FORM_DEFENSIVESTANCE && unit->IsInWorld() && unit->IsAlive() &&
+               !unit->IsInCombat() && !unit->IsEngaged() && player->FindMap() == unit->FindMap() &&
+               player->InSamePhase(unit) && task->OpeningRosterAuthority &&
+               task->OpeningRosterAuthority->load(std::memory_order_acquire);
+    }
     return task && task->DispatchingThrow && task->PullSpell == PveHeroicThrow &&
            (IsPveForgeGoal(task->RouteGoal) ||
+            (task->RouteGoal == 2 && target.ToCreature() &&
+             IsPveUkGalleryGhoul(target.GetEntry(), target.ToCreature()->GetSpawnId())) ||
             (task->RouteGoal == 1 &&
              (target.GetEntry() == 24083 ||
               (target.ToCreature() && (IsPveUkFirstFloorGuard(target.GetEntry(), target.ToCreature()->GetSpawnId()) ||

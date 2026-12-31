@@ -5,6 +5,9 @@
  */
 
 #include "NexTriggers.h"
+
+#include "NexKeristrasza.h"
+#include "NexRift.h"
 #include "Playerbots.h"
 #include "ThreatHelpers.h"
 
@@ -65,11 +68,7 @@ bool TelestraSplitPhaseTrigger::IsActive()
     return boss && boss->GetEntry() != NPC_TELESTRA;
 }
 
-bool ChaoticRiftTrigger::IsActive()
-{
-    Unit* boss = FindThreatTarget(bot, "anomalus");
-    return boss && boss->HasAura(BUFF_RIFT_SHIELD);
-}
+bool ChaoticRiftTrigger::IsActive() { return NexRift::Select(*botAI) != nullptr; }
 
 bool OrmorokSpikesTrigger::IsActive()
 {
@@ -92,16 +91,8 @@ bool OrmorokStackTrigger::IsActive()
     return FindThreatTarget(bot, "ormorok the tree-shaper") && !PlayerbotAI::IsTank(bot);
 }
 
-bool IntenseColdTrigger::IsActive()
-{
-    // Adjust as needed - too much interrupting loses dps time,
-    // but too many stacks is deadly. Assuming 3-5 is a good number to clear
-    int stackThreshold = 5;
-    return FindThreatTarget(bot, "keristrasza") && botAI->GetAura("intense cold", bot, false, false, stackThreshold);
-}
+bool IntenseColdTrigger::IsActive() { return NexCold::NeedsJump(*botAI); }
 
-bool KeristraszaPositioningTrigger::IsActive()
-{
-    // Include healers here for now, otherwise they stand in things
-    return FindThreatTarget(bot, "keristrasza") && !PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsRangedDps(bot);
-}
+bool NexCrystalCleanseTrigger::IsActive() { return NexCold::NeedsCleanse(*botAI); }
+
+bool KeristraszaPositioningTrigger::IsActive() { return NexCold::CanFlank(*botAI); }

@@ -163,10 +163,50 @@ void ObserveRandomCast(PveReadinessSnapshot const& actor, PveSpellFact const& sp
 }
 }  // namespace
 
+namespace
+{
+// Paired Spell.dbc: warrior Taunt 355 (level 10) and Heroic Throw 57755
+// (level 80). KnownRank uses HasActiveSpell. Neither has a replacement rank.
+// ObservePrinceThrow and ObserveGalleryThrow require both on the normal route.
+// No cooldown, range, threat or future readiness is inferred from knowledge.
+Readiness UkTankLoadout(PveReadinessSnapshot const& actor)
+{
+    if (actor.Class != CLASS_WARRIOR)
+        return Readiness::NotReady;
+    auto const& query = actor.Ticket.Query;
+    bool normal = query.ProfileId == lfg::RANDOM_DUNGEON_NORMAL_WOTLK;
+    if (actor.Level != 80 || !query.IsValid() || query.ProfileVersion != 1 ||
+        (!normal && query.ProfileId != lfg::RANDOM_DUNGEON_HEROIC_WOTLK) ||
+        actor.Spells.size() > SupportAbilityDefinitions.size() + 64)
+        return Readiness::Unknown;
+    auto state = Readiness::Ready;
+    for (auto root : {355u, 57755u})
+    {
+        if (!std::binary_search(query.Spells.begin(), query.Spells.end(), root))
+            return Readiness::Unknown;
+        PveSpellFact const* fact = nullptr;
+        for (auto const& spell : actor.Spells)
+            if (spell.Family == AbilityFamily::Unknown && spell.RequestedSpell == root)
+            {
+                if (fact)
+                    return Readiness::Unknown;
+                fact = &spell;
+            }
+        if (!fact || ((fact->Knowledge == Readiness::Ready) != bool(fact->LearnedSpell)) ||
+            (fact->LearnedSpell && fact->LearnedSpell != root))
+            return Readiness::Unknown;
+        state = RequireBoth(state, fact->Knowledge);
+    }
+    // The heroic route has no equivalent pull contract yet. Prefer a measured
+    // pair of actions but do not extrapolate a normal-route deficit to heroic.
+    return !normal && state == Readiness::NotReady ? Readiness::Unknown : state;
+}
+}  // namespace
+
 Readiness EvaluatePveRandomUkLoadout(PveReadinessSnapshot const& actor)
 {
     if (actor.CandidateRole == Role::Tank)
-        return actor.Class == CLASS_WARRIOR ? Readiness::Ready : Readiness::NotReady;
+        return UkTankLoadout(actor);
     if (actor.CandidateRole == Role::Healer)
     {
         auto root = PveUkDirectHealRoot(actor.Class);

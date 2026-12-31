@@ -25,6 +25,7 @@ struct GroupRosterSnapshot;
 class SupportReservations;
 
 bool IsCurrentThreatOpener(PlayerbotAI& ai, SupportTask const& task, GroupRosterSnapshot const& roster);
+bool AllowsAutomaticThreatTarget(PlayerbotAI& ai, Player& target, GroupContextKey const& context, Milliseconds now);
 bool ThreatOpenerAvailable(Player& actor, Player& tank, AbilityFamily family);
 
 inline bool ReleasableThreatOpener(SupportTask const& task, GroupContextKey const& context,

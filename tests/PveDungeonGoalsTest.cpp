@@ -9,6 +9,8 @@
 #include <limits>
 
 #include "InstanceScript.h"
+#include "NexKeristrasza.h"
+#include "NexRift.h"
 #include "PveDungeonGoals.h"
 #include "PveNexusOpening.h"
 #include "PveNexusSpheres.h"
@@ -16,6 +18,7 @@
 #include "PveUkDrakeDamage.h"
 #include "PveUkFirstFloor.h"
 #include "PveUkForgeBudget.h"
+#include "PveUkGallery.h"
 #include "PveUkHallProgress.h"
 #include "PveUkPrince.h"
 #include "PveUkRoomGuard.h"
@@ -780,6 +783,130 @@ struct HallSample
 };
 }  // namespace
 
+TEST(PveDungeonGoalsTest, HallFirstGalleryKeepsTheOriginalGhoulMarginOnAShorterStep)
+{
+    HallSample sample;
+    auto& ghoul = sample.Actor(125959);
+    ghoul.Margin = 23.0f;
+    auto start = ghoul.Position;
+    start[1] -= 28.0f;
+    auto end = start;
+    end[1] += 6.0f;
+    sample.Step.Start = start;
+    sample.Step.Destination = end;
+    sample.Step.Points = {start, end};
+    auto full = sample.Assess();
+    ASSERT_TRUE(full);
+    ASSERT_EQ(full->Blockers.size(), 1u);
+    EXPECT_EQ(full->Blockers.front().Guid, ghoul.Guid);
+    EXPECT_FALSE(CanStagePveUkHall(*full, 1, 22, 1000));
+    auto hint = PveUkHallPrefix(*full);
+    ASSERT_TRUE(hint);
+    EXPECT_NEAR((*hint)[1], start[1] + 3.5f, 0.001f);
+    sample.Step.Destination = *hint;
+    sample.Step.Points = {start, *hint};
+    sample.Step.Length = 3.5f;
+    auto shortStep = sample.Assess();
+    ASSERT_TRUE(shortStep);
+    EXPECT_TRUE(CanStagePveUkHall(*shortStep, 1, 22, 1000));
+    EXPECT_FALSE(CanStagePveUkHall(*shortStep, 1, 22, 1251));
+    EXPECT_FALSE(PveUkHallPrefix(*shortStep));
+    sample.Actor(125974).Position = *hint;
+    auto changed = sample.Assess();
+    ASSERT_TRUE(changed);
+    EXPECT_FALSE(CanStagePveUkHall(*changed, 1, 22, 1000));
+    EXPECT_FALSE(PveUkHallPrefix(*changed));
+}
+
+TEST(PveDungeonGoalsTest, HallPrefixUsesPolylineDistanceAndRejectsOtherPacksOrArrivalTolerance)
+{
+    HallSample sample;
+    auto hall = sample.Assess();
+    ASSERT_TRUE(hall);
+    hall->Step.Points = {{193, 197, 41}, {193, 199, 41}, {197, 199, 41}};
+    hall->Step.Destination = hall->Step.Points.back();
+    hall->Blockers.push_back({{24084, 125960}, 456, 5.5f});
+    auto hint = PveUkHallPrefix(*hall);
+    ASSERT_TRUE(hint);
+    EXPECT_FLOAT_EQ((*hint)[0], 195.0f);
+    EXPECT_FLOAT_EQ((*hint)[1], 199.0f);
+    hall->Linked.push_back(sample.Actor(125875));
+    EXPECT_FALSE(PveUkHallPrefix(*hall));
+    hall->Linked.clear();
+    hall->Blockers.push_back({{24085, 125974}, 457, 6.0f});
+    EXPECT_FALSE(PveUkHallPrefix(*hall));
+    hall->Blockers.pop_back();
+    auto& contact = hall->Blockers.front();
+    contact.AlongStep = 2.5f;
+    EXPECT_FALSE(PveUkHallPrefix(*hall));
+    contact.AlongStep = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_FALSE(PveUkHallPrefix(*hall));
+    contact.AlongStep = 5.5f;
+    contact.Source.Spawn = 125954;
+    EXPECT_FALSE(PveUkHallPrefix(*hall));
+}
+
+TEST(PveDungeonGoalsTest, GalleryThrowRequiresOneFreshIsolatedOriginalGhoulAndNoShorterStep)
+{
+    HallSample sample;
+    auto& ghoul = sample.Actor(125960);
+    ghoul.Position = {196, 197, 41};
+    auto hall = sample.Assess();
+    ASSERT_TRUE(hall);
+    ASSERT_EQ(hall->Blockers.size(), 1u);
+    EXPECT_TRUE(PveUkGalleryContact(*hall, 1, 22, 1250));
+    EXPECT_FALSE(PveUkGalleryContact(*hall, 1, 22, 1251));
+    EXPECT_FALSE(PveUkGalleryContact(*hall, 2, 22, 1000));
+    EXPECT_FALSE(PveUkGalleryContact(*hall, 1, 23, 1000));
+    hall->Blockers.front().AlongStep = 5;
+    EXPECT_FALSE(PveUkGalleryContact(*hall, 1, 22, 1000));
+    hall->Blockers.front().AlongStep = 2;
+    hall->Linked.push_back(sample.Actor(125974));
+    EXPECT_FALSE(PveUkGalleryContact(*hall, 1, 22, 1000));
+    hall->Linked.clear();
+    hall->Blockers.push_back({{24084, 125959}, 777, 4});
+    EXPECT_FALSE(PveUkGalleryContact(*hall, 1, 22, 1000));
+}
+
+TEST(PveDungeonGoalsTest, GalleryScopeExcludesOtherFloorsAndChangedOriginalEntries)
+{
+    for (auto spawn : {125959u, 125960u, 125963u, 125964u, 125965u, 125973u})
+    {
+        EXPECT_TRUE(IsPveUkGalleryGhoul(24084, spawn));
+        EXPECT_FALSE(IsPveUkGalleryGhoul(24085, spawn));
+    }
+    EXPECT_FALSE(IsPveUkGalleryGhoul(24084, 125954));
+    EXPECT_FALSE(IsPveUkGalleryGhoul(24084, 125974));
+    EXPECT_FALSE(IsPveUkGalleryGhoul(24084, 0));
+}
+
+TEST(PveDungeonGoalsTest, GalleryOverseerChecksWholeWalkAndOriginalDepartureEvenWhenFarNow)
+{
+    for (auto const& point : PveUkOverseerRoute)
+        EXPECT_FALSE(PveUkGalleryOutsidePatrol(point[0], point[1], 0.1f));
+    EXPECT_FALSE(PveUkGalleryOutsidePatrol(152.663f, 278.339f, 10));
+    EXPECT_TRUE(PveUkGalleryOutsidePatrol(124.150f, 247.508f, 20));
+    EXPECT_FALSE(PveUkGalleryOutsidePatrol(124.150f, 247.508f, 26));
+    EXPECT_FALSE(PveUkGalleryOutsidePatrol(140, 250, std::numeric_limits<float>::quiet_NaN()));
+}
+
+TEST(PveDungeonGoalsTest, GalleryTankPressureRetainsParryFloorEvenWithNoHealsCredited)
+{
+    EXPECT_EQ(PveUkGhoulPressure(399, 2000, 2000, 300), std::optional{300.0});
+    EXPECT_EQ(PveUkGhoulPressure(400, 2000, 2000, 300), std::optional{600.0});
+    EXPECT_EQ(PveUkGhoulPressure(400, 2000, 200, 300), std::optional{900.0});
+    auto total = PveUkGhoulPressure(4000, 2000, 2000, 300);
+    ASSERT_TRUE(total);
+    EXPECT_EQ(*total, 3300.0);
+    EXPECT_EQ(EvaluatePveForgeBudget(5000, 5000, 600, *total, 0, Readiness::Ready, 4000, 60000, 0).State,
+              Readiness::NotReady);
+    EXPECT_EQ(EvaluatePveForgeBudget(5000, 5000, 600, *total, 1000, Readiness::Unknown, 4000, 60000, 0).State,
+              Readiness::Unknown);
+    EXPECT_FALSE(PveUkGhoulPressure(120001, 2000, 2000, 300));
+    EXPECT_FALSE(PveUkGhoulPressure(400, 0, 2000, 300));
+    EXPECT_FALSE(PveUkGhoulPressure(400, 2000, 0, 300));
+}
+
 TEST(PveDungeonGoalsTest, HallStagingRequiresClearCurrentTankStepInsideBothFloors)
 {
     HallSample sample;
@@ -1204,4 +1331,67 @@ TEST(PveDungeonGoalsTest, NexusOpeningRetainsTheOriginalTankInstanceAndObjectUnt
     EXPECT_FALSE(SameNexusOpening(start, current, 3101));
     controller.Revoke();
     EXPECT_FALSE(SameNexusOpening(start, current, 1100));
+}
+
+TEST(PveDungeonGoalsTest, NexusApproachContainsAllNativeSpheresButExcludesUpperFloorAndOtherGoals)
+{
+    using namespace PlayerbotPve;
+    EXPECT_TRUE(InNexusChamber({281.923f, -25.4521f, -16.9398f}));
+    EXPECT_TRUE(InNexusChamber({322.153f, 14.6832f, -16.8019f}));
+    EXPECT_TRUE(InNexusChamber({281.783f, 15.2074f, -16.621f}));
+    EXPECT_FALSE(InNexusChamber({281.783f, 15.2074f, 1.0f}));
+    EXPECT_FALSE(InNexusChamber({281.783f, 36.0f, -16.621f}));
+    EXPECT_FALSE(IsNexusSphereRoute(4));
+    EXPECT_FALSE(IsNexusSphereRoute(203));
+    EXPECT_TRUE(IsNexusSphereRoute(204));
+    EXPECT_TRUE(IsNexusSphereRoute(206));
+    EXPECT_FALSE(IsNexusSphereRoute(207));
+}
+
+TEST(PveDungeonGoalsTest, NexusColdRequiresReleasedOriginalBossAndTwoMobileStacks)
+{
+    EXPECT_TRUE(NexCold::Active(26723, 126453, true, false, false));
+    EXPECT_FALSE(NexCold::Active(26723, 126453, true, true, false));
+    EXPECT_FALSE(NexCold::Active(26723, 126453, true, false, true));
+    EXPECT_FALSE(NexCold::Active(26723, 126453, false, false, false));
+    EXPECT_FALSE(NexCold::Active(26723, 0, true, false, false));
+    EXPECT_FALSE(NexCold::Active(27048, 126453, true, false, false));
+    EXPECT_FALSE(NexCold::Jump(1, true, false, false, false, false));
+    EXPECT_TRUE(NexCold::Jump(2, true, false, false, false, false));
+    EXPECT_TRUE(NexCold::Jump(5, true, false, false, false, false));
+    EXPECT_FALSE(NexCold::Jump(2, false, false, false, false, false));
+    EXPECT_FALSE(NexCold::Jump(2, true, true, false, false, false));
+    EXPECT_FALSE(NexCold::Jump(2, true, false, true, false, false));
+    EXPECT_FALSE(NexCold::Jump(2, true, false, false, true, false));
+    EXPECT_FALSE(NexCold::Jump(2, true, false, false, false, true));
+}
+
+TEST(PveDungeonGoalsTest, NexusCleanseDistinguishesNormalChainsHeroicCrystallizeAndBossPrison)
+{
+    using NexCold::Priority;
+    for (bool heroic : {false, true})
+    {
+        auto root = heroic ? 48179u : 50997u;
+        auto other = heroic ? 50997u : 48179u;
+        auto victim = Priority(heroic, root, 9000, true, false, false, true, false, 1);
+        auto healer = Priority(heroic, root, 9000, true, false, false, false, true, 1);
+        EXPECT_GT(victim, 0u);
+        EXPECT_GT(healer, victim);
+        EXPECT_GT(Priority(heroic, root, 9000, true, false, false, false, false, 2), healer);
+        EXPECT_EQ(Priority(heroic, other, 9000, true, false, false, false, true, 2), 0u);
+        EXPECT_EQ(Priority(heroic, 47854, 9000, true, false, false, false, true, 2), 0u);
+        EXPECT_EQ(Priority(heroic, root, 500, true, false, false, false, true, 2), 0u);
+        EXPECT_EQ(Priority(heroic, root, 9000, false, false, false, false, true, 2), 0u);
+        EXPECT_EQ(Priority(heroic, root, 9000, true, true, false, false, true, 2), 0u);
+        EXPECT_EQ(Priority(heroic, root, 9000, true, false, true, false, true, 2), 0u);
+    }
+}
+
+TEST(PveDungeonGoalsTest, AnomalusShieldDoesNotAuthorizeUnrelatedRifts)
+{
+    EXPECT_TRUE(NexRift::Matches(26918, 123, 123, true));
+    EXPECT_FALSE(NexRift::Matches(26918, 124, 123, true));
+    EXPECT_FALSE(NexRift::Matches(26918, 0, 0, true));
+    EXPECT_FALSE(NexRift::Matches(26918, 123, 123, false));
+    EXPECT_FALSE(NexRift::Matches(26763, 123, 123, true));
 }

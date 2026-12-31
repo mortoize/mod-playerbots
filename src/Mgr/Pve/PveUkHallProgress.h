@@ -53,11 +53,15 @@ std::optional<PveUkHallProgress> AssessPveUkHallProgress(PveContentObservation c
                                                          PveGroundPathObservation const& step,
                                                          std::span<PveUkHallActor const> actors, Milliseconds now);
 
+// A shorter destination on the same corridor before an original tunnel ghoul.
+// The hint is never a path. Rebuild and assess it before ordinary party clearance.
+std::optional<std::array<float, 3>> PveUkHallPrefix(PveUkHallProgress const& progress);
+
 // Map-owner observation only. The six-yard step is a geometry hint for one actor.
 // No claim of party clearance, patrol prediction, assist chain, movement or pull authority.
 // Linked candidates are not guaranteed adds. Absence of contacts is not an all-clear.
-std::optional<PveUkHallProgress> ObservePveUkHallProgress(Player& player,
-                                                          PveGroundPathDiagnostic* diagnostic = nullptr);
+std::optional<PveUkHallProgress> ObservePveUkHallProgress(Player& player, PveGroundPathDiagnostic* diagnostic = nullptr,
+                                                          bool tryPrefix = false);
 }  // namespace PlayerbotPve
 
 #endif

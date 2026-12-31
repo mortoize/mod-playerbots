@@ -1019,6 +1019,101 @@ std::vector<PveFormationCandidate> RandomPartyFixture(bool heroic)
 }
 }  // namespace
 
+TEST(PveFormationPlannerTest, RandomNormalUkTankRequiresBothActiveActionsAtEightyOnly)
+{
+    auto party = RandomPartyFixture(false);
+    auto& tank = party.front().Actor;
+    ASSERT_TRUE(tank.Ticket.Query.IsValid());
+    ASSERT_TRUE(std::binary_search(tank.Ticket.Query.Spells.begin(), tank.Ticket.Query.Spells.end(), 57755u));
+    EXPECT_EQ(EvaluatePveRandomUkLoadout(tank), Readiness::Unknown);
+    auto& opening = tank.Spells.emplace_back();
+    opening.RequestedSpell = 57755;
+    opening.Knowledge = Readiness::NotReady;
+    auto const category = RandomFormationCategory();
+    auto result = MeasurePveRandomParty(category.Slots.front(), party, 1000);
+    ASSERT_TRUE(result);
+    EXPECT_EQ(result->Assessment.Capacity[0], Readiness::NotReady);
+    result = MeasurePveRandomParty(category.Slots.back(), party, 1000);
+    ASSERT_TRUE(result);
+    EXPECT_EQ(result->Assessment.Capacity[0], Readiness::Unknown);
+    for (auto level : {68, 79})
+    {
+        tank.Level = level;
+        EXPECT_EQ(EvaluatePveRandomUkLoadout(tank), Readiness::Unknown);
+        result = MeasurePveRandomParty(category.Slots.front(), party, 1000);
+        ASSERT_TRUE(result);
+        EXPECT_EQ(result->Assessment.Capacity[0], Readiness::Unknown);
+    }
+    tank.Level = 80;
+    opening.Knowledge = Readiness::Ready;
+    opening.LearnedSpell = 57755;
+    opening.CooldownRemaining = 45000;
+    EXPECT_EQ(EvaluatePveRandomUkLoadout(tank), Readiness::Ready);
+    tank.Spells.front().Knowledge = Readiness::NotReady;
+    tank.Spells.front().LearnedSpell = 0;
+    EXPECT_EQ(EvaluatePveRandomUkLoadout(tank), Readiness::NotReady);
+}
+
+TEST(PveFormationPlannerTest, RandomUkTankEvidenceRejectsAmbiguousRanksAndUnrequestedActions)
+{
+    auto party = RandomPartyFixture(false);
+    auto& tank = party.front().Actor;
+    auto& opening = tank.Spells.emplace_back();
+    opening.RequestedSpell = 57755;
+    opening.Knowledge = Readiness::Ready;
+    opening.LearnedSpell = 355;
+    EXPECT_EQ(EvaluatePveRandomUkLoadout(tank), Readiness::Unknown);
+    opening.LearnedSpell = 57755;
+    tank.Spells.push_back(opening);
+    EXPECT_EQ(EvaluatePveRandomUkLoadout(tank), Readiness::Unknown);
+    tank.Spells.pop_back();
+    EXPECT_EQ(EvaluatePveRandomUkLoadout(tank), Readiness::Ready);
+    std::erase(tank.Ticket.Query.Spells, 57755u);
+    EXPECT_EQ(EvaluatePveRandomUkLoadout(tank), Readiness::Unknown);
+}
+
+TEST(PveFormationPlannerTest, RandomUkPrefersTrainedTankWithoutInventingCapacityOrBypassingLeaderLocks)
+{
+    for (bool heroic : {false, true})
+    {
+        auto request = BuildPveRandomFormationRequest(RandomFormationCategory(heroic));
+        ASSERT_TRUE(request);
+        auto party = RandomPartyFixture(heroic);
+        for (auto& candidate : party)
+            candidate.Capacity = Readiness::Unknown;
+        auto& opening = party.front().Actor.Spells.emplace_back();
+        opening.RequestedSpell = 57755;
+        opening.Knowledge = Readiness::NotReady;
+        auto backup = party.front();
+        backup.Actor.Ticket.Actor.Guid = 9;
+        backup.Applicant->Actor = backup.Actor.Ticket.Actor;
+        backup.Actor.Spells.back().Knowledge = Readiness::Ready;
+        backup.Actor.Spells.back().LearnedSpell = 57755;
+        party.push_back(backup);
+        auto selected = SelectPveRandomLevelCohort(*request, party, LevelWindows, 1000);
+        ASSERT_EQ(selected.size(), 5u);
+        EXPECT_EQ(selected.front().Actor.Ticket.Actor.Guid, 9u);
+        EXPECT_EQ(selected.front().Capacity, Readiness::Unknown);
+        auto result = MeasurePveRandomParty(request->Random->Category.Slots.front(), selected, 1000);
+        ASSERT_TRUE(result);
+        EXPECT_EQ(result->Assessment.Capacity.front(), Readiness::Unknown);
+        EXPECT_EQ(result->Assessment.Mechanics, Readiness::Unknown);
+        EXPECT_FALSE(PlanPveFormation(*request, selected, 1000).Proposal);
+        auto access = [](PveRandomDungeonSlot const&, PveFormationCandidate const& candidate)
+        { return candidate.Actor.Ticket.Actor.Guid == 9 ? Readiness::NotReady : Readiness::Ready; };
+        selected = SelectPveRandomLevelCohort(*request, party, LevelWindows, 1000, false, access);
+        if (!heroic)
+            EXPECT_TRUE(selected.empty());
+        else
+        {
+            ASSERT_EQ(selected.size(), 5u);
+            EXPECT_EQ(selected.front().Actor.Ticket.Actor.Guid, 1u);
+            EXPECT_EQ(EvaluatePveRandomUkLoadout(selected.front().Actor), Readiness::Unknown);
+            EXPECT_FALSE(PlanPveFormation(*request, selected, 1000).Proposal);
+        }
+    }
+}
+
 TEST(PveFormationPlannerTest, UkCastFloorUsesCurrentCommitmentsAndRoundedReserveOnly)
 {
     auto party = RandomPartyFixture(false);

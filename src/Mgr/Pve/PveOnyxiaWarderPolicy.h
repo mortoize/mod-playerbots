@@ -14,8 +14,33 @@
 #include <optional>
 #include <span>
 
+class Player;
+class SpellInfo;
+class Unit;
+
 namespace PlayerbotPve::OnyxiaWarder
 {
+// The warder can enter Heroic Throw range while the rear is still two
+// short legs behind. Keep the existing shared destination protocol and
+// require every member to pass the normal ground and aggro checks below.
+inline bool RallyAtTank(bool inThrowRange, float farthest)
+{
+    return inThrowRange && std::isfinite(farthest) && farthest > 6.0f && farthest <= 12.0f;
+}
+
+// A tank's combat reach cannot extend a spell's centre-to-centre gate. A range
+// penalty narrows this check. A bonus never extends the existing planning cap.
+inline bool SpellInReach(float distance, float minimum, float maximum, std::optional<float> modifiedMaximum,
+                         bool inMapRange, bool visible, bool friendly, bool facing)
+{
+    return inMapRange && visible && (friendly || facing) && std::isfinite(distance) && std::isfinite(minimum) &&
+           std::isfinite(maximum) && minimum >= 0 && distance >= minimum && maximum > 0 && distance <= maximum &&
+           modifiedMaximum && std::isfinite(*modifiedMaximum) && *modifiedMaximum > 0 && distance <= *modifiedMaximum;
+}
+
+// Current map-owner geometry only. The caller still checks class, rank, hostility, control and cast eligibility.
+bool ObserveSpellReach(Player& caster, Unit& target, SpellInfo const& spell, bool friendly);
+
 // Paired db_world creature, creature_addon and waypoint_data. 12552
 // also patrols. The fourth warder is idle. Creature::InitEntry retains
 // entry 12129 while changing the effective template on 25-player maps.

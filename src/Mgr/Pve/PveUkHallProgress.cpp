@@ -221,6 +221,52 @@ bool CanStagePveUkHall(PveUkHallProgress const& progress, std::uint64_t tank, st
            progress.Blockers.empty() && progress.Linked.empty();
 }
 
+std::optional<std::array<float, 3>> PveUkHallPrefix(PveUkHallProgress const& progress)
+{
+    auto const& step = progress.Step;
+    if (progress.Blockers.empty() || !progress.Linked.empty() || step.Map != 574 || !step.Instance || !step.Actor ||
+        !step.Phase || step.Points.size() < 2 || step.Points.size() > 32 || step.Points.front() != step.Start ||
+        !std::isfinite(step.Length) || step.Length > MaximumStep || !WithinPveUkHall(step.Destination) ||
+        !std::all_of(step.Points.begin(), step.Points.end(), WithinPveUkHall))
+        return std::nullopt;
+
+    // creature.sql: stationary Tunneling Ghoul spawns in the first gallery.
+    // Never use this probe to step into an Overseer patrol, formation or boss.
+    float first = step.Length;
+    for (auto const& contact : progress.Blockers)
+    {
+        auto spawn = contact.Source.Spawn;
+        if (!contact.Guid || contact.Source.Entry != 24084 ||
+            (spawn != 125959 && spawn != 125960 && spawn != 125963 && spawn != 125964 && spawn != 125965 &&
+             spawn != 125973) ||
+            !std::isfinite(contact.AlongStep) || contact.AlongStep < 0 || contact.AlongStep > step.Length)
+            return std::nullopt;
+        first = std::min(first, contact.AlongStep);
+    }
+    // Stop another 1.5 yards before the first full clearance sphere (including
+    // motion and reaches). A sub-yard step would already count as arrival.
+    float remaining = first - 1.5f;
+    if (remaining <= 1.0f)
+        return std::nullopt;
+    auto last = step.Start;
+    for (auto const& point : step.Points)
+    {
+        auto length = Distance(last, point);
+        if (length >= remaining && length > 0)
+        {
+            Point candidate{};
+            for (std::size_t axis = 0; axis < candidate.size(); ++axis)
+                candidate[axis] = last[axis] + (point[axis] - last[axis]) * (remaining / length);
+            if (WithinPveUkHall(candidate) && Distance(candidate, step.Start) > 1.0f)
+                return candidate;
+            return std::nullopt;
+        }
+        remaining -= length;
+        last = point;
+    }
+    return std::nullopt;
+}
+
 std::span<PveUkHallSource const> PveUkHallSources() { return Hall; }
 
 std::optional<PveUkHallProgress> AssessPveUkHallProgress(PveContentObservation const& content, std::uint8_t difficulty,
@@ -296,7 +342,8 @@ std::optional<PveUkHallProgress> AssessPveUkHallProgress(PveContentObservation c
     return result;
 }
 
-std::optional<PveUkHallProgress> ObservePveUkHallProgress(Player& player, PveGroundPathDiagnostic* diagnostic)
+std::optional<PveUkHallProgress> ObservePveUkHallProgress(Player& player, PveGroundPathDiagnostic* diagnostic,
+                                                          bool tryPrefix)
 {
     auto* map = player.FindMap();
     auto* native = map ? map->ToInstanceMap() : nullptr;
@@ -396,6 +443,30 @@ std::optional<PveUkHallProgress> ObservePveUkHallProgress(Player& player, PveGro
         // Match the existing clearance margin. Current proximity does not predict the next patrol leg.
         actor.Margin = std::max(aggro, attack) + speed + unit->GetCombatReach() + player.GetCombatReach() + 2.0f;
     }
-    return AssessPveUkHallProgress(*content, map->GetDifficulty(), *step, actors, MonotonicNow());
+    auto progress = AssessPveUkHallProgress(*content, map->GetDifficulty(), *step, actors, MonotonicNow());
+    if (!progress || !tryPrefix || map->GetDifficulty() != DUNGEON_DIFFICULTY_NORMAL || !player.IsStopped())
+        return progress;
+    auto hint = PveUkHallPrefix(*progress);
+    if (!hint)
+        return progress;
+    // One bounded retry only. Never truncate a movement spline or relax its
+    // clearance. Keep the original contact and timestamp on failure.
+    auto& point = *hint;
+    auto floor = map->GetHeight(step->Phase, point[0], point[1], point[2] + 1.0f, true, 3.0f);
+    if (!std::isfinite(floor) || std::abs(point[2] - floor) > 0.5f)
+        return progress;
+    point[2] = floor;
+    auto retry = ObservePveGroundPath(player, point);
+    if (!retry || retry->Actor != step->Actor || retry->Map != step->Map || retry->Instance != step->Instance ||
+        retry->Phase != step->Phase || retry->Start != step->Start || retry->Points.empty() ||
+        retry->Length >= progress->Blockers.front().AlongStep || Distance(step->Start, point) <= 1.0f ||
+        Distance(step->Start, retry->Points.back()) <= 1.0f)
+        return progress;
+    retry->SampledAt = step->SampledAt;
+    auto now = MonotonicNow();
+    auto shorter = AssessPveUkHallProgress(*content, map->GetDifficulty(), *retry, actors, now);
+    if (shorter && CanStagePveUkHall(*shorter, step->Actor, step->Instance, now))
+        return shorter;
+    return progress;
 }
 }  // namespace PlayerbotPve

@@ -105,4 +105,41 @@ TEST(PveOnyxiaWarderThreatTest, EmptyLedgerDoesNotAuthorizeUnknownOrContestedTan
     review.Targets[1].Tank = 5;
     EXPECT_TRUE(observe(Threat::MeasuredDemand) == Hold::ThreatUnknown);
 }
+TEST(PveOnyxiaWarderThreatTest, OnlyOneObservedWarderCanReceiveTheOpeningCast)
+{
+    Decision d;
+    d.Actor = 1;
+    d.Target = 99;
+    d.Tanks[0].MinimumHealth = 10;
+    d.Reason = Hold::ThreatReview;
+    Review review;
+    review.Cooldowns = Schedule::Idle;
+    review.Situation = Threat::MeasuredDemand;
+    review.Targets[0].Tank = 1;
+    review.Targets[0].Enemy = 99;
+    review.Targets[0].ThreatPerThrowDamage = 1.5f;
+    review.Targets[0].Include({2, 2061, 1500, 50, 550, 1100});
+    ApplyReview(d, review);
+    EXPECT_TRUE(SingleOpening(d, 1, 99, false, true));
+    EXPECT_FALSE(SingleOpening(d, 2, 99, false, true));
+    EXPECT_FALSE(SingleOpening(d, 1, 98, false, true));
+    EXPECT_FALSE(SingleOpening(d, 1, 99, true, true));
+    EXPECT_FALSE(SingleOpening(d, 1, 99, false, false));
+    d.Safety.Targets[1].Tank = 8;
+    EXPECT_FALSE(SingleOpening(d, 1, 99, false, true));
+    d.Safety.Targets[1] = {};
+    d.Safety.Cooldowns = Schedule::Busy;
+    EXPECT_FALSE(SingleOpening(d, 1, 99, false, true));
+}
+
+TEST(PveOnyxiaWarderThreatTest, LaunchMissVictimSwapAndThreatLossDoNotReleaseDamage)
+{
+    EXPECT_TRUE(TankEstablished(true, true, 42, 41));
+    EXPECT_FALSE(TankEstablished(false, true, 42, 0));
+    EXPECT_FALSE(TankEstablished(true, false, 42, 0));
+    EXPECT_FALSE(TankEstablished(true, true, 0, 0));
+    EXPECT_FALSE(TankEstablished(true, true, 42, 42));
+    EXPECT_FALSE(TankEstablished(true, true, NAN, 0));
+    EXPECT_FALSE(TankEstablished(true, true, 42, NAN));
+}
 }  // namespace

@@ -21,6 +21,7 @@ public:
         creators["chaotic rift"] = &WotlkDungeonNexTriggerContext::chaotic_rift;
         creators["ormorok spikes"] = &WotlkDungeonNexTriggerContext::ormorok_spikes;
         creators["ormorok stack"] = &WotlkDungeonNexTriggerContext::ormorok_stack;
+        creators["nexus crystal root"] = [](PlayerbotAI* ai) -> Trigger* { return new NexCrystalCleanseTrigger(ai); };
         creators["intense cold"] = &WotlkDungeonNexTriggerContext::intense_cold;
         creators["keristrasza positioning"] = &WotlkDungeonNexTriggerContext::keristrasza_positioning;
     }

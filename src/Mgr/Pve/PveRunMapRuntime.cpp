@@ -28,6 +28,7 @@
 #include "PveContentCatalog.h"
 #include "PveHealingTarget.h"
 #include "PveNativeLevelRequirements.h"
+#include "PveOnyxiaWarderPolicy.h"
 #include "PveOpeningPackGoals.h"
 #include "PveOrderedPackGoals.h"
 #include "PveReadinessRuntime.h"
@@ -41,6 +42,7 @@
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "Strategy.h"
+#include "SupportCapability.h"
 #include "SupportExecutionPolicy.h"
 #include "SupportMageDamagePercent.h"
 #include "SupportNativeDamagePower.h"
@@ -208,21 +210,33 @@ Readiness ObserveOpeningCooldownSchedule(PveStagedRunFrame const& frame, std::sp
                : Readiness::Unknown;
 }
 
+bool OnyxiaWarder::ObserveSpellReach(Player& caster, Unit& target, SpellInfo const& spell, bool friendly)
+{
+    auto* map = caster.FindMap();
+    if (!map || map->GetId() != 249 || !map->GetInstanceId() || map->GetSpawnMode() > 1 || target.FindMap() != map ||
+        !caster.IsInWorld() || !target.IsInWorld() || !caster.IsAlive() || !target.IsAlive() ||
+        caster.IsDuringRemoveFromWorld() || target.IsDuringRemoveFromWorld() || caster.IsBeingTeleported() ||
+        !caster.InSamePhase(&target))
+        return false;
+
+    // Unit::GetSpellMaxRangeForTarget chooses the friendly/hostile DBC range. The support
+    // observer also checks SPELLMOD_RANGE and rejects ambiguous or charge-consuming modifiers.
+    auto adjusted = ObserveSupportSpellMaximumRange(caster, target, spell);
+    if (!adjusted || !caster.IsWithinDistInMap(&target, *adjusted))
+        return false;
+    return SpellInReach(caster.GetExactDist(&target), caster.GetSpellMinRangeForTarget(&target, &spell),
+                        caster.GetSpellMaxRangeForTarget(&target, &spell), adjusted, true,
+                        caster.IsWithinLOSInMap(&target), friendly, !friendly && caster.HasInArc(float(M_PI), &target));
+}
+
 namespace
 {
-// Current native geometry only. Do not apply spell modifiers, roll a hit or initiate a cast.
 bool OnyxiaSpellGeometry(Player& caster, Unit& target, SpellInfo const& spell, bool friendly)
 {
-    auto range = caster.GetSpellMaxRangeForTarget(&target, &spell);
-    auto minimum = caster.GetSpellMinRangeForTarget(&target, &spell);
-    auto distance = caster.GetExactDist(&target);
-    if (!std::isfinite(range) || !std::isfinite(minimum) || !std::isfinite(distance) || range <= 0 || minimum < 0 ||
-        distance < minimum || distance > range || !caster.IsWithinLOSInMap(&target) || !caster.IsAlive() ||
-        !target.IsAlive() || !caster.InSamePhase(&target) || caster.IsCrowdControlled() ||
+    if (!OnyxiaWarder::ObserveSpellReach(caster, target, spell, friendly) || caster.IsCrowdControlled() ||
         caster.HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_SILENCED) || !caster.IsStopped() || spell.GetRecoveryTime())
         return false;
-    return friendly ? caster.IsValidAssistTarget(&target)
-                    : caster.IsValidAttackTarget(&target, &spell) && caster.HasInArc(float(M_PI), &target);
+    return friendly ? caster.IsValidAssistTarget(&target) : caster.IsValidAttackTarget(&target, &spell);
 }
 
 std::optional<PveOnyxiaTargetSample> ObserveOnyxiaTargets(Map& map, PveStagedRunFrame const& frame,

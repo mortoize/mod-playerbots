@@ -2487,6 +2487,7 @@ struct CorePlan
 {
     Item* Carried = nullptr;
     Creature* Body = nullptr;
+    std::optional<std::array<float, 3>> Step = std::nullopt;
 };
 
 CorePlan ObserveCore(PlayerbotAI* ai)
@@ -2517,6 +2518,30 @@ CorePlan ObserveCore(PlayerbotAI* ai)
     }
     auto task = UldMimiron::DecideCore(!room->Combined(), room->Head->HasAura(64436), !cores.empty(),
                                        carried != nullptr, corpse != nullptr, player->GetExactDist2d(room->Head));
+    // A mobile damage dealer may ferry a core. Do not drag a tank, healer,
+    // the current plasma target or a bot under a stay/guard order.
+    if (carried && task == UldMimiron::CoreTask::None && !room->Combined() && !room->Head->HasAura(64436) &&
+        cores.empty() && PlayerbotAI::IsDps(player) && !PlayerbotAI::IsHeal(player) && !PlayerbotAI::IsTank(player) &&
+        player != room->Head->GetVictim() && !player->GetTransport() && !player->HasUnitState(UNIT_STATE_NOT_MOVE) &&
+        !ai->HasStrategy("stay", BOT_STATE_NON_COMBAT) && !ai->HasStrategy("guard", BOT_STATE_NON_COMBAT) &&
+        !ai->HasStrategy("stay", BOT_STATE_COMBAT) && !ai->HasStrategy("guard", BOT_STATE_COMBAT) &&
+        player->CanUseItem(carried) == EQUIP_ERR_OK && !risks->Beam)
+    {
+        auto from = PositionOf(*player);
+        auto head = PositionOf(*room->Head);
+        auto end = UldMimiron::CoreStep(from, head);
+        float speed = player->GetSpeed(MOVE_RUN);
+        if (!std::isfinite(speed) || speed <= 0 || Distance(from, end) < 1 || Distance(end, {2744.65f, 2569.46f}) > 55)
+            return {};
+        float z =
+            player->FindMap()->GetHeight(player->GetPhaseMask(), end.X, end.Y, player->GetPositionZ() + 1, true, 3.0f);
+        if (!std::isfinite(z) || std::abs(z - player->GetPositionZ()) > 1.5f)
+            return {};
+        auto path = PlayerbotPve::ObservePveGroundPath(*player, {end.X, end.Y, z});
+        if (path && path->Length <= 6.0f && path->Length / speed <= 2.5f && MimironPathClear(*risks, *path, speed) &&
+            Distance({path->Destination[0], path->Destination[1]}, head) + 1 < Distance(from, head))
+            return {nullptr, nullptr, path->Destination};
+    }
     if (task == UldMimiron::CoreTask::Collect)
     {
         ItemPosCountVec dest;
@@ -2543,7 +2568,7 @@ CorePlan ObserveCore(PlayerbotAI* ai)
 bool MimironCoreTrigger::IsActive()
 {
     auto plan = ObserveCore(botAI);
-    return plan.Carried || plan.Body;
+    return plan.Carried || plan.Body || plan.Step;
 }
 
 bool MimironCoreAction::Execute(Event)
@@ -2551,6 +2576,9 @@ bool MimironCoreAction::Execute(Event)
     if (!PlayerbotPve::SupportExecutionPolicy::AllowAction(*botAI, *this))
         return false;
     auto plan = ObserveCore(botAI);
+    if (plan.Step)
+        return MoveTo(bot->GetMapId(), (*plan.Step)[0], (*plan.Step)[1], (*plan.Step)[2], false, false, true, true,
+                      MovementPriority::MOVEMENT_COMBAT, true);
     if (plan.Carried)
     {
         botAI->ImbueItem(plan.Carried);

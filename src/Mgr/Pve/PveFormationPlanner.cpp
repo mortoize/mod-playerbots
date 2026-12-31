@@ -460,6 +460,14 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
         // may not need to cast. The exact party determines which mages complete first.
         if (requiresUk && candidate.Capacity == Readiness::Unknown)
         {
+            if (actor.CandidateRole == Role::Tank)
+            {
+                auto actions = EvaluatePveRandomUkLoadout(actor);
+                if (actions == Readiness::NotReady)
+                    continue;
+                if (actions == Readiness::Ready)
+                    measured.insert(actor.Ticket.Actor.Guid);
+            }
             auto floor = MeasurePveUkCastFloor(actor);
             if (actor.CandidateRole == Role::Damage && floor && !floor->Fits(1))
                 continue;

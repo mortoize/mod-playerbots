@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
 #include <vector>
 
 #include "PveOnyxiaWarderPolicy.h"
@@ -13,6 +14,45 @@
 namespace
 {
 using namespace PlayerbotPve::OnyxiaWarder;
+
+TEST(PveOnyxiaWarderTest, CloseTwoLegGapBeforeAnotherTankAdvanceOnlyInThrowRange)
+{
+    EXPECT_TRUE(RallyAtTank(true, 10.732f));
+    EXPECT_TRUE(RallyAtTank(true, 12.0f));
+    EXPECT_FALSE(RallyAtTank(false, 10.732f));
+    EXPECT_FALSE(RallyAtTank(true, 6.0f));
+    EXPECT_FALSE(RallyAtTank(true, 12.01f));
+    EXPECT_FALSE(RallyAtTank(true, std::numeric_limits<float>::quiet_NaN()));
+}
+
+TEST(PveOnyxiaWarderTest, FrostboltRequiresExactBaseAndModifiedDistanceEvenWithNativeCombatReach)
+{
+    EXPECT_TRUE(SpellInReach(30, 0, 30, 30, true, true, false, true));
+    EXPECT_FALSE(SpellInReach(30.01f, 0, 30, 36, true, true, false, true));
+    EXPECT_FALSE(SpellInReach(27.01f, 0, 30, 27, true, true, false, true));
+    EXPECT_TRUE(SpellInReach(27, 0, 30, 27, true, true, false, true));
+    EXPECT_FALSE(SpellInReach(2, 3, 30, 27, true, true, false, true));
+    EXPECT_FALSE(SpellInReach(25, 0, 30, std::nullopt, true, true, false, true));
+    for (auto invalid : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), -1.0f})
+    {
+        EXPECT_FALSE(SpellInReach(invalid, 0, 30, 27, true, true, false, true));
+        EXPECT_FALSE(SpellInReach(25, invalid, 30, 27, true, true, false, true));
+        EXPECT_FALSE(SpellInReach(25, 0, invalid, 27, true, true, false, true));
+        EXPECT_FALSE(SpellInReach(25, 0, 30, invalid, true, true, false, true));
+    }
+}
+
+TEST(PveOnyxiaWarderTest, DirectHealsRequireSightAndMapRangeButOnlyHostileCastsNeedFacing)
+{
+    for (bool friendly : {false, true})
+    {
+        EXPECT_FALSE(SpellInReach(25, 0, 30, 30, false, true, friendly, true));
+        EXPECT_FALSE(SpellInReach(25, 0, 30, 30, true, false, friendly, true));
+        EXPECT_FALSE(SpellInReach(25, 0, 30, 24, true, true, friendly, true));
+        EXPECT_EQ(SpellInReach(25, 0, 30, 30, true, true, friendly, false), friendly);
+        EXPECT_TRUE(SpellInReach(25, 0, 30, 30, true, true, friendly, true));
+    }
+}
 
 TEST(PveOnyxiaWarderTest, ThreePatrolsOneStationaryAndTheExactDifficulty)
 {

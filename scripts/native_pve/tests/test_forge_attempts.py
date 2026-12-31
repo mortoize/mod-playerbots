@@ -1,0 +1,59 @@
+"""Observer contract tests only; synthetic records are never gameplay evidence."""
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).parents[1]))
+from forge_attempts import match
+
+
+class ForgeAttemptTest(unittest.TestCase):
+    def setUp(self):
+        self.roles = {1: 1, 2: 2, 3: 3, 4: 3, 5: 3}
+        self.rows = [dict(ms=100, event='route', guid=1,
+                          info='frame=1,progress=1,authorized=1,task=12,step=heroic-throw,blocker=99,'
+                               'spawns=125904/,horizon=8000,heals=2'),
+                     dict(ms=1060, event='engaged', guid=99, spawn=125904, entry=24079)]
+        self.rows += [dict(ms=1400, event='player', guid=a, health=8000, mana=4000) for a in self.roles]
+        self.rows += [dict(ms=4000, event='death', guid=99, spawn=125904, health=0),
+                      dict(ms=5000, event='pack-cleared', guid=1, info='1')]
+        self.events = [dict(milliseconds=1050, recipient=1, source=1, target=99, spell=57755,
+                            kind='spell_damage', amount=30)]
+
+    def measure(self):
+        return match(self.rows, self.events, self.roles, 1)['matched']
+
+    def test_exact_observed_effects_only(self):
+        self.events += [dict(milliseconds=2000, recipient=1, source=3, target=99, spell=42842,
+                             kind='spell_damage', amount=812),
+                        dict(milliseconds=2010, recipient=1, source=2, target=1, spell=48071,
+                             kind='spell_heal', amount=1800, effective=1140)]
+        result, = self.measure()
+        self.assertEqual(result['hit_to_last_death_ms'], 2950)
+        self.assertEqual(result['actors']['3']['frostbolt_hits'], 1)
+        self.assertEqual(result['actors']['4']['frostbolt_hits'], 0)
+        self.assertEqual(result['actors']['2']['effective_healing_on_tank'], 1140)
+
+    def test_reject_stale_or_replaced_task(self):
+        self.rows[0]['ms'] = 1
+        self.assertFalse(self.measure())
+        self.rows[0]['ms'] = 100
+        self.rows.insert(0, dict(self.rows[0], info=self.rows[0]['info'].replace('task=12', 'task=14')))
+        self.assertFalse(self.measure())
+
+    def test_reject_unmatched_helpers_and_later_hits(self):
+        original = self.rows[0]['info']
+        self.rows[0]['info'] = original.replace('125904/', '125904/125902/')
+        self.assertFalse(self.measure())
+        self.rows[0]['info'] = original
+        self.events[0]['milliseconds'] = 1600
+        self.assertFalse(self.measure())
+
+    def test_foreign_party_and_incomplete_pull(self):
+        self.events[0]['recipient'] = 3
+        with self.assertRaises(ValueError):
+            self.measure()
+        self.events[0]['recipient'] = 1
+        self.rows.pop()
+        self.assertFalse(self.measure())
+        self.assertTrue(match(self.rows, self.events, self.roles, 1)['unfinished_contacts'])

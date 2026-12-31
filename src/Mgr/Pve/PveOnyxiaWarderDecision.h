@@ -137,6 +137,33 @@ enum class Hold
     AwaitTankThreat
 };
 
+inline std::string_view HoldName(Hold reason)
+{
+    constexpr std::array<std::string_view, 20> names{"missing-evidence",
+                                                     "adds",
+                                                     "party",
+                                                     "control",
+                                                     "range",
+                                                     "facing",
+                                                     "cooldown",
+                                                     "nova",
+                                                     "unsupported",
+                                                     "no-healing",
+                                                     "lethal",
+                                                     "damage-gap",
+                                                     "threat-review",
+                                                     "schedule-unknown",
+                                                     "reserved",
+                                                     "threat-unknown",
+                                                     "threat-conflict",
+                                                     "redirect",
+                                                     "stance",
+                                                     "await-tank-threat"};
+    static_assert(names.size() == static_cast<unsigned>(Hold::AwaitTankThreat) + 1);
+    auto index = static_cast<unsigned>(reason);
+    return index < names.size() ? names[index] : "unknown";
+}
+
 struct Decision
 {
     Hold Reason = Hold::MissingEvidence;
@@ -282,6 +309,23 @@ inline void ApplyReview(Decision& out, Review const& review)
     out.Actor = review.ConflictActor;
 }
 
+// This admits the tank's first cast only. It never gives a damage dealer
+// credit for a projectile in flight or an unconfirmed threat transfer.
+inline bool SingleOpening(Decision const& d, std::uint64_t tank, std::uint64_t warder, bool additionalRisk, bool ready)
+{
+    auto const& first = d.Safety.Targets[0];
+    return ready && !additionalRisk && tank && warder && d.Reason == Hold::AwaitTankThreat && d.Actor == tank &&
+           d.Target == warder && !d.PrimaryRemaining && d.Tanks[0].MinimumHealth &&
+           d.Safety.Cooldowns == Schedule::Idle && d.Safety.Situation == Threat::MeasuredDemand && first.Tank == tank &&
+           first.Enemy == warder && first.RequiredThrowDamage() && !d.Safety.Targets[1].Tank &&
+           !d.Safety.Targets[1].Enemy;
+}
+
+inline bool TankEstablished(bool engaged, bool currentVictim, float tankThreat, float personalThreat)
+{
+    return engaged && currentVictim && std::isfinite(tankThreat) && tankThreat > 0 && std::isfinite(personalThreat) &&
+           personalThreat >= 0 && personalThreat < tankThreat;
+}
 }  // namespace PlayerbotPve::OnyxiaWarder
 
 #endif

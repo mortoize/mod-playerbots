@@ -8,11 +8,13 @@
 
 #include "Action.h"
 #include "AutomaticDefensiveSupport.h"
+#include "AutomaticHealingChannel.h"
 #include "AutomaticManaSupport.h"
 #include "AutomaticRebirth.h"
 #include "AutomaticTankExternal.h"
 #include "AutomaticThreatSupport.h"
 #include "BotActivityRuntime.h"
+#include "ChannelCoveragePolicy.h"
 #include "Event.h"
 #include "Group.h"
 #include "GroupRosterStore.h"
@@ -24,12 +26,14 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
 #include "PlayerbotSecurity.h"
 #include "PoSActions.h"
 #include "PoSTriggers.h"
 #include "PveReadinessStore.h"
 #include "PveRunActionGuard.h"
 #include "PveWaterPreparation.h"
+#include "Spell.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "SupportCapability.h"
@@ -40,6 +44,99 @@
 
 namespace PlayerbotPve
 {
+namespace
+{
+bool CurrentChannelMember(Player& player, GroupRosterMember const& member, GroupRosterSnapshot const& roster)
+{
+    auto* session = player.GetSession();
+    return session && !session->IsLoggingOut() && member.SessionEpoch &&
+           session->GetSessionEpoch() == member.SessionEpoch && player.GetGUID().GetRawValue() == member.Guid &&
+           player.GetGroup() && player.GetGroup()->GetGUID().GetRawValue() == roster.GroupGuid &&
+           player.GetSubGroup() == member.Subgroup && member.Subgroup < 8 &&
+           ((member.Kind == RosterMemberKind::Human && session->GetSessionOrigin() == SessionOrigin::HumanClient) ||
+            (member.Kind == RosterMemberKind::Bot && session->GetSessionOrigin() == SessionOrigin::Headless)) &&
+           player.IsAlive() && player.IsInWorld() && !player.IsDuringRemoveFromWorld() && !player.IsBeingTeleported();
+}
+
+// Observe the exact live native channel, never a pulse, leftover aura, queued action or predicted cooldown.
+std::optional<ResourceClaim> LiveChannel(Player& player, Milliseconds now)
+{
+    auto* spell = player.GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    if (!spell || spell->getState() != SPELL_STATE_CASTING || spell->GetCaster() != &player || !spell->GetSpellInfo() ||
+        !spell->GetSpellInfo()->IsChanneled() || !player.GetGroup() || spell->GetCastTimeRemaining() <= 0 ||
+        now == std::numeric_limits<Milliseconds>::max())
+        return {};
+    return ChannelOrder(player.GetGroup()->GetGUID().GetRawValue(), SupportChannelFamily(spell->GetSpellInfo()->Id),
+                        player.GetSubGroup(), {now, now + 1}, spell->GetCastTimeRemaining());
+}
+}  // namespace
+
+bool CanScheduleChannel(Player& actor, GroupRosterSnapshot const& roster, ResourceClaim const& order,
+                        std::span<std::uint64_t const> recipients, Milliseconds now)
+{
+    if (!IsChannelCoverageKey(order.Resource) || order.Resource.TargetGuid != roster.GroupGuid ||
+        !order.Window.IsValid() || order.Window.End <= now || !roster.Authority ||
+        !roster.Authority->load(std::memory_order_acquire) || roster.Members.size() > 40 || recipients.size() > 25)
+        return false;
+    bool caster = false;
+    std::size_t confirmed = 0;
+    for (auto const& member : roster.Members)
+    {
+        auto* player = ObjectAccessor::GetPlayer(actor, ObjectGuid(member.Guid));
+        if (!player || player->GetMap() != actor.GetMap() || !actor.InSamePhase(player) || !player->IsAlive())
+            continue;
+        if (!CurrentChannelMember(*player, member, roster))
+            return false;
+        if (player == &actor)
+            caster = member.Kind == RosterMemberKind::Bot;
+        if (std::find(recipients.begin(), recipients.end(), member.Guid) != recipients.end())
+        {
+            auto family = order.Resource.Value == 256   ? AbilityFamily::HymnOfHope
+                          : order.Resource.Value == 255 ? AbilityFamily::DivineHymn
+                                                        : AbilityFamily::Tranquility;
+            if (order.Resource != ChannelCoverageKey(roster.GroupGuid, family, actor.GetSubGroup()) ||
+                !ChannelReach(family, actor.GetSubGroup(), member.Subgroup, actor.GetExactDist(player)) ||
+                (player != &actor && (!actor.IsFriendlyTo(player) || !actor.IsWithinLOSInMap(player))))
+                return false;
+            ++confirmed;
+        }
+        auto active = LiveChannel(*player, now);
+        if (active && SameChannelCoverage(order.Resource, active->Resource) && order.Window.Overlaps(active->Window))
+            return false;
+    }
+    return caster && confirmed == recipients.size() && roster.Authority->load(std::memory_order_acquire);
+}
+
+void ReconcileLiveChannels(std::span<Player* const> members, GroupRosterSnapshot const& roster,
+                           SupportReservations& ledger, Milliseconds now)
+{
+    if (!roster.Authority || !roster.Authority->load(std::memory_order_acquire) || members.size() > 40 ||
+        roster.Members.size() > 40 || roster.GroupGuid != ledger.Context().GroupGuid ||
+        roster.Revision != ledger.Context().WorldRosterRevision)
+        return;
+    for (auto* member : members)
+    {
+        auto active = member ? LiveChannel(*member, now) : std::nullopt;
+        if (!active)
+            continue;
+        auto found = std::find_if(roster.Members.begin(), roster.Members.end(),
+                                  [&](auto const& row) { return row.Guid == member->GetGUID().GetRawValue(); });
+        if (found != roster.Members.end() && CurrentChannelMember(*member, *found, roster) &&
+            member->GetMapId() == ledger.Context().MapId && member->GetInstanceId() == ledger.Context().InstanceId &&
+            roster.Authority->load(std::memory_order_acquire))
+        {
+            std::array<BotIdentity, 40> affected{};
+            std::size_t count = 0;
+            for (auto* peer : members)
+                if (peer && peer->GetGroup() == member->GetGroup() && peer->FindMap() == member->FindMap() &&
+                    peer->InSamePhase(member))
+                    if (auto* ai = sPlayerbotsMgr.GetLifecycleAI(peer))
+                        affected[count++] = ai->GetSupportState().Identity();
+            ledger.YieldUnstartedChannels(*active, {affected.data(), count});
+        }
+    }
+}
+
 bool CanDeliverHeroism(Player& caster, std::uint32_t spell, GroupRosterSnapshot const& roster,
                        std::span<std::uint64_t const> recipients)
 {
@@ -101,7 +198,8 @@ namespace
 // The assigned path has its own live checks. A stale automatic action must not run on the client session.
 bool LostAutomaticCaster(PlayerbotAI& ai, std::uint32_t spell)
 {
-    if ((spell != 16190 && spell != 34477 && spell != 57934 && spell != 64205 && !IsHeroismSpell(spell)) ||
+    if ((spell != 16190 && spell != 34477 && spell != 57934 && spell != 64205 && !IsHeroismSpell(spell) &&
+         !IsSharedChannel(SupportChannelFamily(spell))) ||
         !sPlayerbotAIConfig.GroupSupportEnabled)
         return false;
 
@@ -157,6 +255,52 @@ bool ConflictingClassGuardian(PlayerbotAI& ai, std::uint32_t spell)
             return true;
     }
     return false;
+}
+
+// A raid-wide medium-heal trigger can originate entirely outside a druid's
+// subgroup. Count only live, visible members inside this pulse's actual scope.
+bool ClassChannelUseful(Player& caster, AbilityFamily family, GroupRosterSnapshot const& roster)
+{
+    ChannelDemand need;
+    for (auto const& member : roster.Members)
+    {
+        auto* p = ObjectAccessor::GetPlayer(caster, ObjectGuid(member.Guid));
+        if (!p || !CurrentChannelMember(*p, member, roster) || p->FindMap() != caster.FindMap() ||
+            !caster.InSamePhase(p) || !caster.IsFriendlyTo(p) || !p->GetMaxHealth() ||
+            !ChannelReach(family, caster.GetSubGroup(), member.Subgroup, caster.GetExactDist(p)) ||
+            (p != &caster && !caster.IsWithinLOSInMap(p)))
+            continue;
+        auto atMost = [&](uint32 limit) { return uint64(p->GetHealth()) * 100 <= uint64(p->GetMaxHealth()) * limit; };
+        need.Wounded += atMost(sPlayerbotAIConfig.MediumHealth) && p->GetHealth() < p->GetMaxHealth();
+        need.Low += atMost(sPlayerbotAIConfig.LowHealth);
+        need.Critical += atMost(sPlayerbotAIConfig.CriticalHealth);
+    }
+    return need.Allows(family, IsAssignedManaHealer(caster, roster));
+}
+
+bool ConflictingClassChannel(PlayerbotAI& ai, std::uint32_t spell)
+{
+    auto family = SupportChannelFamily(spell);
+    if (!IsSharedChannel(family) || !sPlayerbotAIConfig.GroupSupportEnabled)
+        return false;
+    auto const& state = ai.GetSupportState();
+    auto const& ledger = state.Reservations();
+    auto* bot = ai.GetBot();
+    if (!bot || !bot->GetGroup() || !bot->GetCombatManager().HasPvECombat() || bot->GetCombatManager().HasPvPCombat() ||
+        (state.Intent() && state.Intent()->Origin != ExecutionOrigin::Automatic))
+        return false;
+    if (!ledger || ledger->Context().GroupGuid != bot->GetGroup()->GetGUID().GetRawValue() ||
+        ledger->Context().MapId != bot->GetMapId() || ledger->Context().InstanceId != bot->GetInstanceId())
+        return true;
+    auto now = MonotonicNow();
+    auto roster = GroupRosterStore::Instance().Snapshot(ledger->Context().GroupGuid, now);
+    auto budget = ForecastSupportBudget(*bot, spell);
+    if (!roster || roster->Revision != ledger->Context().WorldRosterRevision || !budget || !budget->ChannelDuration ||
+        now == std::numeric_limits<Milliseconds>::max())
+        return true;
+    auto usage = ChannelOrder(roster->GroupGuid, family, bot->GetSubGroup(), {now, now + 1}, budget->CastOccupancy);
+    return !usage || ledger->ChannelClaimConflicts(*usage) || !CanScheduleChannel(*bot, *roster, *usage, {}, now) ||
+           !ClassChannelUseful(*bot, family, *roster);
 }
 
 bool ConflictingClassHeroism(PlayerbotAI& ai, std::uint32_t spell)
@@ -488,6 +632,30 @@ SupportDecision SupportExecutionPolicy::CheckNativeContext(PlayerbotAI& ai, Exec
             if (!roster || roster->Revision != context.WorldRosterRevision || !IsCurrentRebirth(ai, *task, *roster))
                 return SupportDecision::Reject(SupportReason::NativeUnavailable);
         }
+        if (intent.Origin == ExecutionOrigin::AssignedTask && IsSharedChannel(task->Family) && !task->CastIncarnation)
+        {
+            // Recheck the live roster and any human takeover at dispatch and at the native final check.
+            auto now = MonotonicNow();
+            auto roster = GroupRosterStore::Instance().Snapshot(context.GroupGuid, now);
+            auto spell = KnownSupportSpell(*bot, task->Family);
+            auto budget = spell ? ForecastSupportBudget(*bot, spell) : std::nullopt;
+            if (!roster || roster->Revision != context.WorldRosterRevision || !budget || !budget->ChannelDuration ||
+                now == std::numeric_limits<Milliseconds>::max())
+                return SupportDecision::Reject(SupportReason::StaleContext);
+            auto usage = ChannelOrder(context.GroupGuid, task->Family, bot->GetSubGroup(), {now, now + 1},
+                                      budget->CastOccupancy);
+            if (task->MinimumRecipients == 2 && !task->AssignmentAuthority && !task->Trigger.Authority &&
+                (task->Family == AbilityFamily::DivineHymn || task->Family == AbilityFamily::Tranquility) &&
+                !HealingChannelStillNeeded(*bot, *roster, *task))
+                return SupportDecision::Reject(SupportReason::NativeUnavailable);
+            if (!usage || !CanScheduleChannel(*bot, *roster, *usage, task->Recipients, now) ||
+                std::none_of(task->Claims.begin(), task->Claims.end(),
+                             [&](auto const& held) {
+                                 return held.Resource == usage->Resource && held.Window.Contains(now) &&
+                                        held.Window.End >= usage->Window.End;
+                             }))
+                return SupportDecision::Reject(SupportReason::NativeUnavailable);
+        }
         if (intent.Origin == ExecutionOrigin::AssignedTask && task->Family == AbilityFamily::Heroism &&
             !task->CastIncarnation)
         {
@@ -644,6 +812,8 @@ bool SupportExecutionPolicy::AllowResources(PlayerbotAI& ai, std::uint32_t spell
             !CanPreemptChannel(ai, spell, nullptr))
             return false;
     }
+    if (ConflictingClassChannel(ai, spell))
+        return false;
     auto const& reservations = state.Reservations();
     auto now = MonotonicNow();
     TimeWindow usage;
@@ -732,13 +902,14 @@ bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Un
         auto* tank = target->ToPlayer();
         if (ledger && (!state.Intent() || state.Intent()->Origin == ExecutionOrigin::Automatic) &&
             ai.GetBot()->GetSession() && ai.GetBot()->GetSession()->GetSessionOrigin() == SessionOrigin::Headless &&
-            tank->GetSession() && tank->GetGroup() && tank->GetGroup() == ai.GetBot()->GetGroup())
+            ai.GetBot()->GetGroup())
         {
             auto family = spell == 34477 ? AbilityFamily::Misdirection : AbilityFamily::TricksOfTheTrade;
-            if (!ThreatOpenerAvailable(*ai.GetBot(), *tank, family))
+            auto now = MonotonicNow();
+            if (!AllowsAutomaticThreatTarget(ai, *tank, ledger->Context(), now) ||
+                !ThreatOpenerAvailable(*ai.GetBot(), *tank, family))
                 return false;
 
-            auto now = MonotonicNow();
             for (auto const& task : ledger->Snapshot())
                 if (CompetingThreatOpener(task, family, tank->GetGUID().GetRawValue(),
                                           tank->GetSession()->GetSessionEpoch(), now))
@@ -752,7 +923,7 @@ bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Un
     if (!AllowPveRunWaitingSpell(ai, spell, target) && !IsPveRecoveryItemUseAllowed(ai, spell, target, castItem))
         return false;
     if (!ai.GetSupportState().Intent() && !ai.GetSupportState().HasReservations())
-        return true;
+        return !ConflictingClassChannel(ai, spell);
     if (!CheckScope(ai).Allowed)
         return false;
     if (AllowResources(ai, spell, target ? target->GetGUID().GetRawValue() : 0, target != nullptr))
@@ -775,7 +946,7 @@ bool SupportExecutionPolicy::AllowLocationSpell(PlayerbotAI& ai, std::uint32_t s
         !AllowPveRunWaitingSpell(ai, spell, nullptr))
         return false;
     if (!ai.GetSupportState().Intent() && !ai.GetSupportState().HasReservations())
-        return true;
+        return !ConflictingClassChannel(ai, spell);
     return CheckScope(ai).Allowed && AllowResources(ai, spell, 0, true);
 }
 }  // namespace PlayerbotPve

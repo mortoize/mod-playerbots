@@ -10,11 +10,13 @@
 #include <set>
 
 #include "AutomaticDefensiveSupport.h"
+#include "AutomaticHealingChannel.h"
 #include "AutomaticInnervateSupport.h"
 #include "AutomaticManaSupport.h"
 #include "AutomaticRebirth.h"
 #include "AutomaticTankExternal.h"
 #include "AutomaticThreatSupport.h"
+#include "ChannelCoveragePolicy.h"
 #include "Creature.h"
 #include "EncounterCastObserver.h"
 #include "Group.h"
@@ -59,6 +61,7 @@ struct GroupState
     AutomaticDefensiveSupportPlanner Defensives;
     AutomaticManaSupportPlanner ManaSupport;
     AutomaticRebirthPlanner Rebirth;
+    AutomaticHealingChannel HealingChannels;
     AutomaticInnervateSupportPlanner InnervateSupport;
     std::shared_ptr<SupportReservations> Reservations = std::make_shared<SupportReservations>();
 };
@@ -105,6 +108,9 @@ struct GroupSupportMgr::Impl
     std::mutex Mutex;
     std::map<MapKey, std::shared_ptr<MapState>> Maps;
     std::uint64_t NextIncarnation = 1;
+
+    SupportAssignment Schedule(GroupSupportMgr& owner, PlayerbotAI& ai, SupportRequest const& request,
+                               SharedExecutionIntent authority, bool healingDemand);
 
     std::shared_ptr<MapState> Get(Map* map, bool create = true)
     {
@@ -263,6 +269,8 @@ void GroupSupportMgr::UpdateMap(Map* map)
         }
         current.InCombat = inCombat;
         current.Reservations->Expire(now);
+        if (current.Reservations->Size())
+            ReconcileLiveChannels(players, *roster, *current.Reservations, now);
         for (Player* player : players)
         {
             PlayerbotAI* ai = sPlayerbotsMgr.GetLifecycleAI(player);
@@ -289,6 +297,9 @@ void GroupSupportMgr::UpdateMap(Map* map)
         current.Rebirth.Update(players, *roster, *current.Reservations, now);
         current.ManaSupport.Update(players, *roster, *current.Reservations, now);
         current.InnervateSupport.Update(players, *roster, *current.Reservations, now);
+        current.HealingChannels.Update(players, *roster, *current.Reservations, now,
+                                       [&](PlayerbotAI& ai, SupportRequest const& request)
+                                       { return _impl->Schedule(*this, ai, request, {}, true).Decision.Allowed; });
     }
     std::erase_if(state->Groups,
                   [&](auto& entry)
@@ -397,6 +408,13 @@ bool GroupSupportMgr::IsTriggerCurrent(Map* map, SupportTrigger const& trigger)
 SupportAssignment GroupSupportMgr::Schedule(PlayerbotAI& ai, SupportRequest const& request,
                                             std::shared_ptr<ExecutionIntent const> authority)
 {
+    return _impl->Schedule(*this, ai, request, std::move(authority), false);
+}
+
+SupportAssignment GroupSupportMgr::Impl::Schedule(GroupSupportMgr& owner, PlayerbotAI& ai,
+                                                  SupportRequest const& request, SharedExecutionIntent authority,
+                                                  bool healingDemand)
+{
     auto reject = [](SupportReason reason) { return SupportAssignment{SupportDecision::Reject(reason), {}}; };
     auto* actor = ai.GetBot();
     if (!sPlayerbotAIConfig.GroupSupportEnabled || ai.GetSupportState().IsPaused() || !actor || !actor->GetSession() ||
@@ -410,7 +428,7 @@ SupportAssignment GroupSupportMgr::Schedule(PlayerbotAI& ai, SupportRequest cons
         if (!SupportExecutionPolicy::CheckScope(ai).Allowed)
             return reject(SupportReason::StaleControl);
     }
-    auto reservations = Bind(ai);
+    auto reservations = owner.Bind(ai);
     if (!reservations)
         return reject(SupportReason::StaleContext);
     Player* bot = ai.GetBot();
@@ -426,7 +444,7 @@ SupportAssignment GroupSupportMgr::Schedule(PlayerbotAI& ai, SupportRequest cons
         request.EffectWindow.End <= request.CastWindow.End || request.Recipients.size() > 25 ||
         !request.Trigger.CanStart())
         return reject(SupportReason::UnknownState);
-    if (!IsTriggerCurrent(bot->GetMap(), request.Trigger))
+    if (!owner.IsTriggerCurrent(bot->GetMap(), request.Trigger))
         return reject(SupportReason::StaleContext);
     auto remaining = ObserveSupportCooldown(*bot, *info);
     if (!remaining || (*remaining && *remaining >= request.CastWindow.End - now))
@@ -465,7 +483,7 @@ SupportAssignment GroupSupportMgr::Schedule(PlayerbotAI& ai, SupportRequest cons
             !bot->IsFriendlyTo(recipient) || !isMember(recipient))
             return reject(SupportReason::UnknownState);
     }
-    auto state = _impl->Get(bot->GetMap(), false);
+    auto state = Get(bot->GetMap(), false);
     if (!state || state->NextTaskId == std::numeric_limits<std::uint64_t>::max())
         return reject(SupportReason::NoCapacity);
     SupportTask task;
@@ -514,6 +532,17 @@ SupportAssignment GroupSupportMgr::Schedule(PlayerbotAI& ai, SupportRequest cons
         task.Claims.push_back(
             {{task.Token.Actor.Guid, ResourceKind::Pet, 1, 0},
              {task.CastWindow.Begin, std::max(task.EffectWindow.End, task.CastWindow.End + budget->SummonDuration)}});
+    if (IsSharedChannel(request.Family))
+    {
+        auto order = ChannelOrder(task.Token.Context.GroupGuid, request.Family, bot->GetSubGroup(), task.CastWindow,
+                                  budget->CastOccupancy);
+        if (!order || !budget->ChannelDuration || !info->IsChanneled() || !roster ||
+            SupportChannelFamily(spellId) != task.Family ||
+            roster->Revision != task.Token.Context.WorldRosterRevision ||
+            !CanScheduleChannel(*bot, *roster, *order, task.Recipients, now))
+            return reject(SupportReason::NativeUnavailable);
+        task.Claims.push_back(*order);
+    }
     if (request.Family == AbilityFamily::Heroism)
     {
         if (!roster || roster->Revision != task.Token.Context.WorldRosterRevision ||
@@ -555,6 +584,13 @@ SupportAssignment GroupSupportMgr::Schedule(PlayerbotAI& ai, SupportRequest cons
         task.RequiredEvidence |= EVIDENCE_CHANNEL | EVIDENCE_CHANNEL_FINISHED | EVIDENCE_RECIPIENTS | effectEvidence;
         task.MinimumPulses = 1;
         task.RecipientEvidence = EVIDENCE_RECIPIENTS | effectEvidence;
+    }
+    if (healingDemand)
+    {
+        if (!roster || !HealingChannelStillNeeded(*bot, *roster, task))
+            return reject(SupportReason::NativeUnavailable);
+        // Only this private path requires two independently witnessed effective heals.
+        task.MinimumRecipients = 2;
     }
     auto decision = reservations->Reserve(task, now);
     if (decision.Allowed)

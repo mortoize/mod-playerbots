@@ -77,7 +77,14 @@ public:
 class IntenseColdTrigger : public Trigger
 {
 public:
-    IntenseColdTrigger(PlayerbotAI* botAI) : Trigger(botAI, "intense cold") {}
+    IntenseColdTrigger(PlayerbotAI* botAI) : Trigger(botAI, "intense cold", 0) {}
+    bool IsActive() override;
+};
+
+class NexCrystalCleanseTrigger : public Trigger
+{
+public:
+    NexCrystalCleanseTrigger(PlayerbotAI* ai) : Trigger(ai, "nexus crystal root", 0) {}
     bool IsActive() override;
 };
 

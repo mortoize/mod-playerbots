@@ -378,6 +378,16 @@ public:
             m_memberSlots.push_back(slot);
         }
     }
+
+    void AddSecondTank(Player& tank)
+    {
+        m_groupType = GROUPTYPE_RAID;
+        MemberSlot slot;
+        slot.guid = tank.GetGUID();
+        slot.group = slot.flags = 0;
+        slot.roles = lfg::PLAYER_ROLE_TANK;
+        m_memberSlots.push_back(slot);
+    }
 };
 
 class AutomaticThreatSupportNativeTest : public PlayerbotOwnedFixture
@@ -547,6 +557,56 @@ TEST_F(AutomaticThreatSupportNativeTest, OrdinaryHunterYieldsToTheAssignedOpener
     ASSERT_NE(tasks.front().Token.Actor.Guid, backup.GetBot()->GetGUID().GetRawValue());
     EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(backup, 34477, _players.back()));
     EXPECT_EQ(backup.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(34477)), 0u);
+}
+
+TEST_F(AutomaticThreatSupportNativeTest, ASecondHunterCannotPullTheSameEnemyBackToTheFormerTank)
+{
+    auto* former = _players.back();
+    auto* current = CreateTestPlayer(940084);
+    current->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+    current->SetLevel(80);
+    current->SetMaxHealth(1000);
+    current->SetHealth(1000);
+    current->SetUInt32Value(UNIT_FIELD_DISPLAYID, Display);
+    current->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, Display);
+    current->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    ObjectAccessor::AddObject<Player>(current);
+    current->GetMapRef().link(GetTestMap(), current);
+    _players.push_back(current);
+    _group->AddSecondTank(*current);
+    current->SetGroup(_group.get(), 0);
+    ASSERT_TRUE(PublishWorldGroupRoster(_group.get(), MonotonicNow()));
+    ASSERT_TRUE(_enemy->Attack(current, true));
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    ASSERT_EQ(tasks.front().TargetGuid, current->GetGUID().GetRawValue());
+    auto& backup = *_ais.back();
+    ASSERT_NE(tasks.front().Token.Actor.Guid, backup.GetBot()->GetGUID().GetRawValue());
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(backup, 34477, current));
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(backup, 34477, former));
+    ASSERT_TRUE(_enemy->Attack(former, true));
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(backup, 34477, former));
+    ASSERT_TRUE(_enemy->Attack(_players.front(), true));
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(backup, 34477, former));
+    EXPECT_EQ(backup.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(34477)), 0u);
+}
+
+TEST_F(AutomaticThreatSupportNativeTest, ARecipientOriginChangeInvalidatesTheQueuedCastBeforeRosterPublication)
+{
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    auto& ai = *_ais.front();
+    auto due = ai.GetSupportState().DueIntent();
+    ASSERT_TRUE(due);
+    SupportExecutionScope scope(ai.GetSupportState(), due);
+    AssignedSupportCastAction cast(&ai);
+    ASSERT_TRUE(cast.isUseful());
+    _players.back()->GetSession()->SetSessionOrigin(SessionOrigin::Unknown);
+    EXPECT_FALSE(cast.Execute(Event{}));
+    EXPECT_EQ(ai.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(34477)), 0u);
+    auto const* stored = ai.GetSupportState().Reservations()->Find(tasks.front().Token);
+    ASSERT_TRUE(stored);
+    EXPECT_EQ(stored->CastIncarnation, 0u);
 }
 
 TEST_F(AutomaticThreatSupportNativeTest, AssignedActionRefusesVictimChangeAndAnExistingRedirectWithoutSpending)
@@ -849,6 +909,27 @@ TEST_F(AutomaticTricksSupportNativeTest, LoneRogueCanReassignUnusedTricksAfterHu
     EXPECT_EQ(_players.front()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(57934)), 0u);
 }
 
+TEST_F(AutomaticTricksSupportNativeTest, OrdinaryTricksHonorsHumanSwapOnlyUnderGroupSupport)
+{
+    auto* former = _players.back();
+    auto* current = _players[1];
+    _group->SetLfgRoles(current->GetGUID(), lfg::PLAYER_ROLE_TANK);
+    ASSERT_TRUE(PublishWorldGroupRoster(_group.get(), MonotonicNow()));
+    auto& ai = *_ais.front();
+    ai.GetBot()->AttackStop();
+    ASSERT_TRUE(UpdateAndTasks().empty());
+    ASSERT_TRUE(ai.GetBot()->Attack(_enemy, true));
+    ASSERT_TRUE(_enemy->Attack(current, true));
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 57934, former));
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 57934, current));
+    current->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 57934, current));
+    current->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    sPlayerbotAIConfig.GroupSupportEnabled = false;
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 57934, former));
+    EXPECT_EQ(ai.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(57934)), 0u);
+}
+
 TEST_F(AutomaticTricksSupportNativeTest, OrdinaryRogueStopsOnClientAttachmentEvenWithNoPendingOrder)
 {
     _players.front()->AttackStop();
@@ -1002,6 +1083,165 @@ TEST_F(AutomaticRebirthNativeTest, WhenOnlyOneCasterRemainsTheTankPrecedesADamag
     auto tasks = UpdateAndTasks();
     ASSERT_EQ(tasks.size(), 1u);
     EXPECT_EQ(tasks.front().TargetGuid, _players.back()->GetGUID().GetRawValue());
+}
+
+class AutomaticHealingChannelNativeTest : public AutomaticThreatSupportNativeTest
+{
+protected:
+    void SetUp() override
+    {
+        AutomaticThreatSupportNativeTest::SetUp();
+        _critical = sPlayerbotAIConfig.CriticalHealth;
+        _medium = sPlayerbotAIConfig.MediumHealth;
+        sPlayerbotAIConfig.CriticalHealth = 25;
+        sPlayerbotAIConfig.MediumHealth = 65;
+        _duration.Duration[0] = _duration.Duration[1] = _duration.Duration[2] = 8000;
+        for (auto* p : _players)
+        {
+            p->SetUnitFlag(UNIT_FLAG_PLAYER_CONTROLLED);
+            p->SetPhaseMask(1, false);
+            p->Relocate(0.0f, 0.0f, 0.0f);
+            p->setPowerType(POWER_MANA);
+            p->SetPower(POWER_MANA, 100);
+            ASSERT_TRUE(p->GetCombatManager().SetInCombatWith(_enemy));
+        }
+        for (auto const& ai : _ais)
+        {
+            ai->GetBot()->removeSpell(34477, SPEC_MASK_ALL, false);
+            _group->SetLfgRoles(ai->GetBot()->GetGUID(), lfg::PLAYER_ROLE_HEALER);
+        }
+        ASSERT_TRUE(PublishWorldGroupRoster(_group.get(), MonotonicNow()));
+        _players[1]->SetHealth(550);
+        _players.back()->SetHealth(450);
+    }
+
+    void Teach(uint32 rootId, uint32 pulseId)
+    {
+        ASSERT_FALSE(sSpellMgr->GetSpellInfo(rootId));
+        ASSERT_FALSE(sSpellMgr->GetSpellInfo(pulseId));
+        auto* root = SpellInfoBuilder()
+                         .WithId(rootId)
+                         .WithAttributesEx(SPELL_ATTR1_IS_CHANNELED)
+                         .WithEffect(0, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_PERIODIC_TRIGGER_SPELL)
+                         .WithEffectTriggerSpell(0, pulseId)
+                         .WithEffectImplicitTargets(0, TARGET_UNIT_CASTER)
+                         .Build();
+        root->DurationEntry = &_duration;
+        root->Effects[0].Amplitude = 2000;
+        root->RecoveryTime = 480000;
+        auto* pulse = SpellInfoBuilder().WithId(pulseId).WithEffect(0, SPELL_EFFECT_HEAL).Build();
+        _radius.RadiusMin = _radius.RadiusMax = rootId == 64843 ? 40.0f : 30.0f;
+        pulse->Effects[0].RadiusEntry = &_radius;
+        sSpellMgr->SetSpellInfoForTest(rootId, root);
+        sSpellMgr->SetSpellInfoForTest(pulseId, pulse);
+        _root = rootId;
+        _pulse = pulseId;
+        for (auto const& ai : _ais)
+            ASSERT_TRUE(ai->GetBot()->addSpell(rootId, SPEC_MASK_ALL, true));
+    }
+
+    void TearDown() override
+    {
+        sPlayerbotAIConfig.CriticalHealth = _critical;
+        sPlayerbotAIConfig.MediumHealth = _medium;
+        AutomaticThreatSupportNativeTest::TearDown();
+        if (_root)
+        {
+            sSpellMgr->SetSpellInfoForTest(_root, nullptr);
+            sSpellMgr->SetSpellInfoForTest(_pulse, nullptr);
+        }
+    }
+
+    SpellDurationEntry _duration{};
+    SpellRadiusEntry _radius{};
+    uint32 _critical = 0;
+    uint32 _medium = 0;
+    uint32 _root = 0;
+    uint32 _pulse = 0;
+};
+
+TEST_F(AutomaticHealingChannelNativeTest, NamesTheHumanAndBotOnceAndRechecksRecoveryBeforeCast)
+{
+    ASSERT_NO_FATAL_FAILURE(Teach(64843, 64844));
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    auto const& task = tasks.front();
+    EXPECT_EQ(task.Family, AbilityFamily::DivineHymn);
+    EXPECT_EQ(task.Token.Actor.Guid, _players.front()->GetGUID().GetRawValue());
+    EXPECT_EQ(task.TargetGuid, task.Token.Actor.Guid);
+    EXPECT_EQ(task.MinimumRecipients, 2u);
+    ASSERT_EQ(task.Recipients.size(), 2u);
+    EXPECT_EQ(task.Recipients[0], _players[1]->GetGUID().GetRawValue());
+    EXPECT_EQ(task.Recipients[1], _players.back()->GetGUID().GetRawValue());
+    EXPECT_FALSE(_ais.back()->GetSupportState().DueIntent());
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*_ais.back(), 64843, _players[1]));
+    auto& ai = *_ais.front();
+    auto due = ai.GetSupportState().DueIntent();
+    ASSERT_TRUE(due);
+    SupportExecutionScope scope(ai.GetSupportState(), due);
+    AssignedSupportCastAction cast(&ai);
+    ASSERT_TRUE(cast.isUseful());
+    _players.back()->SetHealth(1000);
+    EXPECT_FALSE(cast.Execute(Event{}));
+    EXPECT_EQ(ai.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(64843)), 0u);
+}
+
+TEST_F(AutomaticHealingChannelNativeTest, OnlyTheHealerInTheWoundedPartyGetsTranquility)
+{
+    ASSERT_NO_FATAL_FAILURE(Teach(48447, 48445));
+    auto& store = GroupRosterStore::Instance();
+    auto guid = _group->GetGUID().GetRawValue();
+    auto now = MonotonicNow();
+    auto roster = store.Snapshot(guid, now);
+    ASSERT_TRUE(roster);
+    roster->Raid = true;
+    roster->Members.front().Subgroup = 1;
+    _players.front()->GetGroupRef().setSubGroup(1);
+    store.MarkDirty(guid);
+    ASSERT_TRUE(store.Publish(std::move(*roster), store.Ensure(guid), now));
+    auto tasks = UpdateAndTasks();
+    _players.front()->GetGroupRef().setSubGroup(0);
+    ASSERT_EQ(tasks.size(), 1u);
+    EXPECT_EQ(tasks.front().Token.Actor.Guid, _players[1]->GetGUID().GetRawValue());
+    EXPECT_EQ(tasks.front().Family, AbilityFamily::Tranquility);
+    EXPECT_EQ(tasks.front().Recipients.size(), 2u);
+}
+
+TEST_F(AutomaticHealingChannelNativeTest, AClientTakingOverTheFirstHealerLeavesOnlyTheBotEligible)
+{
+    ASSERT_NO_FATAL_FAILURE(Teach(64843, 64844));
+    _players.front()->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    ASSERT_TRUE(PublishWorldGroupRoster(_group.get(), MonotonicNow()));
+    auto tasks = UpdateAndTasks();
+    ASSERT_EQ(tasks.size(), 1u);
+    EXPECT_EQ(tasks.front().Token.Actor.Guid, _players[1]->GetGUID().GetRawValue());
+    EXPECT_FALSE(_ais.front()->GetSupportState().DueIntent());
+}
+
+TEST_F(AutomaticHealingChannelNativeTest, CriticalHealthLeavesHealersFreeForRescue)
+{
+    ASSERT_NO_FATAL_FAILURE(Teach(64843, 64844));
+    _players.front()->SetHealth(250);
+    EXPECT_TRUE(UpdateAndTasks().empty());
+}
+
+TEST_F(AutomaticHealingChannelNativeTest, PublicScheduleRetainsItsOwnRecipientAndAdmissionPolicy)
+{
+    ASSERT_NO_FATAL_FAILURE(Teach(64843, 64844));
+    _players.back()->SetHealth(1000);
+    ASSERT_TRUE(UpdateAndTasks().empty());
+    SupportRequest request;
+    auto now = MonotonicNow();
+    request.Family = AbilityFamily::DivineHymn;
+    request.TargetGuid = _players.front()->GetGUID().GetRawValue();
+    request.Recipients = {_players[1]->GetGUID().GetRawValue()};
+    request.CastWindow = {now, now + 1500};
+    request.EffectWindow = {now, now + 12000};
+    auto result = GroupSupportMgr::Instance().Schedule(*_ais.front(), request);
+    ASSERT_TRUE(result.Decision.Allowed);
+    auto const* stored = _ais.front()->GetSupportState().Reservations()->Find(result.Token);
+    ASSERT_TRUE(stored);
+    EXPECT_EQ(stored->MinimumRecipients, 1u);
 }
 
 class AutomaticManaSupportNativeTest : public AutomaticThreatSupportNativeTest

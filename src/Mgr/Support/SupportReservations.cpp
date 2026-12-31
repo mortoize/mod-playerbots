@@ -9,6 +9,7 @@
 #include <iterator>
 
 #include "AutomaticManaSupport.h"
+#include "ChannelCoveragePolicy.h"
 #include "GuardianCoveragePolicy.h"
 #include "ThreatRedirectWitness.h"
 
@@ -45,6 +46,44 @@ std::size_t SupportReservations::CancelActor(BotIdentity const& actor, SupportRe
     return cancelled;
 }
 
+bool SupportReservations::ChannelClaimConflicts(ResourceClaim const& order, std::uint64_t exceptTask) const
+{
+    if (!IsChannelCoverageKey(order.Resource) || order.Resource.TargetGuid != _context.GroupGuid ||
+        !order.Window.IsValid())
+        return true;
+    for (auto const& [key, claims] : _resources)
+        if (SameChannelCoverage(key, order.Resource))
+            for (auto const& claim : claims)
+                if (claim.TaskId != exceptTask && claim.Window.Overlaps(order.Window))
+                    return true;
+    return false;
+}
+
+std::size_t SupportReservations::YieldUnstartedChannels(ResourceClaim const& active,
+                                                        std::span<BotIdentity const> affected)
+{
+    if (!IsChannelCoverageKey(active.Resource) || active.Resource.TargetGuid != _context.GroupGuid ||
+        !active.Window.IsValid() || affected.empty() || affected.size() > 40)
+        return 0;
+    std::size_t count = 0;
+    for (auto& [id, task] : _tasks)
+    {
+        if (!IsSharedChannel(task.Family) || task.Token.Context != _context || IsTerminal(task.State) ||
+            task.CastIncarnation || task.PreparedIncarnation || task.AssignmentRevoked ||
+            std::find(affected.begin(), affected.end(), task.Token.Actor) == affected.end())
+            continue;
+        for (auto const& claim : task.Claims)
+            if (SameChannelCoverage(active.Resource, claim.Resource) && active.Window.Overlaps(claim.Window))
+            {
+                task.AssignmentRevoked = true;
+                CancelSource(task, SupportReason::NativeUnavailable);
+                ++count;
+                break;
+            }
+    }
+    return count;
+}
+
 SupportDecision SupportReservations::Reserve(SupportTask const& task, Milliseconds now)
 {
     if (!task.Token.IsValid() || task.Token.Context != _context || !task.Trigger.CanStart() || task.AssignmentRevoked ||
@@ -67,6 +106,8 @@ SupportDecision SupportReservations::Reserve(SupportTask const& task, Millisecon
             return SupportDecision::Reject(SupportReason::UnknownState);
         if (std::find(seen.begin(), seen.end(), claim.Resource) != seen.end())
             return SupportDecision::Reject(SupportReason::ConflictingClaim);
+        if (IsChannelCoverageKey(claim.Resource) && ChannelClaimConflicts(claim))
+            return SupportDecision::Reject(SupportReason::ResourceReserved);
         seen.push_back(claim.Resource);
         auto found = _resources.find(claim.Resource);
         if (found == _resources.end())
@@ -217,6 +258,8 @@ SupportDecision SupportReservations::CheckUsage(ResourceKey const& resource, Tim
     }
     if (intent.Origin == ExecutionOrigin::AuthorizedManual || intent.Origin == ExecutionOrigin::Emergency)
         return SupportDecision::Allow();
+    if (IsChannelCoverageKey(resource) && ChannelClaimConflicts({resource, usage}, assigned ? intent.Token.Id : 0))
+        return SupportDecision::Reject(SupportReason::ResourceReserved);
     if (found != _resources.end())
         for (auto const& held : found->second)
             if ((!assigned || held.TaskId != intent.Token.Id) && held.Window.Overlaps(usage))
@@ -530,7 +573,8 @@ void SupportReservations::Expire(Milliseconds now)
                  (task.PreparedIncarnation ? now >= task.EffectWindow.End : now >= task.CastWindow.End))
         {
             // Release only this task's unused forecasts when no native spend was possible.
-            if (((task.Family == AbilityFamily::Rebirth || task.Family == AbilityFamily::Heroism) &&
+            if (((task.Family == AbilityFamily::Rebirth || task.Family == AbilityFamily::Heroism ||
+                  IsSharedChannel(task.Family)) &&
                  !task.PreparedIncarnation) ||
                 UnspentThreatOpener(task) || UntouchedEncounterGuardian(task) || UnspentDemandTide(task))
                 CancelSource(task, SupportReason::Expired);

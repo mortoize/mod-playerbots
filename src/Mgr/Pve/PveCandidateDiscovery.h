@@ -30,8 +30,8 @@ struct PveRandomSlotAssessment
 };
 
 // Selected first-rank roots, sorted for PveReadinessQuery. Other learned ranks come from the owner map.
-inline constexpr std::array<std::uint32_t, 17> PveRandomActionRoots{
-    116, 133, 331, 355, 403, 585, 635, 686, 2060, 2061, 5176, 5185, 6795, 8004, 19750, 56222, 62124};
+inline constexpr std::array<std::uint32_t, 18> PveRandomActionRoots{
+    116, 133, 331, 355, 403, 585, 635, 686, 2060, 2061, 5176, 5185, 6795, 8004, 19750, 56222, 57755, 62124};
 
 struct PveRandomUkWork
 {

@@ -8269,6 +8269,196 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Measure raid regrouping using movement splines against moving warders before the native tank cast."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Core carrier and native grounding replay",
+      "paths": [
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_mimiron.cpp",
+        "src/server/game/Handlers/ItemHandler.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "data/sql/base/db_world/item_template.sql",
+        "data/sql/base/db_world/conditions.sql",
+        "data/sql/updates/db_world/2026_08_02_06.sql"
+      ],
+      "destinations": [
+        "src/Ai/Raid/Uld/UldActions.cpp",
+        "src/Ai/Raid/Uld/UldMimironPolicy.h",
+        "tests/UldMimironPolicyTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Short carrier approaches with hazard checks, paired native spell, SmartAI and condition handling. The test supplies a core item and aerial phase."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Hall ghoul clearance and warder spell reach",
+      "paths": [
+        "data/sql/base/db_world/creature.sql",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkHallProgress.cpp",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveOnyxiaWarderPolicy.h",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "tests/PveOnyxiaWarderTest.cpp",
+        "tests/PveDungeonGoalsTest.cpp"
+      ],
+      "behavior": "Replan a shorter step before the six static ghouls. Compare modified range to the base limit with actual map distance, sight and hostile facing."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Nexus prison corridor and associated orb interactions",
+      "paths": [
+        "src/server/scripts/Northrend/Nexus/Nexus/boss_keristrasza.cpp",
+        "src/server/scripts/Northrend/Nexus/Nexus/instance_nexus.cpp",
+        "src/server/game/Entities/GameObject/GameObject.cpp",
+        "data/sql/base/db_world/gameobject.sql",
+        "data/sql/base/db_world/smart_scripts.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveNexusSpheres.cpp",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Use only the original ordered sphere spawns with a matching frozen boss. Exercise the native use handler separately from sampling short paths between spheres."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Channel coverage, subgroup reach and live cast exclusion",
+      "paths": [
+        "src/server/scripts/Spells/spell_priest.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/ChannelCoveragePolicy.h",
+        "src/Mgr/Support/SupportReservations.cpp",
+        "src/Mgr/Support/GroupSupportMgr.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "tests/PlayerbotSupportHealEffectTest.cpp"
+      ],
+      "behavior": "Derive healing coverage by party or raid, and mana coverage across the raid. Respect an existing channel from a human or bot. Range and demand thresholds are module policy."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Warder and gallery first contact",
+      "paths": [
+        "src/server/game/Combat/ThreatManager.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkGallery.h",
+        "src/Mgr/Pve/PveOnyxiaWarderDecision.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "tests/PveOnyxiaWarderThreatTest.cpp"
+      ],
+      "behavior": "Check a single native target before opening and actual current victim and threat before permitting subsequent warder damage."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Assault bot corpse to magnetic field",
+      "paths": [
+        "src/server/scripts/Northrend/Ulduar/Ulduar/boss_mimiron.cpp",
+        "src/server/game/Handlers/LootHandler.cpp",
+        "src/server/game/Handlers/ItemHandler.cpp",
+        "data/sql/base/db_world/creature_loot_template.sql"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Isolate loot, inventory and native item handling in a supplied phase-three scene with two actors."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Keristrasza movement and magic dispel",
+      "paths": [
+        "src/server/scripts/Northrend/Nexus/Nexus/boss_keristrasza.cpp",
+        "src/server/game/Movement/MotionMaster.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "destinations": [
+        "src/Ai/Dungeon/Nex/NexActions.cpp",
+        "src/Ai/Dungeon/Nex/NexKeristrasza.h",
+        "tests/PveDungeonGoalsTest.cpp"
+      ],
+      "behavior": "Two observed Intense Cold stacks prompt a real short radial jump. Distinguish the removable normal and heroic player roots from the boss prison."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Threat recipient handoff and random tank action evidence",
+      "paths": [
+        "src/server/game/Combat/ThreatManager.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Groups/Group.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/AutomaticThreatSupport.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Mgr/Pve/PveRandomCoverage.cpp",
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "tests/AutomaticThreatSupportTest.cpp",
+        "tests/PveFormationPlannerTest.cpp"
+      ],
+      "behavior": "Honor the current assigned victim and session when an ordinary hunter or rogue action follows a tank swap. Check known Taunt and Heroic Throw for the level 80 normal UK plan without asserting heroic capacity."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Anomalus shield summons",
+      "paths": [
+        "src/server/scripts/Northrend/Nexus/Nexus/boss_anomalus.cpp",
+        "src/server/scripts/Northrend/Nexus/Nexus/nexus.h",
+        "data/sql/base/db_world/smart_scripts.sql",
+        "data/sql/base/db_world/creature_template.sql"
+      ],
+      "destinations": [
+        "src/Ai/Dungeon/Nex/NexActions.cpp",
+        "src/Ai/Dungeon/Nex/NexRift.h",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "tests/PveDungeonGoalsTest.cpp"
+      ],
+      "behavior": "Resolve the living 26918 summons of the currently shielded original Anomalus instead of matching the English creature name. Recheck before attacking."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Automatic assignment of area healing channels",
+      "paths": [
+        "src/server/scripts/Spells/spell_priest.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/AutomaticHealingChannel.cpp",
+        "src/Mgr/Support/GroupSupportMgr.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "tests/AutomaticThreatSupportTest.cpp"
+      ],
+      "behavior": "Select reachable injured recipients according to the actual known periodic spell. Check continued demand at dispatch and require two separate effective recipient observations for automatic assignments."
     }
   ],
   "external_modules_added": [],

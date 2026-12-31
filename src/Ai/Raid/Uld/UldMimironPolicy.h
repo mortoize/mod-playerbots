@@ -48,6 +48,16 @@ struct Point
 
 inline float Distance(Point a, Point b) { return std::hypot(a.X - b.X, a.Y - b.Y); }
 
+// Close only part of the gap on each observation. The head can change targets.
+inline Point CoreStep(Point from, Point head)
+{
+    float distance = Distance(from, head);
+    if (!std::isfinite(distance) || distance <= 6 || distance > 35)
+        return from;
+    float t = std::min(5.0f, distance - 3.0f) / distance;
+    return {std::lerp(from.X, head.X, t), std::lerp(from.Y, head.Y, t)};
+}
+
 struct Danger
 {
     Point Center;

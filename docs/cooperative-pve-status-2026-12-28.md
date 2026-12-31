@@ -1,8 +1,8 @@
-# Playerbots fejlesztési állapot — 2026-12-30 23:26 UTC
+# Playerbots fejlesztési állapot — 2026-12-31 00:20 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1408 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba, nyolc Onyxia-próba, két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba és két Nexus-próba sikerült. A tizenkét Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1445 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba, nyolc Onyxia-próba, két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A tizenkilenc Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -187,6 +187,18 @@ A műhely kijáratánál négy eredeti Metalworkerhez kötjük a helyhez kötöt
 Az első lehetséges tankdobásnál a 10 és a 25 fős Onyxia-próbán egyetlen mágus sem tudott volna lőni. Két felzárkózó lépés és a járőrt követő három további tanklépés után mind az 5, illetve 17 mágus elérte a célpontot és felé nézett, a 3, illetve 6 gyógyító elérte a tankot. A legtávolabbi mágus távolsága 27,13 yard volt. A mozgást itt a teszt vezérelte.
 
 A Mimiron-stratégia a kizárólag botokból álló raidben ellenőrzi a mágneses mag zsákmányjogát, a szabad táskahelyet, az eredeti zsákmányablakot és a már aktív magot. A hordozó a légi egység alatt kezdeményezheti a tárgy használatát. Az eredeti tárgyból kiváltott hatás és a teljes harc ellenőrzése külön feladat.
+
+## Gyógyítók, tankváltás és a Nexus
+
+Az automatikus kiosztó elérhető botgyógyítót választ, a sérülteket egyenként követi, és indítás előtt újraértékeli a helyzetet. A Tranquility a druida alcsoportját fedi 30 yardon belül, a Divine Hymn a raidből legfeljebb három sérültet tervez 40 yardon belül. A tényleges célpontokat a szerver választja. Két külön célponton kell eredményes gyógyítást észlelni az automatikus feladat igazolásához. Kritikus sérülésnél a gyógyító szabad marad. Az aktív emberi varázslat elsőbbséget kap az átfedő, még el nem kezdett kiosztással szemben. A Hymn of Hope külön manafoglalást használ. Az MD és a Tricks tankváltáskor ellenőrzi a tényleges áldozatot és a játékos kapcsolatát.
+
+A Nexus zárótermében a tank tárgyhasználatát és az odavezető rövid útvonalakat külön ellenőriztük. A második gömbig 9 szakasz és 48,13 yard, a harmadikig 5 szakasz és 27,00 yard adódott mindkét nehézségen. A teszt ellenőrzött végpontokra helyezte a karaktert. Az öt bot együtt haladása és a teljes út a bejárattól továbbra is nyitott. Anomalus pajzsa alatt az eredeti boss aktív idézése azonosítja a célpontot.
+
+Az Onyxia-őr első megközelítése és az UK galéria egyetlen elkülönült ghoulja új tanknyitást kapott. A 80-as normál UK-tervben a Taunt vagy Heroic Throw bizonyított hiánya kizárja a jelöltet. A pozitív képességismeret önmagában nem igazolja a teljes csapat alkalmasságát. A naplóelemző csak lezárt, hiánytalan csomagforrásból társítja a tank dobását a célponttal és a megfigyelt halállal. Sikertelen világtesztből is készülhet részleges mérés.
+
+Keristrasza eredeti 48094 területi hatása két 48095 réteget rakott a botra. A szerver mozgásfeldolgozása mindkét módban törölte a rétegeket az ugráskor. A normál pap 527-tel, a heroic paladin 4987-tel oldotta az emberi vezető mozgáskorlátozását. A játékos helyzete és kijelölt célpontja nem változott. A kezdőhelyet, a harcindítást és a gyökérvarázslat időpontját a próba adta meg.
+
+A Mimiron-próba a harmadik fázisból indul két résztvevővel. Mindkét létszámbeállításban működött a közvetlenül biztosított és a legyőzött Assault Botból megszerzett 46029 tárgy. A 64444 becsapódását a szerver feldolgozási ciklusában vártuk meg. A létrejött 34068 eredeti SmartAI-ja alkalmazta a 64436 hatást. Az eltávolítási eseményt a teszt váltotta ki. Teljes raid és önálló fázisváltás továbbra sem igazolt.
 
 ## Ötfős és raidcsapatok
 

@@ -24,6 +24,7 @@
 #include "NativeMapParty.h"
 #include "NativeResurrectRequest.h"
 #include "NewRpgAction.h"
+#include "NexRift.h"
 #include "PetsAction.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
@@ -35,6 +36,7 @@
 #include "PveEntranceMuster.h"
 #include "PveEntranceMusterAction.h"
 #include "PveNexusOpening.h"
+#include "PveOnyxiaWarderDecision.h"
 #include "PveOpeningPull.h"
 #include "PveReadinessRuntime.h"
 #include "PveRunMapStore.h"
@@ -80,11 +82,33 @@ bool IsUkTombCandidate(Unit const* target)
            target->GetEntry() == NPC_FROST_TOMB;
 }
 
+// Damage waits for the real victim and live threat, including after a
+// missed missile or an aggro switch. The tanks keep their recovery actions.
+bool WarderDamageReady(Player& actor, Unit const& target)
+{
+    auto const* enemy = target.ToCreature();
+    if (actor.GetMapId() != 249 || !enemy || enemy->GetEntry() != 12129 || enemy->GetSpawnId() < 12550 ||
+        enemy->GetSpawnId() > 12553 || actor.getClass() != CLASS_MAGE)
+        return true;
+    auto* group = actor.GetGroup();
+    auto const& ledger = enemy->GetThreatMgr();
+    auto* victim = ledger.GetLastVictim();
+    auto* tank = victim ? victim->ToPlayer() : nullptr;
+    if (!group || !tank || tank->GetGroup() != group || !tank->IsAlive() || !tank->IsInWorld() ||
+        tank->FindMap() != actor.FindMap() || !actor.InSamePhase(tank) || !PlayerbotAI::IsTank(tank))
+        return false;
+    auto source = EncounterHelpers::CurrentNativeTankSource(&actor);
+    return source && source->ExplicitMain && source->Main == tank->GetGUID() &&
+           OnyxiaWarder::TankEstablished(enemy->IsInCombatWith(tank), enemy->GetVictim() == tank,
+                                         ledger.GetThreat(tank), ledger.GetThreat(&actor));
+}
+
 bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit const* target)
 {
     auto* player = ai.GetBot();
     auto* map = player ? player->FindMap() : nullptr;
     bool const rescue = IsUkTombCandidate(target);
+    bool const rift = target && map && map->GetId() == 576 && target->GetEntry() == 26918;
     if (!player || !target || !target->IsCreature() || (target->IsControlledByPlayer() && !rescue) || !map ||
         !map->GetInstanceId() || !player->GetGroup() || !player->IsAlive() || !IsPveRunWaiting(ai) ||
         !target->IsAlive() || !target->IsInWorld() || target->FindMap() != map || !target->InSamePhase(player) ||
@@ -141,7 +165,9 @@ bool IsOwnedPartyCombatTarget(PlayerbotAI& ai, Unit const* target)
     if (rescue)
         return owner->Members.size() == 5 && SelectUtgardeKeepRescueTarget(&ai) == target;
 
-    return engaged;
+    if (rift && owner->Members.size() == 5 && NexRift::Select(ai) == target)
+        return true;
+    return engaged && WarderDamageReady(*player, *target);
 }
 
 // Existing self-defense remains valid during arrival/control transitions. New hostile NPC
@@ -158,6 +184,8 @@ bool CanContinueInstanceNpcCombat(PlayerbotAI& ai, Unit const* target)
         return true;  // Preserve the existing player/pet/corpse policies.
     if (!target->IsInWorld() || target->FindMap() != player->FindMap() || !target->InSamePhase(player) ||
         !target->isTargetableForAttack() || !player->IsValidAttackTarget(target))
+        return false;
+    if (!WarderDamageReady(*player, *target))
         return false;
     if (player->IsAlive() && player->IsInCombat() && target->IsEngagedBy(player))
     {
