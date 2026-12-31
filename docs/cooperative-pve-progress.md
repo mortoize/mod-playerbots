@@ -1,10 +1,10 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2026-12-31 04:29 UTC
+Frissítve 2026-12-31 04:52 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1566 motorteszt, 20 natív LFG-teszt, 100 elkülönített MySQL-teszt, 89 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 37 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1575 motorteszt, 20 natív LFG-teszt, 100 elkülönített MySQL-teszt, 103 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 39 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -359,6 +359,14 @@ A 88. világpróbában a felszerelt buzogány gyakorlása után hét Heroic Thro
 A 93. változat három mért kezdőhelyén sikerült a tank felállási útvonalát ellenőrizni. A visszatéréshez helyszínenként 30 irány- és sebességmintát vizsgáltunk a szerver saját útvonaltervezőjével. A mágusok lőtávjánál mindkét fél harci elérésével számolunk. A nagy sebzésű tűzvarázslatokhoz a tanknak kell tartania az ellenfelet, és a mágus fenyegetése nem érheti el a tankénak a 70 százalékát. Ez a pillanatnyi érték, egy következő kritikus találat továbbra is okozhat célváltást.
 
 A Négy Lovasnál a hátsó páros a tényleges harmadik jelre indul, a kiválasztás figyelembe veszi a gyógyítók elosztását és a veszélyes zónákat. Az első tankpárnál a második taunt feltétele az első igazolt hatása. A Meteorhoz a tényleges varázslás alatt gyűlnek össze a kijelölt társak. Ezek döntési tesztek, a teljes 10 és 25 fős harc még hátravan.
+
+## Fenyegetés, átirányítás és visszatérés a csapathoz
+
+A harcos raidtank legalább 70 százalékos fenyegetésnél a leginkább veszélyeztetett alkalmas sebzőre teheti a Vigilance-t. Leadás előtt újra ellenőrzi a tankot, a célpontot és az ütköző átirányításokat. A tesztben az új fenyegetés 10 százaléka, glyph használatával 15 százaléka került a tankhoz. A felrakáskor keletkező fenyegetést külön mértük. A Négy Lovasnál az első igazolt taunt után a másodikat egyszer megismételheti a bot, ha a két célpont, a tankok és a jelölések folytonossága igazolható.
+
+Infest és Pungent Blight előtt a Divine Guardian és az Aura Mastery után a saját alcsoportját védő Divine Sacrifice is kiosztható. Ehhez legalább két érintett társ és a teljes átirányítást további egy másodperccel lefedő saját Divine Shield kell. A főtank kimarad. A próba során az 1000 pontos találatból 700 érte a társat. A pajzs elvesztése megszüntette az automatikus átirányítást, a kézzel megújítottat megőrizte.
+
+A 93. világpróbában a két bejárati őr után kilenc műhelyharcban tizenegy ellenfél esett el. Nyolc harcnál egyezett az előzetes és a tényleges ellenfélcsoport. A kilencedikben a 3. mágus Frost Novája a 15,74 yardra álló második fémmunkást is eltalálta. A területvizsgálat most a szerver mozgás alapján adott hatótávját is beszámítja. A csapat a rámpán akadt el. Mind az öten életben voltak, amikor 533 azonos elutasítás után megszakítottuk a próbát. A napló szerinti pontról a szerver saját útvonalkeresője az új ellenőrzéssel 12,57 yardos járható utat talált. A teljes útvonal és az önálló belépés ellenőrzése még hátravan.
 
 ## Ötfős és raidcsapatok
 

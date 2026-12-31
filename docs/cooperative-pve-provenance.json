@@ -9263,6 +9263,76 @@
         "src/Mgr/Pve/PveRunActionGuard.cpp"
       ],
       "behavior": "Model missile delay before assistance, identify nearby idle guards by spawn and motion, account for a second worker joining the chase, and probe return paths from predicted knockback landings without relocating live actors. Sample positions and timing margins are local measurements and policy."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Party Divine Sacrifice while shielded",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/Auras/SpellAuras.cpp",
+        "src/server/scripts/Spells/spell_paladin.cpp",
+        "data/sql/base/db_world/spell_script_names.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Support/AutomaticDefensiveSupport.cpp",
+        "src/Mgr/Support/SupportEffectObserver.cpp",
+        "src/Script/PlayerbotPveObserver.cpp"
+      ],
+      "behavior": "Use native party application, split damage then caster immunity, and shield lifetime. Track the shield on the exact automatic redirect script; preserve refreshed manual applications."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Warrior Vigilance threat transfer in raids",
+      "paths": [
+        "src/server/game/Combat/ThreatManager.cpp",
+        "src/server/scripts/Spells/spell_warrior.cpp",
+        "data/sql/base/db_world/spell_script_names.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Support/AutomaticVigilance.cpp",
+        "src/Ai/Class/Warrior/WarriorActions.cpp",
+        "src/Mgr/Support/SupportExecutionPolicy.cpp"
+      ],
+      "behavior": "Apply the native transfer only for an active warrior tank and a damage dealer approaching tank threat. Preserve existing redirects and original class orders. Verify subsequent threat rather than retroactively attributing existing threat."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Four Horsemen limited recovery after taunt handoff",
+      "paths": [
+        "src/server/game/Combat/ThreatManager.cpp",
+        "src/server/game/Entities/Unit/Unit.h",
+        "src/server/scripts/Northrend/Naxxramas/boss_four_horsemen.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Raid/Naxx/NaxxHorsemenPolicy.h",
+        "src/Ai/Raid/Naxx/Action/NaxxActions_FourHorsemen.cpp"
+      ],
+      "behavior": "Observe an owned taunt and both victims before permitting a single retry during continuous marks for the original pair. Local retry limits are policy."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Caster leeway and self immunity checks in automatic combat",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Object/Object.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Use native caster leeway for area selection, preserve target reach in the native predicate, pass the caster for self Divine Sacrifice, and retry a bounded downhill regroup on Detour corners. Coordinates come from the isolated UK run recorded in uk_world_exit_workers_and_ramp."
     }
   ],
   "external_modules_added": [],

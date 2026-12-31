@@ -4008,7 +4008,11 @@ bool PlayerbotAI::CanCastSpell(uint32 spellid, Unit* target, bool checkHasSpell,
     if (!itemTarget)
     {
         // Exception for Deep Freeze (44572) - allow cast for damage on immune targets (e.g., bosses)
-        if (target->IsImmunedToSpell(spellInfo))
+        // A self-cast party redirect is evaluated with its real caster in UnitAura::FillTargetMap.
+        // Without it Unit::HasSchoolImmunityForMask treats friendly Divine Shield as a hostile immunity.
+        bool const immune = spellid == 64205 && target == bot ? target->IsImmunedToSpell(spellInfo, bot)
+                                                              : target->IsImmunedToSpell(spellInfo);
+        if (immune)
         {
             if (spellid != 44572)  // Deep Freeze
             {

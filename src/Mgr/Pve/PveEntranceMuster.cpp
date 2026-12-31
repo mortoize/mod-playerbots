@@ -382,6 +382,8 @@ struct MusterBoard
     std::optional<ForgePullOwner> PullSource;
     std::uint64_t Incarnation = 0;
     std::map<std::uint64_t, std::shared_ptr<MusterTask>> Actors;
+    // One rejected source at most. No path, task or positive result.
+    std::optional<std::pair<PveStagedRunFrame, Milliseconds>> FailedDrake;
     std::map<PveId, RouteProgress> Routes;
 };
 
@@ -524,6 +526,9 @@ void UpdatePveEntranceMuster(Map& map)
     auto board = MusterPlans().Find(map, !frames.empty());
     if (!board)
         return;
+    if (board->FailedDrake &&
+        !PveUkRetryPending(now, board->FailedDrake->second, !frames.empty(), !board->Actors.empty()))
+        board->FailedDrake.reset();
     if (board->Focus)
     {
         auto const& order = *board->Focus;
@@ -556,6 +561,21 @@ void UpdatePveEntranceMuster(Map& map)
             board->Routes.erase(route);
             route = board->Routes.end();
         }
+        if (board->FailedDrake &&
+            PveUkRetryPending(now, board->FailedDrake->second,
+                              HasSamePveStagedRunSource(board->FailedDrake->first, frame), !board->Actors.empty()))
+            continue;
+        auto rememberFailure = [&](PveRouteCapture const& sample)
+        {
+            if (!board->Actors.empty() || !sample.Drake || !sample.Drake->Pull || sample.Drake->Throw ||
+                sample.Drake->Spread || sample.Drake->Source.Spawn != 125953 || frame.ProfileId != 574 ||
+                frame.Difficulty != DUNGEON_DIFFICULTY_NORMAL)
+                return;
+            auto const& pull = *sample.Drake->Pull;
+            if (pull.Focus.size() == 2 && pull.Focus[0] == 125953 && pull.Focus[1] == 1971381 && pull.Knocks == 3 &&
+                (pull.Admission == "drake-return-lanes" || pull.Admission == "drake-spread-unavailable"))
+                board->FailedDrake.emplace(frame, now);
+        };
         std::optional<PveEntranceMusterObservation> observation;
         std::optional<PveUkDrakeSpread> spread;
         std::uint64_t forgeTarget = 0;
@@ -571,6 +591,8 @@ void UpdatePveEntranceMuster(Map& map)
                     PveRouteApproachDiagnostic stop;
                     PveRouteCapture capture;
                     auto forward = ObservePveRouteApproach(map, frame, std::nullopt, &stop, &capture);
+                    if (!forward && !observation)
+                        rememberFailure(capture);
                     bool clear = forward && !forward->OpeningPull &&
                                  (forward->RouteGoal == 1 || forward->RouteGoal == 2 || forward->RouteGoal == 3 ||
                                   IsNexusSphereRoute(forward->RouteGoal) || IsOnyxiaRouteGoal(forward->RouteGoal) ||
@@ -872,6 +894,8 @@ void UpdatePveEntranceMuster(Map& map)
                           pull && pull->Damage ? pull->Damage->HorizonMs : 0, pull ? pull->Knocks : 0,
                           pull ? pull->Wall.Reason : "not-probed", pull ? pull->Wall.Lanes : 0);
             }
+            if (!observation)
+                rememberFailure(capture);
             if (progress.HallBlocker != blocker)
                 progress.Drake = {};
             progress.HallBlocker = blocker;

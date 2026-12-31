@@ -8,19 +8,24 @@
 
 #include <set>
 
+#include "AutomaticManaSupport.h"
+#include "AutomaticTankExternal.h"
 #include "Creature.h"
 #include "EncounterCastObserver.h"
 #include "Group.h"
 #include "GroupRosterStore.h"
 #include "GroupSupportMgr.h"
 #include "GuardianCoveragePolicy.h"
+#include "LFG.h"
 #include "Map.h"
 #include "ObjectAccessor.h"
+#include "ObjectMgr.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
 #include "ShadowAuraMastery.h"
+#include "Spell.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
 #include "SpellMgr.h"
@@ -133,7 +138,102 @@ std::vector<std::uint64_t> MissingGuardianRecipients(Player& caster, std::span<s
     }
     return missing;
 }
+
+constexpr uint32 PartySacrifice = 64205;
+constexpr int32 SacrificeDuration = 10000;
+
+bool HasSacrificeBinding(char const* name)
+{
+    auto [first, last] = sObjectMgr->GetSpellScriptsBounds(PartySacrifice);
+    auto script = sObjectMgr->GetScriptId(name);
+    return script && std::any_of(first, last, [script](auto const& row) { return row.second == script; });
+}
+
+// spell_pal_divine_sacrifice limits the sum only after a split. Unit::CalcAbsorbResist absorbs the
+// victim's share before checking caster immunity. Never budget unshielded HP for a final large hit.
+std::vector<std::uint64_t> PartyAtRisk(Player& bot, GroupRosterSnapshot const& roster, SupportReservations& ledger,
+                                       SupportTrigger const& trigger, Milliseconds now, TaskToken const* own)
+{
+    auto const* actor = CurrentMember(bot, roster);
+    auto const* info = sSpellMgr->GetSpellInfo(PartySacrifice);
+    if (!trigger.SourceExecutedAt || !trigger.CanStart() || !actor || !bot.GetGroup() ||
+        bot.GetGroup()->GetGUID().GetRawValue() != roster.GroupGuid || actor->Subgroup != bot.GetSubGroup() ||
+        roster.Members.size() > 25 || !roster.Authority || !roster.Authority->load(std::memory_order_acquire) ||
+        roster.Revision != ledger.Context().WorldRosterRevision || bot.getClass() != CLASS_PALADIN ||
+        !FindAutomaticManaCaster(bot, roster, ledger) || (actor->Roles & lfg::PLAYER_ROLE_TANK) ||
+        (actor->Flags & MEMBER_FLAG_MAINTANK) || PlayerbotAI::IsTank(&bot) || PlayerbotAI::IsTank(&bot, true) ||
+        bot.IsCrowdControlled() || !info || info->GetMaxDuration() != SacrificeDuration ||
+        KnownSupportSpell(bot, AbilityFamily::DivineSacrifice) != PartySacrifice ||
+        !CoveredSacrificeCaster(bot, SacrificeDuration + 1000))
+        return {};
+    for (uint32 talent : {53527u, 53530u})
+        if (bot.HasTalent(talent, bot.GetActiveSpec()) || bot.HasAura(talent) || bot.HasActiveSpell(talent))
+            return {};
+
+    auto* source = bot.GetMap()->GetCreature(ObjectGuid(trigger.SourceGuid));
+    auto const* root = source ? FindIccMitigationCast(source->GetEntry()) : nullptr;
+    auto* spell = source ? source->GetCurrentSpell(CURRENT_GENERIC_SPELL) : nullptr;
+    auto const* hit = spell ? spell->GetSpellInfo() : nullptr;
+    if (!root || (root->Root != 70541 && root->Root != 69195) || !hit || !source->IsAlive() ||
+        source->GetVictim() == &bot || !source->IsInCombatWith(&bot) || !source->InSamePhase(&bot) ||
+        spell->getState() != SPELL_STATE_PREPARING || spell->GetCastTimeRemaining() <= int32(CastSafetyMargin) ||
+        spell->GetCastTimeRemaining() >= SacrificeDuration ||
+        hit->Id != sSpellMgr->GetSpellIdForDifficulty(root->Root, source) ||
+        hit->GetSchoolMask() != SPELL_SCHOOL_MASK_SHADOW)
+        return {};
+    auto const damage = root->Root == 70541 ? EFFECT_1 : EFFECT_0;
+    auto const& effect = info->Effects[EFFECT_0];
+    auto radius = ObserveSupportSpellRadius(bot, *info, EFFECT_0);
+    if (hit->Effects[damage].Effect != SPELL_EFFECT_SCHOOL_DAMAGE || !radius || *radius != 30.0f ||
+        effect.Effect != SPELL_EFFECT_APPLY_AREA_AURA_PARTY || effect.ApplyAuraName != SPELL_AURA_SPLIT_DAMAGE_PCT ||
+        effect.MiscValue != SPELL_SCHOOL_MASK_ALL || effect.BasePoints != 29 || effect.DieSides != 1 ||
+        !HasSacrificeBinding("spell_pal_divine_sacrifice") || !HasSacrificeBinding("playerbots_support_aura_observer"))
+        return {};
+
+    for (auto const& task : ledger.Snapshot())
+        if ((!own || task.Token != *own) && !FailedBeforeSupportCast(task) && now < task.EffectWindow.End &&
+            task.CastWindow.Begin < now + SacrificeDuration &&
+            (task.Family == AbilityFamily::DivineGuardian || task.Family == AbilityFamily::DivineSacrifice ||
+             task.Family == AbilityFamily::AuraMastery || task.Family == AbilityFamily::HandOfSacrifice))
+            return {};
+
+    std::set<std::uint64_t> recipients;
+    for (auto const& row : roster.Members)
+    {
+        auto* p = ObjectAccessor::GetPlayer(bot, ObjectGuid(row.Guid));
+        if (p && p->HasAura(6940, bot.GetGUID()))
+            return {};
+        if (row.Subgroup != actor->Subgroup)
+            continue;
+        if (!p || CurrentMember(*p, roster) != &row || row.Kind == RosterMemberKind::Unknown ||
+            p->GetGroup() != bot.GetGroup() || p->GetSubGroup() != actor->Subgroup || !p->IsInWorld() ||
+            p->IsDuringRemoveFromWorld() || p->IsBeingTeleported() || p->GetSession()->IsLoggingOut() ||
+            p->GetSession()->GetSessionOrigin() !=
+                (row.Kind == RosterMemberKind::Bot ? SessionOrigin::Headless : SessionOrigin::HumanClient) ||
+            p->HasAura(PartySacrifice) || p->HasAura(DivineGuardianAura) || p->HasAura(6940) ||
+            p->HasAuraType(SPELL_AURA_SPLIT_DAMAGE_PCT) || p->HasAura(31821))
+            return {};
+        if (p == &bot || !p->IsAlive() || !bot.IsWithinDistInMap(p, *radius) || !bot.IsFriendlyTo(p) ||
+            !source->InSamePhase(p) || !source->IsValidAttackTarget(p) || !p->IsInCombatWith(source) ||
+            p->IsImmunedToDamageOrSchool(SPELL_SCHOOL_MASK_SHADOW) || p->IsImmunedToSpell(hit, source) ||
+            p->IsImmunedToSpellEffect(hit, damage, source) || p->IsImmunedToSpell(info, &bot) ||
+            p->IsImmunedToSpellEffect(info, EFFECT_0, &bot))
+            continue;
+        recipients.insert(row.Guid);
+    }
+    if (recipients.size() < 2 || recipients.size() > 4)
+        return {};
+    return {recipients.begin(), recipients.end()};
+}
 }  // namespace
+
+bool PartySacrificeStillNeeded(Player& caster, SupportTask const& task, SupportReservations& ledger, Milliseconds now)
+{
+    auto roster = GroupRosterStore::Instance().Snapshot(task.Token.Context.GroupGuid, now);
+    return roster && task.CastWindow.Contains(now) && task.TargetGuid == caster.GetGUID().GetRawValue() &&
+           task.Recipients.size() >= 2 &&
+           PartyAtRisk(caster, *roster, ledger, task.Trigger, now, &task.Token) == task.Recipients;
+}
 
 bool ReceivesDivineGuardian(Player& player, GroupRosterSnapshot const& roster)
 {
@@ -176,7 +276,9 @@ void EncounterSupportAssignments::Reconcile(EncounterCastSignal const& signal, S
         return;
 
     auto const* task = reservations.FindObservation(found->second.Token);
-    if (task && (task->Family == AbilityFamily::DivineGuardian || task->Family == AbilityFamily::AuraMastery) &&
+    if (task &&
+        (task->Family == AbilityFamily::DivineGuardian || task->Family == AbilityFamily::AuraMastery ||
+         task->Family == AbilityFamily::DivineSacrifice) &&
         task->Trigger.Authority == signal.Trigger.Authority && task->Trigger.Occurrence == signal.Trigger.Occurrence &&
         task->Trigger.SourceGuid == signal.Trigger.SourceGuid && FailedBeforeSupportCast(*task))
         _assignments.erase(found);
@@ -316,6 +418,36 @@ void AutomaticDefensiveSupportPlanner::Update(std::span<Player* const> players, 
         if (_assignments.MayAssign(signal))
             if (auto token = ScheduleShadowMastery(ordered, roster, reservations, signal, recipients, now))
                 _assignments.Record(signal, *token);
+
+        if (!_assignments.MayAssign(signal) || cast->MasteryOnly)
+            continue;
+        for (auto* bot : ordered)
+        {
+            if (bot->getClass() != CLASS_PALADIN || failedActors.contains(bot->GetGUID().GetRawValue()) ||
+                !bot->HasAura(642, bot->GetGUID()))
+                continue;
+            auto* ai = FindAutomaticManaCaster(*bot, roster, reservations);
+            if (!ai || ai->GetSupportState().Intent() || ai->GetSupportState().DueIntent() ||
+                bot->IsNonMeleeSpellCast(false))
+                continue;
+            auto party = PartyAtRisk(*bot, roster, reservations, signal.Trigger, now, nullptr);
+            if (party.empty() || !ai->CanCastSpell(PartySacrifice, bot))
+                continue;
+            SupportRequest request;
+            request.Family = AbilityFamily::DivineSacrifice;
+            request.TargetGuid = bot->GetGUID().GetRawValue();
+            request.Recipients = std::move(party);
+            request.CastWindow = {now, signal.ImpactAt - CastSafetyMargin};
+            request.EffectWindow = {now, signal.ImpactAt + SacrificeDuration};
+            request.CoverageWindow = {signal.ImpactAt, signal.ImpactAt + 1};
+            request.Trigger = signal.Trigger;
+            auto result = GroupSupportMgr::Instance().Schedule(*ai, request);
+            if (result.Decision.Allowed)
+            {
+                _assignments.Record(signal, result.Token);
+                break;
+            }
+        }
     }
 }
 }  // namespace PlayerbotPve

@@ -201,6 +201,122 @@ constexpr Transfer NextExchange(Exchange x)
     return x.BothInRange ? Transfer::TakeBaron : Transfer::Approach;
 }
 
+// Same AI action, current encounter only. This is a witness of a
+// native handoff, never a permission or a simulated spell outcome.
+struct FrontIdentity
+{
+    Id Instance = 0;
+    Id Group = 0;
+    Id Main = 0;
+    Id Thane = 0;
+    Id Baron = 0;
+    Id First = 0;
+    Id FirstSession = 0;
+    Id FirstAI = 0;
+    Id Partner = 0;
+    Id PartnerSession = 0;
+    Id PartnerAI = 0;
+    Id Difficulty = 0;
+    bool Valid() const
+    {
+        return Instance && Group && (Main == First || Main == Partner) && Thane && Baron && Thane != Baron && First &&
+               FirstSession && FirstAI && Partner && PartnerSession && PartnerAI && Partner != First && Difficulty <= 1;
+    }
+    bool Same(FrontIdentity const& x) const
+    {
+        return Instance == x.Instance && Group == x.Group && Main == x.Main && Thane == x.Thane && Baron == x.Baron &&
+               First == x.First && FirstSession == x.FirstSession && FirstAI == x.FirstAI && Partner == x.Partner &&
+               PartnerSession == x.PartnerSession && PartnerAI == x.PartnerAI && Difficulty == x.Difficulty;
+    }
+};
+
+struct FrontExposure
+{
+    Mark Thane;
+    Mark Baron;
+    Mark IncomingThane;
+    Mark IncomingBaron;
+    bool Initial() const { return FrontWindow(Thane, IncomingBaron) && FrontWindow(Baron, IncomingThane); }
+};
+
+// The first taunt typically fades after 3s. A resisted second taunt can
+// consume 8s. Permit at most one 12s mark refresh while watching, never
+// a missing original aura or replacement exposure of equal severity.
+struct FrontRecovery
+{
+    FrontIdentity Key{};
+    FrontExposure Exposure{};
+    FrontExposure Latest{};
+    Id Began = 0;
+    Id Seen = 0;
+    Id Attempted = 0;
+    unsigned Attempts = 0;
+
+    static bool Continuous(Mark previous, Mark current, Mark incoming, Id elapsed)
+    {
+        if (current.Left <= 0 || current.Left > 25000 || current.Stacks < previous.Stacks ||
+            current.Stacks > previous.Stacks + 1 || incoming.Stacks > 1 ||
+            (incoming.Stacks && (incoming.Left <= 0 || incoming.Left > 25000)))
+            return false;
+        if (current.Stacks == previous.Stacks)
+            return current.Left <= previous.Left && incoming.Stacks == 0;
+        // First overlap is possible 12 seconds after the previous hit.
+        // Tolerate one engine update's skew between actors and clocks.
+        return elapsed + 1000 >= static_cast<Id>(previous.Left - 13000);
+    }
+
+    static bool Forward(Mark prior, Mark current)
+    {
+        return current.Stacks > prior.Stacks || (current.Stacks == prior.Stacks && current.Left <= prior.Left);
+    }
+
+    bool Observe(FrontIdentity const& key, FrontExposure marks, Id now, bool bothOnFirst, bool ownBaronTaunt,
+                 bool foreignOrThaneTaunt)
+    {
+        if (!key.Valid() || !now || !bothOnFirst || foreignOrThaneTaunt)
+            return Reset();
+        if (!Began)
+        {
+            if (!ownBaronTaunt || !marks.Initial())
+                return false;
+            Key = key;
+            Exposure = marks;
+            Latest = marks;
+            Began = now;
+            Seen = now;
+            return true;
+        }
+        if (!Key.Same(key) || now < Seen || now - Began > 14000 || !Forward(Latest.Thane, marks.Thane) ||
+            !Forward(Latest.Baron, marks.Baron) || !Forward(Latest.IncomingThane, marks.IncomingThane) ||
+            !Forward(Latest.IncomingBaron, marks.IncomingBaron) ||
+            !Continuous(Exposure.Thane, marks.Thane, marks.IncomingThane, now - Began) ||
+            !Continuous(Exposure.Baron, marks.Baron, marks.IncomingBaron, now - Began))
+            return Reset();
+        Latest = marks;
+        Seen = now;
+        return true;
+    }
+
+    bool CanAttempt(Id now) const
+    {
+        return Began && now >= Seen && now - Began <= 14000 && Attempts < 2 &&
+               (!Attempts || (now >= Attempted && now - Attempted >= 1500));
+    }
+    bool Attempt(Id now)
+    {
+        if (!CanAttempt(now))
+            return false;
+        Attempted = now;
+        ++Attempts;
+        return true;
+    }
+    bool Reset()
+    {
+        *this = {};
+        return false;
+    }
+};
+
 // Native waypoints [2],[8] are ~60 yards apart. Close to within
 // mutual taunt range and return to each tank's own lane after handoff.
 inline Point FrontSeat(bool main, bool approach)

@@ -229,6 +229,25 @@ class ForgeAttemptTest(unittest.TestCase):
             attempt = match(self.rows, [], self.roles, 1, view)
             self.assertNotIn('priest_observed_throw_miss', attempt['unmatched'][0])
 
+    def test_extra_worker_first_damage_is_view_specific_and_never_qualifies_the_pack(self):
+        self.rows.insert(2, dict(ms=2100, event='engaged', guid=100, spawn=125901, entry=24078))
+        self.rows.insert(-1, dict(ms=3900, event='death', guid=100, spawn=125901, health=0))
+        nova = dict(milliseconds=2095, recipient=2, source=3, target=100,
+                    spell=42917, kind='spell_damage', amount=1096)
+        priest = [dict(nova, milliseconds=2150), dict(nova, milliseconds=1900, amount=0),
+                  dict(nova, milliseconds=1800, source=101), nova]
+        observed = match(self.rows, self.events, self.roles, 1, priest)
+        self.assertFalse(observed['matched'])
+        extra, = observed['unmatched']
+        self.assertEqual(extra['forecast_spawns'], [125904])
+        self.assertEqual(extra['unplanned_contacts'], [
+            dict(spawn=125901, first_contact_ms=2100, priest=[dict(ms=2095, actor=3, spell=42917, amount=1096)])])
+
+    def test_wrong_throw_target_cannot_attribute_an_extra_contact(self):
+        self.rows[0]['info'] = self.rows[0]['info'].replace('blocker=99', 'blocker=100')
+        observed = match(self.rows, self.events, self.roles, 1)
+        self.assertNotIn('unplanned_contacts', observed['unmatched'][0])
+
     def test_reject_unmatched_helpers_and_later_hits(self):
         original = self.rows[0]['info']
         self.rows[0]['info'] = original.replace('125904/', '125904/125902/')

@@ -1559,13 +1559,14 @@ bool CoversUkReturns(Player& member, Player& tank, Creature& drake, bool healer,
     return true;
 }
 
+template <class Verify>
 std::optional<PveUkDrakeSpread> ObserveDrakeSpread(Map& map, PveStagedRunFrame const& frame,
                                                    std::span<Player* const> party, Player& tank, Creature& target,
                                                    PveUkDrakeContact const& contact, std::array<float, 3> const& rear,
                                                    PveGroundPathObservation const& space,
                                                    PveGroundPathObservation const& incoming, Creature* partner,
                                                    Creature* handler, PveGroundPathObservation const* handlerPath,
-                                                   std::span<PveGroundPathObservation const> lanes)
+                                                   PveUkReturnProbe const& probe, Verify verify)
 {
     auto const& pull = *contact.Pull;
     std::array here{tank.GetPositionX(), tank.GetPositionY(), tank.GetPositionZ()};
@@ -1574,11 +1575,13 @@ std::optional<PveUkDrakeSpread> ObserveDrakeSpread(Map& map, PveStagedRunFrame c
     for (auto* player : party)
         if (player != &tank)
             reach = std::max(reach, player->GetCombatReach() + target.GetCombatReach() +
-                                        ((pull.Wall.Rear || !lanes.empty()) ? PveUkDrakeWall::Lateral : 0.0f));
+                                        ((pull.Wall.Rear || probe.Required) ? PveUkDrakeWall::Lateral : 0.0f));
     auto plan = [&](int side, unsigned layout) -> std::optional<PveUkDrakeSpread>
     {
         if (party.size() != 5 || frame.Members.size() != 5)
             return std::nullopt;
+        std::array<SpellInfo const*, 5> spells{};
+        std::array<std::array<float, 3>, 5> slots{};
         std::array<PveUkSpreadLegs, 5> plans{};
         std::array<std::array<float, 3>, 5> positions{};
         unsigned slot = 0, damage = 0;
@@ -1645,8 +1648,10 @@ std::optional<PveUkDrakeSpread> ObserveDrakeSpread(Map& map, PveStagedRunFrame c
                     !std::all_of(space.Points.begin(), space.Points.end(), reachesHandler))
                     return std::nullopt;
             }
-            if (!CoversUkReturns(player, tank, target, healer, *spell, dest, lanes))
-                return std::nullopt;
+            // Keep the intended position even when the member is within
+            // arrival tolerance. Every supporter still needs full coverage.
+            spells[i] = spell;
+            slots[i] = dest;
             if (player.GetExactDist(dest[0], dest[1], dest[2]) <= 1.0f)
                 continue;
             auto path = ObservePveGroundPath(player, dest);
@@ -1693,6 +1698,16 @@ std::optional<PveUkDrakeSpread> ObserveDrakeSpread(Map& map, PveStagedRunFrame c
         auto next = PveUkSpreadNext(plans, positions, visible);
         if (!next || slot != 4 || !assignedHealer || damage != 3)
             return std::nullopt;
+        // A missing fourth slot, bad walk or broken cohesion needs no
+        // projected knockback paths and no per-point spell LOS queries.
+        if (!verify())
+            return std::nullopt;
+        if (probe.Required)
+            for (std::size_t i = 0; i < party.size(); ++i)
+                if (party[i] != &tank &&
+                    (!spells[i] || !CoversUkReturns(*party[i], tank, target, frame.Members[i].Role == Role::Healer,
+                                                    *spells[i], slots[i], probe.Paths)))
+                    return std::nullopt;
         auto& move = plans[*next];
         auto& path = move.Prefix ? *move.Prefix : *move.Complete;
         PveUkDrakeSpread first{
@@ -1706,8 +1721,12 @@ std::optional<PveUkDrakeSpread> ObserveDrakeSpread(Map& map, PveStagedRunFrame c
     };
     for (unsigned layout = 0; layout < PveUkDrakeLayouts; ++layout)
         for (int side : {1, -1})
+        {
             if (auto spread = plan(side, layout))
                 return spread;
+            if (probe.Attempted && !probe.Ready)
+                return std::nullopt;  // The same tank lanes are required for every layout.
+        }
     return std::nullopt;
 }
 
@@ -1872,7 +1891,20 @@ std::optional<PveEntranceMusterObservation> ObserveDrakeThrow(Map& map, PveStage
             return std::nullopt;
     }
     pull.Admission = "drake-rear";
-    std::vector<PveGroundPathObservation> lanes;
+    PveUkReturnProbe probe;
+    auto verify = [&]()
+    {
+        auto observe = [&]() { return ObserveUkReturnLanes(tank, axis); };
+        auto clear = [&](PveGroundPathObservation const& lane)
+        {
+            return std::all_of(lane.Points.begin(), lane.Points.end(), UkFirstFloorPoint) &&
+                   Clear(tank, lane, frame.Group, nullptr, contact.Blockers);
+        };
+        if (probe.Check(observe, clear))
+            return true;
+        pull.Admission = "drake-return-lanes";
+        return false;
+    };
     auto rear = PveUkDrakeRearPoint(here, source, knocks);
     if (knocks > 2)
     {
@@ -1881,13 +1913,7 @@ std::optional<PveEntranceMusterObservation> ObserveDrakeThrow(Map& map, PveStage
         if (!rear && firstPair && knocks == 3 && full.HorizonMs <= 22416 && !tank.HasUnitState(UNIT_STATE_ROOT))
         {
             pull.Admission = "drake-return-lanes";
-            lanes = ObserveUkReturnLanes(tank, axis);
-            if (lanes.size() != 30)
-                return std::nullopt;
-            for (auto const& lane : lanes)
-                if (!std::all_of(lane.Points.begin(), lane.Points.end(), UkFirstFloorPoint) ||
-                    !Clear(tank, lane, frame.Group, nullptr, contact.Blockers))
-                    return std::nullopt;
+            probe.Required = true;
             rear = PveUkDrakeRearPoint(here, source, 1);
         }
         if (!rear)
@@ -1896,7 +1922,7 @@ std::optional<PveEntranceMusterObservation> ObserveDrakeThrow(Map& map, PveStage
             return std::nullopt;
         }
     }
-    auto lateral = (pull.Wall.Rear || !lanes.empty()) ? PveUkDrakeWall::Lateral : 0.0f;
+    auto lateral = (pull.Wall.Rear || probe.Required) ? PveUkDrakeWall::Lateral : 0.0f;
     if (!rear || !UkFirstFloorPoint(*rear))
         return std::nullopt;
     auto const& incoming = partner && handler ? *otherPath : *pull.ContactPath;
@@ -1907,7 +1933,7 @@ std::optional<PveEntranceMusterObservation> ObserveDrakeThrow(Map& map, PveStage
     pull.Admission = "drake-rear-ground";
     auto space = knocks ? ObservePveGroundPath(tank, *rear) : std::optional{stationary};
     if (!space ||
-        ((pull.Wall.Rear || !lanes.empty()) &&
+        ((pull.Wall.Rear || probe.Required) &&
          (space->Points.empty() ||
           std::hypot(space->Points.back()[0] - (*rear)[0], space->Points.back()[1] - (*rear)[1],
                      space->Points.back()[2] - (*rear)[2]) > 0.5f)) ||
@@ -1945,11 +1971,14 @@ std::optional<PveEntranceMusterObservation> ObserveDrakeThrow(Map& map, PveStage
     {
         pull.Admission = "drake-spread-unavailable";
         contact.Spread = ObserveDrakeSpread(map, frame, party, tank, axis, contact, *rear, *space, incoming, partner,
-                                            ranged, handlerPath, lanes);
+                                            ranged, handlerPath, probe, verify);
         if (contact.Spread)
             pull.Admission = "drake-spreading";
         return std::nullopt;
     }
+    if (!verify())
+        return std::nullopt;
+    auto const& lanes = probe.Paths;
     pull.Admission = "drake-support-los-or-range";
     PveForgeContactEstimate support;
     support.Damage = pull.Damage;

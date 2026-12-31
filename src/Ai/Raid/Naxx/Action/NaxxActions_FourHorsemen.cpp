@@ -4,6 +4,7 @@
  * or (at your option) any later version.
  */
 
+#include <chrono>
 #include <list>
 
 #include "EncounterTank.h"
@@ -18,6 +19,7 @@
 #include "PveGroundPath.h"
 #include "PveRunActionGuard.h"
 #include "Spell.h"
+#include "SpellAuraEffects.h"
 #include "SpellAuras.h"
 #include "SpellHistory.h"
 #include "SpellInfo.h"
@@ -66,6 +68,7 @@ struct Plan
     bool Move = false;
     bool Hold = false;
     bool Pair = false;
+    bool Handoff = false;
 };
 
 bool ThreatMatches(Creature* unit, Player* expected)
@@ -101,7 +104,35 @@ bool InTauntRange(Player& actor, Creature& target, uint32 id)
     return info && actor.IsWithinDistInMap(&target, info->GetMaxRange(false)) && actor.IsWithinLOSInMap(&target);
 }
 
-Plan FrontOrder(Player& actor, EncounterHelpers::NativeTankSource const& team, Creature& thane, Creature& baron)
+std::uint64_t FrontNow()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
+FrontIdentity Identity(Player& first, Player& partner, Player& main, Creature& thane, Creature& baron)
+{
+    auto* a = sPlayerbotsMgr.GetLifecycleAI(&first);
+    auto* b = sPlayerbotsMgr.GetLifecycleAI(&partner);
+    if (!a || !b || a->GetBot() != &first || b->GetBot() != &partner || !first.GetSession() || !partner.GetSession() ||
+        !first.GetGroup() || first.GetGroup() != partner.GetGroup())
+        return {};
+    return {first.GetInstanceId(),
+            first.GetGroup()->GetGUID().GetRawValue(),
+            main.GetGUID().GetRawValue(),
+            thane.GetGUID().GetRawValue(),
+            baron.GetGUID().GetRawValue(),
+            first.GetGUID().GetRawValue(),
+            first.GetSession()->GetSessionEpoch(),
+            a->GetInstanceEpoch(),
+            partner.GetGUID().GetRawValue(),
+            partner.GetSession()->GetSessionEpoch(),
+            b->GetInstanceEpoch(),
+            static_cast<std::uint64_t>(first.GetMap()->GetDifficulty())};
+}
+
+Plan FrontOrder(Player& actor, EncounterHelpers::NativeTankSource const& team, Creature& thane, Creature& baron,
+                FrontRecovery& recovery)
 {
     Player* main = nullptr;
     Player* assist = nullptr;
@@ -129,9 +160,12 @@ Plan FrontOrder(Player& actor, EncounterHelpers::NativeTankSource const& team, C
     auto* partner = first == main ? assist : main;
     bool split = first != second;
     auto firstId = EncounterHelpers::EncounterTauntSpell(*first);
-    bool acknowledged = firstId && baron.GetAura(firstId, first->GetGUID()) && baron.HasAuraType(SPELL_AURA_MOD_TAUNT);
-    if (!split && !acknowledged)
-        return {};
+    // ThreatManager::TauntUpdate processes every effect. A matching aura
+    // alongside a different taunt does not establish exclusive control.
+    auto const& effects = baron.GetAuraEffectsByType(SPELL_AURA_MOD_TAUNT);
+    bool acknowledged = firstId && effects.size() == 1 && effects.front()->GetId() == firstId &&
+                        effects.front()->GetCasterGUID() == first->GetGUID() &&
+                        baron.GetAura(firstId, first->GetGUID());
     Plan result;
     result.Target = &actor == first ? &thane : &baron;
     result.Pair = true;
@@ -146,18 +180,45 @@ Plan FrontOrder(Player& actor, EncounterHelpers::NativeTankSource const& team, C
     auto oppositeT = FrontMark(*first, baron, 28834);
     auto oppositeB = FrontMark(*partner, thane, 28832);
     bool fresh = FrontWindow(t, oppositeT) && FrontWindow(b, oppositeB);
-    bool blocked = thane.HasAuraType(SPELL_AURA_MOD_TAUNT) || (split && baron.HasAuraType(SPELL_AURA_MOD_TAUNT)) ||
-                   thane.IsNonMeleeSpellCast(false) || baron.IsNonMeleeSpellCast(false) || !safe(*partner) ||
-                   !safe(*first);
+    bool interference = thane.HasAuraType(SPELL_AURA_MOD_TAUNT) || (!effects.empty() && !acknowledged);
+    auto now = FrontNow();
+    bool witnessed = !split && recovery.Observe(Identity(*first, *partner, *main, thane, baron),
+                                                {t, b, oppositeB, oppositeT}, now, true, acknowledged, interference);
+    result.Handoff = witnessed;
+    // A native hit must separate the victims. A cast return value, a timer
+    // or a coincidental double pull is not enough. Keep class taunts out
+    // of an unresolved double hold even if proof has expired.
+    if (!split && !witnessed)
+    {
+        result.Hold = true;
+        return result;
+    }
+    bool blocked = interference || (split && !effects.empty()) || thane.IsNonMeleeSpellCast(false) ||
+                   baron.IsNonMeleeSpellCast(false) || !safe(*partner) || !safe(*first) ||
+                   (!split && !recovery.CanAttempt(now));
+    if (!split)
+        fresh = witnessed;
     uint32 onBaron = fresh && split && !blocked ? ReadyTaunt(*first, baron) : 0;
     uint32 onThane = fresh && !blocked ? ReadyTaunt(*partner, thane) : 0;
     bool inRange = InTauntRange(*partner, thane, onThane) && (!split || InTauntRange(*first, baron, onBaron));
-    auto exchange =
-        NextExchange({true, true, fresh, split, acknowledged, blocked, onBaron != 0, onThane != 0, inRange});
+    auto exchange = NextExchange({true, true, fresh, split, witnessed, blocked, onBaron != 0, onThane != 0, inRange});
     bool approach = exchange == Transfer::Approach;
     if (exchange == Transfer::TakeBaron || exchange == Transfer::TakeThane || !split)
     {
         result.Hold = true;
+        if (witnessed && onThane && !inRange && &actor == partner)
+        {
+            // Recover only via a verified in-room path toward our own lane.
+            // Recheck LOS, cooldown and range from the new position next tick.
+            auto seat = FrontSeat(&actor == main, true);
+            auto distance = actor.GetExactDist(seat[0], seat[1], seat[2]);
+            if (distance > 2.0f && distance <= 38.0f &&
+                thane.GetExactDist(seat[0], seat[1], seat[2]) < actor.GetExactDist(&thane))
+            {
+                result.Move = true;
+                result.Destination = seat;
+            }
+        }
         if (exchange == Transfer::TakeBaron && &actor == first)
         {
             result.Target = &baron;
@@ -206,7 +267,7 @@ Plan Meteor(Player& actor, EncounterHelpers::NativeTankSource const& team, Creat
 
 // Paired naxxramas.h and instance_naxxramas.cpp creature selectors.
 // Resolve per map action. No previous tick's native pointer survives.
-Plan Observe(PlayerbotAI* ai)
+Plan ObserveCurrent(PlayerbotAI* ai, FrontRecovery& recovery)
 {
     auto* p = ai ? ai->GetBot() : nullptr;
     if (!p || !p->IsInWorld() || p->IsDuringRemoveFromWorld() || p->IsBeingTeleported() || p->GetMapId() != 533 ||
@@ -265,7 +326,7 @@ Plan Observe(PlayerbotAI* ai)
         return {};
     if (thane && baron && PlayerbotAI::IsTank(p))
     {
-        auto order = FrontOrder(*p, *team, *thane, *baron);
+        auto order = FrontOrder(*p, *team, *thane, *baron, recovery);
         if (order.Target)
             return order;
         // A manual exchange or an unavailable partner is not an implicit
@@ -280,6 +341,24 @@ Plan Observe(PlayerbotAI* ai)
     if (baron && team->AssistIndex(p, true) == 0)
         return {baron, {}};
     return {thane ? thane : baron ? baron : lady ? lady : sir, {}};
+}
+// All triggers, multipliers and execution use the same local action
+// context. No map objects or cross-player state are cached here.
+Plan Observe(PlayerbotAI* ai)
+{
+    auto* p = ai ? ai->GetBot() : nullptr;
+    if (!p || !p->IsInWorld() || p->GetMapId() != 533)
+        return {};
+    auto* ctx = ai->GetAiObjectContext();
+    auto* action =
+        ctx ? dynamic_cast<FourHorsemenAttackInOrderAction*>(ctx->GetAction("four horsemen attack in order")) : nullptr;
+    if (!action)
+        return {};
+    auto& recovery = action->Handoff();
+    auto plan = ObserveCurrent(ai, recovery);
+    if (!plan.Handoff)
+        recovery.Reset();
+    return plan;
 }
 }  // namespace
 
@@ -377,7 +456,11 @@ bool FourHorsemenAttackInOrderAction::Execute(Event /*event*/)
             !botAI->CanCastSpell(plan.SpellId, plan.Target))
             return false;
         auto fresh = Observe(botAI);
-        if (fresh.SpellId != plan.SpellId || fresh.Target != plan.Target)
+        if (fresh.SpellId != plan.SpellId || fresh.Target != plan.Target || fresh.Handoff != plan.Handoff)
+            return false;
+        // Record dispatch, not success. Even a failed dispatch must back
+        // off, and a native cooldown always takes priority over a retry.
+        if (fresh.Handoff && !handoff.Attempt(FrontNow()))
             return false;
         auto selected = bot->GetTarget();
         bool cast = botAI->CastSpell(plan.SpellId, plan.Target);

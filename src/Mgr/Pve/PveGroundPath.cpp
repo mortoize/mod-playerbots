@@ -29,6 +29,17 @@ namespace PlayerbotPve
 {
 namespace
 {
+// A follower can be two steps behind on the third forge descent.
+// Only retry this downhill crossing. Keep all per-yard floor and climb checks.
+bool ForgeExitDescent(Player& player, std::array<float, 3> const& destination)
+{
+    return player.GetMapId() == 574 && player.GetPositionX() >= 385 && player.GetPositionX() <= 394 &&
+           player.GetPositionY() >= -12 && player.GetPositionY() <= 0 && player.GetPositionZ() >= 22 &&
+           player.GetPositionZ() <= 27 && destination[0] >= 390 && destination[0] <= 396 && destination[1] >= -7 &&
+           destination[1] <= 0 && destination[2] >= 22 && destination[2] < player.GetPositionZ() &&
+           player.IsStopped() && !player.IsInCombat() && !player.IsFalling() && !player.Unit::IsFalling();
+}
+
 std::optional<PveGroundPathObservation> ObserveGroundPathVariant(Player& player,
                                                                  std::array<float, 3> const& destination,
                                                                  bool corpseReturn,
@@ -98,7 +109,8 @@ std::optional<PveGroundPathObservation> ObserveGroundPathVariant(Player& player,
     // Use native portal corners for short interior legs. Check every yard against the floor and
     // climb predicate as well as each complete segment against collision before spline dispatch.
     bool const corners = !corpseReturn && !raidApproach && (map->GetId() == 249 || useCorners) &&
-                         player.GetExactDist(destination[0], destination[1], destination[2]) <= 12.0f;
+                         player.GetExactDist(destination[0], destination[1], destination[2]) <=
+                             (useCorners && ForgeExitDescent(player, destination) ? 14.0f : 12.0f);
     if (corners)
         path.SetUseStraightPath(true);
     // Keep the original complete-path, ground, climb and LOS rules.
@@ -266,6 +278,10 @@ std::optional<PveGroundPathObservation> ObserveGroundPath(Player& player, std::a
                                                           bool raidApproach = false)
 {
     auto path = ObserveGroundPathVariant(player, destination, corpseReturn, diagnostic, raidApproach);
+    if (!path && !corpseReturn && !raidApproach && ForgeExitDescent(player, destination) &&
+        player.GetExactDist(destination[0], destination[1], destination[2]) > 6.1f &&
+        player.GetExactDist(destination[0], destination[1], destination[2]) <= 14.0f)
+        return ObserveGroundPathVariant(player, destination, false, diagnostic, false, true);
     if (corpseReturn || raidApproach || !ForgeTurn(player) || !player.IsStopped() || player.IsInCombat() ||
         player.GetExactDist(destination[0], destination[1], destination[2]) > 6.1f || (path && path->Length <= 6.0f))
         return path;

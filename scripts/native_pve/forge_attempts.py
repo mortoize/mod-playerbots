@@ -302,9 +302,31 @@ def match(rows, events, roles, tank, priest_events=None):
             omitted.append(dict(**summary, reason='no unambiguous recent authorized task'))
             continue
         sampled, plan = plans[-1]
-        if (int(plan['blocker']) != hit['target'] or
-                sorted(int(x) for x in plan['spawns'].split('/') if x) != summary['spawns'] or
+        predicted = sorted(int(x) for x in plan['spawns'].split('/') if x)
+        if (int(plan['blocker']) != hit['target'] or predicted != summary['spawns'] or
                 not 0 < int(plan['horizon']) <= 120000):
+            # Only explain a roster difference for a uniquely matched opener. Independent
+            # views may miss packets. A first observed hit does not establish aggro causality.
+            if (int(plan['blocker']) == hit['target'] and 0 < int(plan['horizon']) <= 120000 and
+                    enemies[hit['target']] in predicted and len(set(predicted)) == len(predicted)):
+                summary['forecast_spawns'] = predicted
+                unexpected = []
+                for guid, spawn in sorted(enemies.items(), key=lambda item: item[1]):
+                    if spawn in predicted:
+                        continue
+                    contact = min(int(r['ms']) for r in contacts if int(r['guid']) == guid)
+                    end = next(int(r['ms']) for r in deaths if int(r['guid']) == guid)
+                    row = dict(spawn=spawn, first_contact_ms=contact)
+                    for view, stream in [('tank', events), ('priest', priest_events or ())]:
+                        candidates = [e for e in stream if start < e['milliseconds'] <= end and
+                                      e['target'] == guid and e['source'] in roles and e['kind'] in DAMAGE and
+                                      e['amount'] > 0]
+                        if candidates:
+                            first_seen = min(e['milliseconds'] for e in candidates)
+                            row[view] = [dict(ms=first_seen, actor=e['source'], spell=e['spell'], amount=e['amount'])
+                                         for e in candidates if e['milliseconds'] == first_seen]
+                    unexpected.append(row)
+                summary['unplanned_contacts'] = unexpected
             omitted.append(dict(**summary, reason='different forecast or assistance group'))
             continue
         begin = min(first, hit['milliseconds'])

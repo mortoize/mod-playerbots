@@ -17,6 +17,7 @@
 #include "AutomaticRebirth.h"
 #include "AutomaticTankExternal.h"
 #include "AutomaticThreatSupport.h"
+#include "AutomaticVigilance.h"
 #include "ChannelCoveragePolicy.h"
 #include "Creature.h"
 #include "EncounterCastObserver.h"
@@ -112,7 +113,7 @@ struct GroupSupportMgr::Impl
     std::uint64_t NextIncarnation = 1;
 
     SupportAssignment Schedule(GroupSupportMgr& owner, PlayerbotAI& ai, SupportRequest const& request,
-                               SharedExecutionIntent authority, bool healingDemand);
+                               SharedExecutionIntent authority, bool healingDemand, std::uint64_t vigilanceEnemy = 0);
 
     std::shared_ptr<MapState> Get(Map* map, bool create = true)
     {
@@ -305,6 +306,9 @@ void GroupSupportMgr::UpdateMap(Map* map)
         current.Infusion.Update(players, *roster, *current.Reservations, now,
                                 [&](PlayerbotAI& ai, SupportRequest const& request)
                                 { return _impl->Schedule(*this, ai, request, {}, true).Decision.Allowed; });
+        AssignRaidVigilance(players, *roster, *current.Reservations, now,
+                            [&](PlayerbotAI& ai, SupportRequest const& request, std::uint64_t enemy)
+                            { return _impl->Schedule(*this, ai, request, {}, false, enemy).Decision.Allowed; });
     }
     std::erase_if(state->Groups,
                   [&](auto& entry)
@@ -418,7 +422,7 @@ SupportAssignment GroupSupportMgr::Schedule(PlayerbotAI& ai, SupportRequest cons
 
 SupportAssignment GroupSupportMgr::Impl::Schedule(GroupSupportMgr& owner, PlayerbotAI& ai,
                                                   SupportRequest const& request, SharedExecutionIntent authority,
-                                                  bool healingDemand)
+                                                  bool healingDemand, std::uint64_t vigilanceEnemy)
 {
     auto reject = [](SupportReason reason) { return SupportAssignment{SupportDecision::Reject(reason), {}}; };
     auto* actor = ai.GetBot();
@@ -589,6 +593,18 @@ SupportAssignment GroupSupportMgr::Impl::Schedule(GroupSupportMgr& owner, Player
         task.RequiredEvidence |= EVIDENCE_CHANNEL | EVIDENCE_CHANNEL_FINISHED | EVIDENCE_RECIPIENTS | effectEvidence;
         task.MinimumPulses = 1;
         task.RecipientEvidence = EVIDENCE_RECIPIENTS | effectEvidence;
+    }
+    if (request.Family == AbilityFamily::Vigilance)
+    {
+        task.Claims.push_back({{0, ResourceKind::TargetAura, 50720, task.TargetGuid}, task.EffectWindow});
+        if (vigilanceEnemy)
+        {
+            // Only the private planner can bind a redirect to this tank and current enemy.
+            task.Claims.push_back(
+                {{task.Token.Actor.Guid, ResourceKind::TargetAura, 59665, vigilanceEnemy}, task.EffectWindow});
+            if (!RecheckRaidVigilance(ai, task, *reservations, now))
+                return reject(SupportReason::NativeUnavailable);
+        }
     }
     if (healingDemand && task.Family == AbilityFamily::PowerInfusion)
     {

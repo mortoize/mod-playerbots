@@ -1190,6 +1190,10 @@ void SupportEffectObserver::AuraHit(Player* caster, Spell* spell, Unit* recipien
         !CurrentActor(caster, cast.Actor) || now >= cast.Expires)
         return;
     auto const* task = _impl->Task(cast);
+    if (id == 50720 && task && task->Family == AbilityFamily::Vigilance &&
+        (recipient->GetGUID().GetRawValue() != task->TargetGuid || !aura->GetScriptByName("spell_warr_vigilance") ||
+         !recipient->GetThreatMgr().HasRedirects()))
+        return;
     if (id == 6940 && task && IsAutomaticTankExternal(*task))
     {
         auto* split = aura->GetEffect(EFFECT_0);
@@ -1204,6 +1208,32 @@ void SupportEffectObserver::AuraHit(Player* caster, Spell* spell, Unit* recipien
             aura->Remove();
             return;
         }
+    }
+    if (id == 64205 && task && task->Family == AbilityFamily::DivineSacrifice && task->Trigger.SourceExecutedAt &&
+        !task->AssignmentAuthority && recipient == caster && aura->GetOwner() == caster)
+    {
+        auto* shield = caster->GetAura(642, caster->GetGUID());
+        auto* split = aura->GetEffect(EFFECT_0);
+        if (!shield || !aura->IsArea() || !split || split->GetAuraType() != SPELL_AURA_SPLIT_DAMAGE_PCT ||
+            split->GetAmount() != 30 || !aura->GetScriptByName("spell_pal_divine_sacrifice") ||
+            aura->GetDuration() <= 0 || aura->GetDuration() > 10000 ||
+            !CoveredSacrificeCaster(*caster, static_cast<uint32>(aura->GetDuration()) + 1000) ||
+            !ArmPartySacrifice(*aura, *shield))
+        {
+            aura->Remove();
+            return;
+        }
+
+        // UnitAura::FillTargetMap applies the same area object without a separate Spell::AfterHit
+        // per party member. Only credit actual applications of this exact native cast.
+        auto recipients = task->Recipients;
+        _impl->ApplyAura(cast, caster, caster, aura, resource, now);
+        for (auto guid : recipients)
+            if (auto* p = ObjectAccessor::GetPlayer(*caster, ObjectGuid(guid)))
+                if (p->GetGroup() == caster->GetGroup() && p->GetSubGroup() == caster->GetSubGroup() &&
+                    p->GetAura(64205, caster->GetGUID()) == aura)
+                    _impl->ApplyAura(cast, caster, p, aura, resource, now);
+        return;
     }
     if (id == 64205 && task && task->Family == AbilityFamily::DivineGuardian)
     {
@@ -1489,7 +1519,10 @@ void SupportEffectObserver::Update(Map* map)
                             : std::map<std::uint64_t, Player*>{};
     // A native aura removal can mutate both registries. Iterate the independent map-player snapshot first.
     for (auto const& [guid, player] : localPlayers)
+    {
         _impl->CheckAutomaticHand(*player, false);
+        CheckPartySacrifice(*player);
+    }
 
     for (auto it = _impl->Auras.begin(); it != _impl->Auras.end();)
     {

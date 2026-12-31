@@ -173,6 +173,118 @@ TEST(PveRosterCapacityTest, RazuviousTenReservesBothTanksForCrystalsWithoutPries
               (std::set<std::uint64_t>{1, 2}));
 }
 
+namespace
+{
+constexpr NaxxHorsemen::FrontIdentity ObservedHorsemenPair{30, 40, 50, 60, 70, 50, 80, 90, 100, 110, 120, 0};
+constexpr NaxxHorsemen::FrontExposure ObservedHorsemenMarks{{3, 22000}, {3, 21500}, {}, {}};
+}  // namespace
+
+TEST(NaxxHorsemenPolicyTest, NoUnwitnessedDoublePullOrForeignTauntRecovery)
+{
+    NaxxHorsemen::FrontRecovery r;
+    EXPECT_FALSE(r.Observe(ObservedHorsemenPair, ObservedHorsemenMarks, 1000, true, false, false));
+    EXPECT_FALSE(r.Observe(ObservedHorsemenPair, ObservedHorsemenMarks, 1000, false, true, false));
+    EXPECT_FALSE(r.Observe(ObservedHorsemenPair, ObservedHorsemenMarks, 1000, true, true, true));
+    auto marks = ObservedHorsemenMarks;
+    marks.Baron.Stacks = 2;
+    EXPECT_FALSE(r.Observe(ObservedHorsemenPair, marks, 1000, true, true, false));
+    EXPECT_FALSE(r.Attempt(1000));
+}
+
+TEST(NaxxHorsemenPolicyTest, RetryAfterNativeCooldownRequiresActualReadinessAndRange)
+{
+    NaxxHorsemen::FrontRecovery r;
+    ASSERT_TRUE(r.Observe(ObservedHorsemenPair, ObservedHorsemenMarks, 1000, true, true, false));
+    ASSERT_TRUE(r.Attempt(1200));
+    EXPECT_FALSE(r.Attempt(1450));
+    NaxxHorsemen::FrontExposure after{{3, 13800}, {3, 13300}, {}, {}};
+    ASSERT_TRUE(r.Observe(ObservedHorsemenPair, after, 9200, true, false, false));
+    NaxxHorsemen::Exchange state{true, true, true, false, true, false, false, false, true};
+    EXPECT_EQ(NaxxHorsemen::NextExchange(state), NaxxHorsemen::Transfer::None);
+    state.ReadyThane = true;
+    state.BothInRange = false;
+    EXPECT_EQ(NaxxHorsemen::NextExchange(state), NaxxHorsemen::Transfer::None);
+    state.BothInRange = true;
+    EXPECT_EQ(NaxxHorsemen::NextExchange(state), NaxxHorsemen::Transfer::TakeThane);
+    EXPECT_TRUE(r.Attempt(9200));
+    EXPECT_FALSE(r.Attempt(13000));
+}
+
+TEST(NaxxHorsemenPolicyTest, HandoffAllowsOneExpectedMarkPulseButNoNewCycle)
+{
+    NaxxHorsemen::FrontRecovery r;
+    ASSERT_TRUE(r.Observe(ObservedHorsemenPair, ObservedHorsemenMarks, 1000, true, true, false));
+    NaxxHorsemen::FrontExposure pulse{{4, 24000}, {4, 23500}, {1, 24000}, {1, 23500}};
+    EXPECT_TRUE(r.Observe(ObservedHorsemenPair, pulse, 11000, true, false, false));
+    EXPECT_TRUE(r.CanAttempt(11000));
+    auto stale = r;
+    EXPECT_FALSE(stale.Observe(ObservedHorsemenPair, ObservedHorsemenMarks, 11200, true, false, false));
+    EXPECT_FALSE(stale.CanAttempt(11300));
+    pulse.IncomingThane.Stacks = 2;
+    EXPECT_FALSE(r.Observe(ObservedHorsemenPair, pulse, 11500, true, false, false));
+    EXPECT_FALSE(r.CanAttempt(11500));
+    ASSERT_TRUE(r.Observe(ObservedHorsemenPair, ObservedHorsemenMarks, 12000, true, true, false));
+    pulse.IncomingThane.Stacks = 1;
+    EXPECT_FALSE(r.Observe(ObservedHorsemenPair, pulse, 12010, true, false, false));
+}
+
+TEST(NaxxHorsemenPolicyTest, SessionRoleBossGroupAndAiChangesInvalidateWitness)
+{
+    using NaxxHorsemen::FrontIdentity;
+    for (auto field : {&FrontIdentity::Instance, &FrontIdentity::Group, &FrontIdentity::Main, &FrontIdentity::Thane,
+                       &FrontIdentity::Baron, &FrontIdentity::First, &FrontIdentity::Partner,
+                       &FrontIdentity::FirstSession, &FrontIdentity::PartnerSession, &FrontIdentity::FirstAI,
+                       &FrontIdentity::PartnerAI, &FrontIdentity::Difficulty})
+    {
+        NaxxHorsemen::FrontRecovery r;
+        auto pair = ObservedHorsemenPair;
+        ASSERT_TRUE(r.Observe(pair, ObservedHorsemenMarks, 1000, true, true, false));
+        ++(pair.*field);
+        EXPECT_FALSE(r.Observe(pair, ObservedHorsemenMarks, 1300, true, false, false));
+        EXPECT_FALSE(r.Observe(ObservedHorsemenPair, ObservedHorsemenMarks, 1400, true, false, false));
+        EXPECT_FALSE(r.CanAttempt(1400));
+    }
+}
+
+TEST(NaxxHorsemenPolicyTest, ObservedSplitOrOverridingTauntStopsAnyFurtherCast)
+{
+    for (bool competing : {false, true})
+    {
+        NaxxHorsemen::FrontRecovery r;
+        ASSERT_TRUE(r.Observe(ObservedHorsemenPair, ObservedHorsemenMarks, 1000, true, true, false));
+        ASSERT_TRUE(r.Attempt(1000));
+        EXPECT_FALSE(r.Observe(ObservedHorsemenPair, ObservedHorsemenMarks, 1300, competing, false, competing));
+        EXPECT_FALSE(r.CanAttempt(9500));
+    }
+}
+
+TEST(NaxxHorsemenPolicyTest, WitnessCannotBeRenewedByPollingOrClockRollback)
+{
+    NaxxHorsemen::FrontRecovery r;
+    ASSERT_TRUE(r.Observe(ObservedHorsemenPair, ObservedHorsemenMarks, 1000, true, true, false));
+    EXPECT_TRUE(r.Observe(ObservedHorsemenPair, ObservedHorsemenMarks, 1700, true, true, false));
+    auto rollback = r;
+    EXPECT_FALSE(rollback.Observe(ObservedHorsemenPair, ObservedHorsemenMarks, 1600, true, false, false));
+    EXPECT_FALSE(r.Observe(ObservedHorsemenPair, ObservedHorsemenMarks, 15001, true, false, false));
+    ASSERT_TRUE(r.Observe(ObservedHorsemenPair, ObservedHorsemenMarks, 16000, true, true, false));
+    EXPECT_FALSE(r.Observe(ObservedHorsemenPair, ObservedHorsemenMarks, 15999, true, false, false));
+    EXPECT_FALSE(r.Attempt(16001));
+}
+
+TEST(NaxxHorsemenPolicyTest, LostOrReplacedCasterMarksInvalidateRecovery)
+{
+    for (auto changed : {NaxxHorsemen::Mark{0, 0}, NaxxHorsemen::Mark{3, 24000}, NaxxHorsemen::Mark{5, 21500},
+                         NaxxHorsemen::Mark{3, 0}})
+    {
+        NaxxHorsemen::FrontRecovery r;
+        ASSERT_TRUE(r.Observe(ObservedHorsemenPair, ObservedHorsemenMarks, 1000, true, true, false));
+        auto after = ObservedHorsemenMarks;
+        after.Thane = changed;
+        EXPECT_FALSE(r.Observe(ObservedHorsemenPair, after, 11000, true, false, false));
+        EXPECT_FALSE(r.Attempt(11001));
+    }
+}
+
 TEST(NaxxHorsemenPolicyTest, FrontWindowUsesNewMarksAndRejectsOppositeExposure)
 {
     using NaxxHorsemen::FrontWindow;

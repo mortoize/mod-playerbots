@@ -11,6 +11,7 @@
 #include "AttackAction.h"
 #include "MovementActions.h"
 #include "NaxxBossHelper.h"
+#include "NaxxHorsemenPolicy.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 
@@ -165,11 +166,15 @@ class FourHorsemenAttackInOrderAction : public AttackAction
 public:
     Unit* GetTarget() override;
     uint32 GetSupportSpellId() override;
+    NaxxHorsemen::FrontRecovery& Handoff() { return handoff; }
     FourHorsemenAttackInOrderAction(PlayerbotAI* botAI) : AttackAction(botAI, "four horsemen attack in order"), helper(botAI) {}
     bool Execute(Event event) override;
 
 protected:
     FourHorsemenBossHelper helper;
+
+private:
+    NaxxHorsemen::FrontRecovery handoff{};
 };
 
 // class SapphironGroundMainTankPositionAction : public MovementAction

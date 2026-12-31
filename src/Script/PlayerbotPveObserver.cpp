@@ -4,6 +4,7 @@
  * or (at your option) any later version.
  */
 
+#include "AutomaticTankExternal.h"
 #include "EncounterCastObserver.h"
 #include "EncounterTargetPolicy.h"
 #include "Group.h"
@@ -158,8 +159,16 @@ class playerbots_support_direct_aura_lifecycle : public AuraScript
         return true;
     }
 
-    void Applied(AuraEffect const*, AuraEffectHandleModes)
+public:
+    // This state belongs to the exact UnitAura instance. A manual reapply can reuse the same
+    // Aura pointer, so retire the automatic claim before any callback can inspect it.
+    std::uintptr_t ShieldCookie = 0;
+
+private:
+    void Applied(AuraEffect const*, AuraEffectHandleModes mode)
     {
+        if ((mode & AURA_EFFECT_HANDLE_REAPPLY) && GetTarget() == GetUnitOwner())
+            ShieldCookie = 0;
         // A departed recipient is retired by the previous map's own update.
         // Never mutate that observer from this aura's new map or during login.
         auto current =
@@ -575,6 +584,10 @@ public:
                     if (auto const* aura = application ? application->GetBase() : nullptr)
                         ObservePveRestAuraExpiry(*ai, *aura);
         Aura* aura = application ? application->GetBase() : nullptr;
+        // A map observer or the original task can be retired while the native party aura still lives.
+        if (recipient && recipient->IsPlayer() && aura && aura->GetId() == 642 &&
+            aura->GetCasterGUID() == recipient->GetGUID() && aura->GetOwner() == recipient)
+            CheckPartySacrifice(*recipient->ToPlayer(), aura);
         if (recipient && recipient->IsInWorld() && aura &&
             (SupportResourceForAura(aura->GetId()) || aura->GetId() == 16191 || aura->GetId() == 642))
             if (auto observer = GroupSupportMgr::Instance().Observer(recipient->GetMap()))
@@ -604,6 +617,39 @@ private:
     }
 };
 }  // namespace
+
+bool PlayerbotPve::ArmPartySacrifice(Aura& redirect, Aura& shield)
+{
+    auto* script = redirect.GetScript<playerbots_support_direct_aura_lifecycle>("playerbots_support_aura_observer");
+    if (!script || redirect.GetId() != 64205 || shield.GetId() != 642 || redirect.GetOwner() != shield.GetOwner() ||
+        redirect.GetCasterGUID() != shield.GetCasterGUID() || shield.IsRemoved())
+        return false;
+    script->ShieldCookie = reinterpret_cast<std::uintptr_t>(&shield);
+    return true;
+}
+
+void PlayerbotPve::CheckPartySacrifice(Player& owner, Aura const* removedShield)
+{
+    auto* redirect = owner.GetAura(64205, owner.GetGUID());
+    if (!redirect || redirect->GetOwner() != &owner || redirect->IsRemoved())
+        return;
+    auto* script = redirect->GetScript<playerbots_support_direct_aura_lifecycle>("playerbots_support_aura_observer");
+    if (!script || !script->ShieldCookie)
+        return;
+
+    if (removedShield)
+    {
+        if (script->ShieldCookie != reinterpret_cast<std::uintptr_t>(removedShield))
+            return;
+    }
+    else if (redirect->GetDuration() > 0 &&
+             script->ShieldCookie == reinterpret_cast<std::uintptr_t>(owner.GetAura(642, owner.GetGUID())) &&
+             CoveredSacrificeCaster(owner, static_cast<uint32>(redirect->GetDuration())))
+        return;
+
+    script->ShieldCookie = 0;
+    redirect->Remove();
+}
 
 void AddPlayerbotsPveHealObserverScript()
 {

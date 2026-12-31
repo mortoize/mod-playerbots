@@ -5,7 +5,9 @@
  */
 
 #include "WarriorActions.h"
+
 #include "AiFactory.h"
+#include "AutomaticVigilance.h"
 #include "Playerbots.h"
 
 namespace
@@ -76,6 +78,10 @@ Unit* CastVigilanceAction::GetTarget()
 {
     Group* group = bot->GetGroup();
     if (!group)
+        return nullptr;
+
+    // A managed raid tank waits for live threat instead of spending the single-target buff on gear score.
+    if (PlayerbotPve::UsesRaidVigilance(*botAI))
         return nullptr;
 
     Player* vigilanceTarget = nullptr;

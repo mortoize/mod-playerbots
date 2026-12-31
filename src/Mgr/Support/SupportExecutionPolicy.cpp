@@ -14,6 +14,7 @@
 #include "AutomaticRebirth.h"
 #include "AutomaticTankExternal.h"
 #include "AutomaticThreatSupport.h"
+#include "AutomaticVigilance.h"
 #include "BotActivityRuntime.h"
 #include "ChannelCoveragePolicy.h"
 #include "Event.h"
@@ -631,6 +632,11 @@ SupportDecision SupportExecutionPolicy::CheckNativeContext(PlayerbotAI& ai, Exec
             !ShadowMasteryStillNeeded(ai, *task, *reservations, MonotonicNow()))
             return SupportDecision::Reject(SupportReason::NativeUnavailable);
 
+        if (intent.Origin == ExecutionOrigin::AssignedTask && task->Family == AbilityFamily::DivineSacrifice &&
+            task->Trigger.Authority && !task->AssignmentAuthority && !task->CastIncarnation &&
+            (!ai.GetBot() || !PartySacrificeStillNeeded(*ai.GetBot(), *task, *reservations, MonotonicNow())))
+            return SupportDecision::Reject(SupportReason::NativeUnavailable);
+
         if (intent.Origin == ExecutionOrigin::AssignedTask && task->Family == AbilityFamily::DivineGuardian &&
             task->Trigger.Authority && !task->CastIncarnation)
         {
@@ -656,6 +662,10 @@ SupportDecision SupportExecutionPolicy::CheckNativeContext(PlayerbotAI& ai, Exec
         }
         if (intent.Origin == ExecutionOrigin::AssignedTask && !task->CastIncarnation &&
             IsAutomaticTankExternal(*task) && !RecheckTankExternal(ai, *task, *reservations))
+            return SupportDecision::Reject(SupportReason::NativeUnavailable);
+
+        if (intent.Origin == ExecutionOrigin::AssignedTask && task->Family == AbilityFamily::Vigilance &&
+            !task->CastIncarnation && !RecheckRaidVigilance(ai, *task, *reservations, MonotonicNow()))
             return SupportDecision::Reject(SupportReason::NativeUnavailable);
 
         if (intent.Origin == ExecutionOrigin::AssignedTask && task->Family == AbilityFamily::PowerInfusion &&

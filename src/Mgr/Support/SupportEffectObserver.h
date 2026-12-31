@@ -23,6 +23,8 @@ class Unit;
 namespace PlayerbotPve
 {
 class PveInterruptAssignments;
+bool ArmPartySacrifice(Aura& redirect, Aura& shield);
+void CheckPartySacrifice(Player& owner, Aura const* removedShield = nullptr);
 bool IsDirectSupportAura(std::uint32_t spell);
 
 struct HealPulseTicket

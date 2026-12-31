@@ -476,6 +476,37 @@ inline std::optional<std::uint64_t> PveUkMixedHelper(std::span<PveUkDrakePresenc
 
 bool IsPveUkRageTargetVerified();
 
+// Stack local to one ObserveDrakeThrow. No geometry, authority or route
+// result is reused across map observations or at command dispatch.
+struct PveUkReturnProbe
+{
+    bool Required = false;
+    bool Attempted = false;
+    bool Ready = false;
+    std::vector<PveGroundPathObservation> Paths;
+
+    template <class Observe, class Clear>
+    bool Check(Observe observe, Clear clear)
+    {
+        if (!Required)
+            return true;
+        if (!Attempted)
+        {
+            Attempted = true;
+            Paths = observe();
+            Ready = Paths.size() == 30 && std::all_of(Paths.begin(), Paths.end(), clear);
+        }
+        return Ready;
+    }
+};
+
+// Only a failed idle observation may defer the next planning attempt.
+// A change of source, active action or clock rollback bypasses the delay.
+inline bool PveUkRetryPending(Milliseconds now, Milliseconds failed, bool sameSource, bool busy)
+{
+    return !busy && sameSource && failed && now >= failed && now - failed < 750;
+}
+
 struct PveUkDrakeWatch
 {
     std::uint64_t Blocker = 0;

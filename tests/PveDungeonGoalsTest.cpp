@@ -1970,6 +1970,58 @@ TEST(PveDungeonGoalsTest, DrakeTankStagingIsLocalAndNeverChainsThroughArrival)
     EXPECT_FALSE(PveUkTankStageTarget({339, 110, 30.74f}));
 }
 
+TEST(PveDungeonGoalsTest, DrakeReturnProbeUsesOneCompleteSetPerObservationAndNeverReusesDispatchEvidence)
+{
+    unsigned reads = 0, checks = 0;
+    auto observe = [&]()
+    {
+        ++reads;
+        return std::vector<PveGroundPathObservation>(30);
+    };
+    auto clear = [&](auto const&)
+    {
+        ++checks;
+        return true;
+    };
+    PveUkReturnProbe skipped;
+    EXPECT_TRUE(skipped.Check(observe, clear));
+    EXPECT_EQ(reads, 0u);
+    PveUkReturnProbe planned;
+    planned.Required = true;
+    for (unsigned layout = 0; layout < PveUkDrakeLayouts * 2; ++layout)
+        EXPECT_TRUE(planned.Check(observe, clear));
+    EXPECT_EQ(reads, 1u);
+    EXPECT_EQ(checks, 30u);
+    PveUkReturnProbe dispatch;
+    dispatch.Required = true;
+    EXPECT_FALSE(dispatch.Check(observe, [](auto const&) { return false; }));
+    EXPECT_FALSE(dispatch.Check(observe, clear));
+    EXPECT_EQ(reads, 2u);
+    PveUkReturnProbe incomplete;
+    incomplete.Required = true;
+    EXPECT_FALSE(incomplete.Check([] { return std::vector<PveGroundPathObservation>(29); }, clear));
+    EXPECT_EQ(checks, 30u);
+}
+
+TEST(PveDungeonGoalsTest, DrakeFailedIdleRetryDoesNotThrottleFreshSourcesOrActiveMovement)
+{
+    EXPECT_TRUE(PveUkRetryPending(1749, 1000, true, false));
+    EXPECT_FALSE(PveUkRetryPending(1750, 1000, true, false));
+    EXPECT_FALSE(PveUkRetryPending(999, 1000, true, false));
+    EXPECT_FALSE(PveUkRetryPending(1250, 1000, false, false));
+    EXPECT_FALSE(PveUkRetryPending(1250, 1000, true, true));
+    EXPECT_FALSE(PveUkRetryPending(250, 0, true, false));
+    unsigned attempts = 0;
+    PlayerbotPve::Milliseconds last = 0;
+    for (PlayerbotPve::Milliseconds now = 1000; now < 7000; now += 250)
+        if (!PveUkRetryPending(now, last, true, false))
+        {
+            ++attempts;
+            last = now;
+        }
+    EXPECT_EQ(attempts, 8u);
+}
+
 TEST(PveDungeonGoalsTest, DrakeFullThirdKnockRequiresTheReverseLaneAndCanOutliveFocus)
 {
     auto full = CountPveUkDrakeEvents(24083, 22416);

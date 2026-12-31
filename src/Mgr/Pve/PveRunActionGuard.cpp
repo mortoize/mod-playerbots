@@ -346,7 +346,15 @@ bool AllowUkArea(PlayerbotAI& ai, SpellInfo const& info)
         auto native = effect.CalcRadius(player);
         if (!std::isfinite(native) || native <= 0 || native > 30)
             return false;
-        radius = std::max(radius, native);
+        // Spell.cpp SelectImplicitAreaTargets (TARGET_UNIT_SRC_AREA_ENEMY)
+        // and SelectImplicitConeTargets add the live caster leeway after
+        // CalcRadius has applied spell modifiers, including Arctic Reach.
+        // Object.cpp GetLeewayBonusRadius also consults native movement
+        // speed. Do not infer this bonus from the last position delta.
+        float const leeway = player->GetLeewayBonusRadius();
+        if (!std::isfinite(leeway) || leeway < 0 || !std::isfinite(native + leeway))
+            return false;
+        radius = std::max(radius, native + leeway);
     }
     if (!damagingOrHostile)
         return false;
@@ -490,13 +498,16 @@ bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
              !HasWarderBoltBudget(*player, *warder, spell)))
             return false;
     }
+    // A party target can become available before the caster personally
+    // enters combat. Apply the same hostile footprint veto on either side
+    // of that transition. Passing the scan never grants a precombat cast.
+    if (player->IsAlive() && (player->getClass() == CLASS_MAGE || player->getClass() == CLASS_WARRIOR) &&
+        player->FindMap() && player->GetMapId() == 574 && player->GetInstanceId() &&
+        (!info || ((info->SpellFamilyName == SPELLFAMILY_MAGE || info->SpellFamilyName == SPELLFAMILY_WARRIOR) &&
+                   (player->IsInCombat() || !info->IsPositive()) && !AllowUkArea(ai, *info))))
+        return false;
     if (player->IsAlive() && player->IsInCombat())
     {
-        if ((player->getClass() == CLASS_MAGE || player->getClass() == CLASS_WARRIOR) && player->FindMap() &&
-            player->GetMapId() == 574 && player->GetInstanceId() &&
-            (!info || ((info->SpellFamilyName == SPELLFAMILY_MAGE || info->SpellFamilyName == SPELLFAMILY_WARRIOR) &&
-                       !AllowUkArea(ai, *info))))
-            return false;
         if (info && player->getClass() == CLASS_MAGE && player->FindMap() && player->GetMapId() == 574 &&
             player->GetInstanceId() && target && target->IsCreature() && target->FindMap() == player->FindMap() &&
             target->GetEntry() >= 24078 && target->GetEntry() <= 24080)
