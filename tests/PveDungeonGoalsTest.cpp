@@ -280,6 +280,46 @@ TEST(PveDungeonGoalsTest, DrakeWallNeedsAllFiveBodyAndHeadRaysAndStableRepeat)
     }
 }
 
+TEST(PveDungeonGoalsTest, SixDrakeKnocksRequireEveryLaneThroughTheEntireHorizon)
+{
+    auto knocks = CountPveUkDrakeEvents(24083, 40080)->Knocks;
+    ASSERT_EQ(knocks, 6u);
+    std::array<PveUkDrakeWallWave, 6> waves{};
+    for (unsigned n = 0; n < waves.size(); ++n)
+        waves[n].fill({10.0f, 10.1f, 8.91f, n ? 9.0f : 8.91f});
+    EXPECT_TRUE(PveUkDrakeWallSeriesAligned(waves, knocks));
+    EXPECT_FALSE(PveUkDrakeWallSeriesAligned(std::span{waves}.first(2), knocks));
+    EXPECT_FALSE(PveUkDrakeWallSeriesAligned(std::span{waves}.first(5), knocks));
+    EXPECT_FALSE(PveUkDrakeWallSeriesAligned(waves, 5));
+    for (unsigned n = 0; n < waves.size(); ++n)
+        for (unsigned lane = 0; lane < waves.front().size(); ++lane)
+        {
+            auto missing = waves;
+            missing[n][lane] = {};
+            EXPECT_FALSE(PveUkDrakeWallSeriesAligned(missing, knocks));
+        }
+}
+
+TEST(PveDungeonGoalsTest, RepeatedDrakeWallStopsCannotAccumulateToleranceOrSwapWalls)
+{
+    auto knocks = CountPveUkDrakeEvents(24083, 120000)->Knocks;
+    ASSERT_EQ(knocks, 17u);
+    std::array<PveUkDrakeWallWave, 17> waves{};
+    for (auto& wave : waves)
+        wave.fill({10.0f, 10.1f, 8.91f, 8.91f});
+    EXPECT_TRUE(PveUkDrakeWallSeriesAligned(waves, knocks));
+    auto shifted = waves;
+    shifted.back().fill({10.5f, 10.5f, 8.91f, 8.91f});
+    EXPECT_TRUE(PveUkDrakeWallAligned(shifted.back()));
+    EXPECT_FALSE(PveUkDrakeWallSeriesAligned(shifted, knocks));
+    shifted = waves;
+    shifted[5][4].Repeat += 0.09f;
+    EXPECT_FALSE(PveUkDrakeWallSeriesAligned(shifted, knocks));
+    for (unsigned n = 1; n < waves.size(); ++n)
+        waves[n][2].Repeat += 0.015f * n;
+    EXPECT_FALSE(PveUkDrakeWallSeriesAligned(waves, knocks));
+}
+
 TEST(PveDungeonGoalsTest, DrakeThirdKnockNeedsWallAndWiderSupportClearance)
 {
     EXPECT_EQ(CountPveUkDrakeEvents(24083, 17499)->Knocks, 2u);
@@ -453,6 +493,20 @@ TEST(PveDungeonGoalsTest, MixedDrakeRequiresExactlyTheCallerAndItsActualOpposite
     actors.back().Respawn = PveNativeRespawnObservation{actors.back().Source, 1, 2000, 100, 103};
     EXPECT_FALSE(PveUkMixedHelper(actors, handler.Guid, 2, 2000));
     EXPECT_FALSE(PveUkMixedHelper(actors, handler.Guid, 1, 3000));
+}
+
+TEST(PveDungeonGoalsTest, DrakeOnlyRemovesDuplicateWhiteSwingsWhenTheNativeChanceIsZero)
+{
+    PveUkDrakeStage drake{
+        {24083, 125953}, 8, 5500, *CountPveUkDrakeEvents(24083, 5500), 2000, 3, 5, 100, 300, 50, 20, 0, 30, 0};
+    EXPECT_EQ(PveUkWhiteDuplicate(drake, 0, false, false, false), 300);
+    EXPECT_EQ(PveUkWhiteDuplicate(drake, 0, false, false, true), 500);
+    EXPECT_EQ(PveUkWhiteDuplicate(drake, 0.01f, false, false, true), 0);
+    EXPECT_EQ(PveUkWhiteDuplicate(drake, 0, true, false, true), 0);
+    EXPECT_EQ(PveUkWhiteDuplicate(drake, 0, false, true, true), 0);
+    EXPECT_EQ(PveUkWhiteDuplicate(drake, std::numeric_limits<float>::quiet_NaN(), false, false, true), 0);
+    drake.WhiteStage = 0;
+    EXPECT_EQ(PveUkWhiteDuplicate(drake, 0, false, false, true), 0);
 }
 
 TEST(PveDungeonGoalsTest, MixedDrakeChargesHasteAndBothFullStagesIncludingEarlyPrefix)

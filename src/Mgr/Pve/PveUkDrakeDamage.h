@@ -215,6 +215,22 @@ inline std::optional<double> PveUkMixedIncoming(PveUkDrakeStage const& first, Pv
     return *drake + *handler;
 }
 
+// The stress model counts two copies of every white swing. Drop only
+// the duplicate when the native attack table rules out both critical
+// and crushing hits on this standing tank. Spell hits use a separate native check.
+inline double PveUkWhiteDuplicate(PveUkDrakeStage const& stage, float upperPercent, bool crushing, bool seated,
+                                  bool hasted)
+{
+    if (upperPercent != 0.0f || crushing || seated || !stage.ArmoredWhiteMaximum || !stage.SwingOpportunities ||
+        stage.RageSwingOpportunities < stage.SwingOpportunities ||
+        stage.WhiteStage != std::uint64_t{stage.ArmoredWhiteMaximum} * stage.SwingOpportunities)
+        return 0;
+    return double(stage.ArmoredWhiteMaximum) * (hasted ? stage.RageSwingOpportunities : stage.SwingOpportunities);
+}
+
+// Correction to a validated, doubled pressure sample from this map tick.
+double ObservePveUkPressureCorrection(Creature& source, Player& tank, PveUkDrakeStage const& stage);
+
 // Only the native helper of the rejected caller. A second direct obstacle
 // farther along the route is not permission to start an additional fight.
 inline std::optional<std::uint64_t> PveUkMixedHelper(std::span<PveUkDrakePresence const> scene, std::uint64_t caller,
@@ -279,11 +295,38 @@ inline bool PveUkDrakeWallAligned(std::span<PveUkDrakeWallLane const> lanes)
     return true;
 }
 
+using PveUkDrakeWallWave = std::array<PveUkDrakeWallLane, 5>;
+
+// Each wave contains cumulative distances from the original five launch points.
+// A drift allowance is relative to the FIRST stop, never added again per knock.
+inline bool PveUkDrakeWallSeriesAligned(std::span<PveUkDrakeWallWave const> waves, unsigned knocks)
+{
+    if (knocks < 3 || knocks > 17 || waves.size() != knocks)
+        return false;
+    for (std::size_t n = 0; n < waves.size(); ++n)
+    {
+        if (!PveUkDrakeWallAligned(waves[n]))
+            return false;
+        for (std::size_t i = 0; i < waves[n].size(); ++i)
+        {
+            auto const& lane = waves[n][i];
+            auto const& origin = waves.front()[i];
+            if (lane.First != origin.First || origin.Repeat != origin.First ||
+                std::abs(lane.Body - origin.Body) > 0.35f || std::abs(lane.Head - origin.Head) > 0.35f ||
+                std::min(origin.Body, origin.Head) < lane.Repeat + 0.05f ||
+                (n && lane.Repeat < waves[n - 1][i].Repeat - 0.02f))
+                return false;
+        }
+    }
+    return true;
+}
+
 struct PveUkDrakeWall
 {
     static constexpr float Lateral = 2.0f;
     std::optional<std::array<float, 3>> Rear;
     unsigned Lanes = 0;
+    unsigned Projections = 0;
     std::string_view Reason = "not-probed";
 };
 

@@ -1631,10 +1631,12 @@ std::optional<PveEntranceMusterObservation> ObserveDrakeThrow(Map& map, PveStage
     auto pressure = handler ? PveUkHandlerIncoming : rage ? PveUkRageIncoming : PveUkDrakeIncoming;
     auto prefix = initial ? pressure(*initial) : std::nullopt;
     auto total = pressure(full);
+    std::optional<PveUkDrakeStage> partnerPrefix;
     std::optional<PveGroundPathObservation> otherPath;
     if (partner)
     {
-        auto other = ObservePveUkDrakeStage(*partner, tank, phase, firstWindow, true);
+        partnerPrefix = ObservePveUkDrakeStage(*partner, tank, phase, firstWindow, true);
+        auto const& other = partnerPrefix;
         if (!other || !initial || tank.IsWithinMeleeRange(partner))
             return std::nullopt;
         prefix = PveUkMixedIncoming(*initial, *other);
@@ -1646,6 +1648,17 @@ std::optional<PveEntranceMusterObservation> ObserveDrakeThrow(Map& map, PveStage
             return std::nullopt;
     }
     auto now = MonotonicNow();
+    if (prefix && total && initial && tank.IsStandState())
+    {
+        auto adjust = [&](Creature& source, PveUkDrakeStage const& shortStage, PveUkDrakeStage const& longStage)
+        {
+            *prefix -= ObservePveUkPressureCorrection(source, tank, shortStage);
+            *total -= ObservePveUkPressureCorrection(source, tank, longStage);
+        };
+        adjust(target, *initial, full);
+        if (partner && partnerPrefix)
+            adjust(*partner, *partnerPrefix, pull.Stages.back());
+    }
     pull.IncomingBeforeHeal = prefix;
     pull.IncomingTotal = total;
     pull.AuraMs = report.PartyAuraLifetimeMs.value_or(0);

@@ -142,6 +142,59 @@ bool IsPveUkDrakeDamageSource(Creature const& source, std::uint32_t phase)
                                             !source.GetVehicleKit() && source.GetAIName() == "SmartAI");
 }
 
+double ObservePveUkPressureCorrection(Creature& source, Player& tank, PveUkDrakeStage const& stage)
+{
+    if (source.GetGUID().GetRawValue() != stage.Guid || source.GetEntry() != stage.Source.Entry ||
+        source.GetSpawnId() != stage.Source.Spawn || source.GetSpellModOwner() || !tank.IsStandState() ||
+        source.FindMap() != tank.FindMap() || !source.InSamePhase(&tank))
+        return 0;
+    bool drake = stage.Source.Entry == 24083;
+    if (!(drake ? PveUkRageIncoming(stage) || PveUkDrakeIncoming(stage) : bool(PveUkHandlerIncoming(stage))))
+        return 0;
+    double correction = 0;
+    auto chance = ObservePveNpcPhysicalCriticalChance(source, tank);
+    if (chance && chance->IsConsistent() && chance->Path == PveNpcPhysicalCriticalPath::BasicMelee)
+        correction = PveUkWhiteDuplicate(stage, chance->UpperPercent, chance->CrushingPossible,
+                                         chance->RecipientSittingOrSleeping, drake);
+    // Use the same direct-hit critical chance sequence as Spell.cpp.
+    auto cannotCrit = [&](SpellInfo const* info)
+    {
+        if (!info || info->DmgClass == SPELL_DAMAGE_CLASS_RANGED)
+            return false;
+        auto school = info->GetSchoolMask();
+        float done = source.SpellDoneCritChance(&tank, info, school, BASE_ATTACK, false);
+        float taken = tank.SpellTakenCritChance(&source, info, school, done, BASE_ATTACK, false);
+        return done == -100.0f && std::isfinite(taken) && taken <= 0;
+    };
+    if (drake)
+    {
+        // AuraEffect::CalcPeriodicCritChance starts at zero without a spell mod owner.
+        correction += stage.RendBase;
+        if (cannotCrit(sSpellMgr->GetSpellInfo(50653)))
+            correction += stage.FireStage;
+        if (cannotCrit(sSpellMgr->GetSpellInfo(49722)))
+            correction += (double(stage.ArmoredWhiteMaximum) + stage.KnockWeaponBonus) * stage.Events.Knocks;
+        return correction;
+    }
+    if (cannotCrit(sSpellMgr->GetSpellInfo(38621)))
+        correction += double(stage.ArmoredWhiteMaximum) * stage.Events.Strikes;
+    // Unit::CalculateSpellDamageTaken applies armor to physical school damage
+    // even when the ability uses the magic hit table. Round per impact.
+    auto const* info = sSpellMgr->GetSpellInfo(54983);
+    auto each = stage.ThrowStage / stage.Events.Throws;
+    auto armored = each;
+    if (info && info->GetSchoolMask() == SPELL_SCHOOL_MASK_NORMAL &&
+        !info->HasAttribute(SPELL_ATTR4_IGNORE_DAMAGE_TAKEN_MODIFIERS) &&
+        Unit::IsDamageReducedByArmor(info->GetSchoolMask(), info) && each <= std::numeric_limits<std::int32_t>::max())
+    {
+        auto actual =
+            Unit::CalcArmorReducedDamage(&source, &tank, static_cast<std::uint32_t>(each), info, 0, BASE_ATTACK);
+        if (actual > 0 && actual <= each)
+            armored = actual;
+    }
+    return correction + 2.0 * stage.ThrowStage - (cannotCrit(info) ? 1.0 : 2.0) * armored * stage.Events.Throws;
+}
+
 std::optional<PveUkDrakeStage> ObservePveUkDrakeStage(Creature& source, Player& tank, std::uint32_t phase,
                                                       std::uint32_t horizon, bool handlerPresent)
 {
@@ -235,8 +288,9 @@ std::optional<PveUkDrakeStage> ObservePveUkDrakeStage(Creature& source, Player& 
 // PlayerbotAI::SMSG_MOVE_KNOCK_BACK forwards to MotionMaster::MoveKnockbackFrom.
 // For 49722 use the original maximum arc, ignoring favourable ceiling clipping.
 // WorldObject::MovePositionToFirstCollision delegates to Map::CheckCollisionAndGetValidCoords.
-// PathGenerator::BuildPolyPath backs off 1% at a Detour hit. Check the second
-// stop from the first and reject drift, shortcuts, dynamic obstructions and drops.
+// PathGenerator::BuildPolyPath backs off 1% at a Detour hit. Recast from every
+// returned point, including apparently stationary points near a mesh edge.
+// The same axis and lateral envelope are required by ObserveDrakeThrow.
 PveUkDrakeWall ObservePveUkDrakeWall(Player& tank, Creature& drake, PveUkDrakeStage const& stage)
 {
     PveUkDrakeWall result;
@@ -295,37 +349,54 @@ PveUkDrakeWall ObservePveUkDrakeWall(Player& tank, Creature& drake, PveUkDrakeSt
         return std::hypot(end[0] - stop.x, end[1] - stop.y) <= 0.05f &&
                std::abs((end[0] - start[0]) * dy - (end[1] - start[1]) * dx) <= 0.05f;
     };
+    // CountPveUkDrakeEvents bounds a 120 s horizon to 17 knock opportunities.
+    std::array<PveUkDrakeWallWave, 17> waves{};
+    if (events->Knocks > waves.size())
+        return fail("wall-count");
     Point rear{};
-    std::array<PveUkDrakeWallLane, 5> lanes{};
-    for (unsigned i = 0; i < lanes.size(); ++i)
+    float farthest = 0;
+    for (unsigned i = 0; i < waves.front().size(); ++i)
     {
         auto lateral = static_cast<float>(i) - PveUkDrakeWall::Lateral;
-        Point start{here[0] - dy * lateral, here[1] + dx * lateral, here[2]};
-        Point end{start[0] + distance * dx, start[1] + distance * dy, start[2]};
-        if (!level(start) || !valid(end))
+        Point const origin{here[0] - dy * lateral, here[1] + dx * lateral, here[2]};
+        Point start = origin;
+        if (!level(start))
             return fail("wall-floor");
-        auto& lane = lanes[i];
-        for (auto* hit : {&lane.Body, &lane.Head})
+        for (unsigned n = 0; n < events->Knocks; ++n)
         {
-            float z = start[2] + (hit == &lane.Body ? height * 0.5f : height);
-            float x, y, h;
-            if (collision.GetDynamicTree().GetObjectHitPos(tank.GetPhaseMask(), start[0], start[1], z, end[0], end[1],
-                                                           z, x, y, h, 0.0f))
-                return fail("wall-dynamic");
-            if (!collision.GetStaticTree().GetObjectHitPos(start[0], start[1], z, end[0], end[1], z, x, y, h, 0.0f))
-                return fail("wall-open");
-            *hit = std::hypot(x - start[0], y - start[1]);
+            Point end{start[0] + distance * dx, start[1] + distance * dy, start[2]};
+            if (!valid(end))
+                return fail("wall-floor");
+            auto& lane = waves[n][i];
+            for (auto* hit : {&lane.Body, &lane.Head})
+            {
+                float z = start[2] + (hit == &lane.Body ? height * 0.5f : height);
+                float x, y, h;
+                if (collision.GetDynamicTree().GetObjectHitPos(tank.GetPhaseMask(), start[0], start[1], z, end[0],
+                                                               end[1], z, x, y, h, 0.0f))
+                    return fail("wall-dynamic");
+                if (!collision.GetStaticTree().GetObjectHitPos(start[0], start[1], z, end[0], end[1], z, x, y, h, 0.0f))
+                    return fail("wall-open");
+                *hit = std::hypot(x - origin[0], y - origin[1]);
+            }
+            if (!project(start, end))
+                return fail("wall-raycast");
+            auto x = end[0] - origin[0], y = end[1] - origin[1];
+            if (std::abs(x * dy - y * dx) > 0.05f)
+                return fail("wall-drift");
+            lane.Repeat = x * dx + y * dy;
+            lane.First = n ? waves.front()[i].First : lane.Repeat;
+            if (i == 2 && lane.Repeat > farthest)
+            {
+                rear = end;
+                farthest = lane.Repeat;
+            }
+            ++result.Projections;
+            start = end;
         }
-        Point first{}, second{};
-        if (!project(start, first) || !project(first, second))
-            return fail("wall-raycast");
-        lane.First = (first[0] - start[0]) * dx + (first[1] - start[1]) * dy;
-        lane.Repeat = (second[0] - start[0]) * dx + (second[1] - start[1]) * dy;
-        if (i == 2)
-            rear = second;
         ++result.Lanes;
     }
-    if (!PveUkDrakeWallAligned(lanes))
+    if (!PveUkDrakeWallSeriesAligned(std::span{waves}.first(events->Knocks), events->Knocks))
         return fail("wall-edge");
     result.Rear = rear;
     result.Reason = "wall-clipped";

@@ -1,8 +1,8 @@
-# Playerbots fejlesztési állapot — 2026-12-31 01:36 UTC
+# Playerbots fejlesztési állapot — 2026-12-31 01:43 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1455 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 30 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1458 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 30 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -251,6 +251,12 @@ Az Onyxia előtti egyetlen őrnél a Playerbots közös támogatási stratégiá
 Az ötfős próba a három kohó után a sárkányterem előtt állt meg. A natív adatbázisos mérésben a 125953 és 1971381 azonosítójú ellenfelek egymástól 9,294835 yardra állnak. Mindkét irányban pontosan egy segítő felelt meg a szerver feltételeinek. A két ellenfélre együtt 40,08 másodperc alatt 536 288 a felszerelés nélküli próbatankra számított terhelés. Ez a modell felső becslése. A csapat még nem kezdte meg ezt a harcot.
 
 Az útvonalnapló külön mutatja a túl rövid aurát, az elavult mérést, az első gyógyítás előtti veszélyt és a teljes harcra elégtelen tartalékot. A legrövidebb véges aurához a karakter és a varázslat azonosítóját is tároljuk.
+
+## Sárkányterem, ismételt hátralökés és sebzés
+
+A falhoz érkezés vizsgálata minden további lökést az előző ütközés helyéről indít. Hat lökésnél öt sávon összesen harminc vetítés kell a teljes út elfogadásához. Az első két érkezés önmagában kevés.
+
+A 40,08 másodperces próbában ugyanazon a felszerelés nélküli harcoson a nyers 536 288 helyett 440 125 a korrigált terhelés. A szerver találati táblája, a képességek kritikus esélye és a fizikai dobás páncélcsökkentése külön számít. Az érték továbbra is mindkét ellenfelet a teljes időszakra számolja. A próba nem bizonyítja, hogy egy felszerelt csapat megnyeri a harcot.
 
 ## Ötfős és raidcsapatok
 

@@ -8635,6 +8635,27 @@
         "tests/PveNativeWorldGameplayTest.cpp"
       ],
       "behavior": "Correlate the shortest finite aura with owner, threat source, assistance, damage and mana windows at the first drake pair."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK drake repeated wall projection and direct damage tables",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp",
+        "src/server/game/Maps/Map.cpp",
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkDrakeDamage.h",
+        "src/Mgr/Pve/PveUkDrakeDamage.cpp",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveDungeonGoalsTest.cpp"
+      ],
+      "behavior": "Track successive collision endpoints per lane. Resolve melee, direct spell and periodic critical eligibility separately and apply armor per physical throw."
     }
   ],
   "external_modules_added": [],

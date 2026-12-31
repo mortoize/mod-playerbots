@@ -8180,6 +8180,16 @@ protected:
                 EXPECT_EQ(mixed, PveUkMixedIncoming(*keeper, *dragon));
                 RecordProperty("native_uk_40080_drake_incoming", std::to_string(*PveUkRageIncoming(*dragon)));
                 RecordProperty("native_uk_40080_handler_incoming", std::to_string(*PveUkHandlerIncoming(*keeper)));
+                auto dragonCorrection = ObservePveUkPressureCorrection(*drake, *_player, *dragon);
+                auto keeperCorrection = ObservePveUkPressureCorrection(*handler, *_player, *keeper);
+                EXPECT_GE(dragonCorrection, dragon->RendBase);
+                EXPECT_GT(keeperCorrection, 0.0);
+                EXPECT_EQ(ObservePveUkPressureCorrection(*handler, *_player, *dragon), 0.0);
+                EXPECT_EQ(ObservePveUkPressureCorrection(*drake, *_player, *keeper), 0.0);
+                auto corrected = *mixed - dragonCorrection - keeperCorrection;
+                EXPECT_GT(corrected, 0.0);
+                EXPECT_LT(corrected, *mixed);
+                RecordProperty("native_uk_40080_adjusted", std::to_string(corrected));
                 RecordProperty("native_uk_40080_both_incoming", std::to_string(*mixed));
             }
             auto beforeWall = _player->GetPosition();
@@ -8190,6 +8200,23 @@ protected:
             {
                 EXPECT_EQ(wall.Lanes, 5u);
                 EXPECT_LT(_player->GetExactDist((*wall.Rear)[0], (*wall.Rear)[1], (*wall.Rear)[2]), 14.5f);
+            }
+            // Same original spawn and native collision data. An open lane must never
+            // become a positive result merely because the first two stops coincided.
+            auto longer = ObservePveUkDrakeStage(*drake, *_player, 1, 40080, true);
+            ASSERT_TRUE(longer);
+            ASSERT_EQ(longer->Events.Knocks, 6u);
+            auto sixth = ObservePveUkDrakeWall(*_player, *drake, *longer);
+            EXPECT_NE(sixth.Reason, "not-probed");
+            EXPECT_NE(sixth.Reason, "wall-source");
+            EXPECT_EQ(bool(sixth.Rear), sixth.Reason == "wall-clipped");
+            EXPECT_LE(sixth.Projections, 30u);
+            if (sixth.Rear)
+            {
+                EXPECT_TRUE(wall.Rear);
+                EXPECT_EQ(wall.Projections, 25u);
+                EXPECT_EQ(sixth.Lanes, 5u);
+                EXPECT_EQ(sixth.Projections, 30u);
             }
             auto stale = *stage;
             stale.Guid = handler->GetGUID().GetRawValue();
