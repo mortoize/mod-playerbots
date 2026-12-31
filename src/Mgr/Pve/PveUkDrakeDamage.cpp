@@ -29,10 +29,71 @@
 #include "SpellAuras.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
+#include "UKDrakeHall.h"
 #include "Vehicle.h"
 
 namespace PlayerbotPve
 {
+// Three launch speeds spanning 49722, both chase directions and five
+// lateral offsets. Use position copies and the native explicit-start path
+// overload. Each actual landing still needs a fresh path before moving.
+std::vector<PveGroundPathObservation> ObserveUkReturnLanes(Player& tank, Creature& drake)
+{
+    using Point = std::array<float, 3>;
+    auto* map = tank.FindMap();
+    if (!map || map->GetId() != 574 || map->GetDifficulty() != DUNGEON_DIFFICULTY_NORMAL || drake.FindMap() != map ||
+        drake.GetSpawnId() != 125953 || drake.GetEntry() != 24083 ||
+        !IsPveUkDrakeDamageSource(drake, tank.GetPhaseMask()) || !tank.IsAlive() || tank.IsInCombat() ||
+        tank.IsFalling() || tank.GetTransport() || tank.GetVehicle() || !tank.IsStopped() ||
+        tank.GetExactDist(355.6f, 133.0f, 30.745f) > 1.25f)
+        return {};
+    Point here{tank.GetPositionX(), tank.GetPositionY(), tank.GetPositionZ()};
+    auto axis = PveUkDrakeRearPoint(here, {drake.GetPositionX(), drake.GetPositionY(), drake.GetPositionZ()}, 1);
+    if (!axis)
+        return {};
+    std::vector<PveGroundPathObservation> paths;
+    paths.reserve(30);
+    for (float direction : {1.f, -1.f})
+    {
+        float dx = ((*axis)[0] - here[0]) * direction / 16;
+        float dy = ((*axis)[1] - here[1]) * direction / 16;
+        for (int lane = -2; lane <= 2; ++lane)
+        {
+            Point launch{here[0] - dy * lane, here[1] + dx * lane, here[2]};
+            auto z = map->GetHeight(tank.GetPhaseMask(), launch[0], launch[1], here[2] + 1, true, 3);
+            if (!std::isfinite(z) || std::abs(z - here[2]) > 0.5f)
+                return {};
+            launch[2] = z;
+            UkDrakeHall::KnockReturn ticket{launch, dx, dy, 1};
+            for (float vertical : {18.7f, 15.f, 11.3f})
+            {
+                auto seconds = 2.0f * vertical / Movement::gravity;
+                float length = seconds * 7.5f;
+                Position hit(launch[0], launch[1], z, tank.GetOrientation());
+                tank.MovePositionToFirstCollision(hit, length, std::atan2(dy, dx) - tank.GetOrientation());
+                Point landing{hit.GetPositionX(), hit.GetPositionY(), hit.GetPositionZ()};
+                if (!ticket.InLane(landing, 2) ||
+                    std::hypot(landing[0] - launch[0] - dx * length, landing[1] - launch[1] - dy * length) > 0.05f)
+                    return {};
+                auto path = ObserveUkReturnProjection(tank, landing, launch);
+                auto delay =
+                    1001u +
+                    static_cast<unsigned>(std::ceil(
+                        1000.0 * std::max(double(seconds), double(hit.GetExactDist(launch[0], launch[1], z)) / 7.5)));
+                if (!path || path->Points.empty() || !ticket.Timely(delay, path->Length, tank.GetSpeed(MOVE_RUN)) ||
+                    !std::all_of(path->Points.begin(), path->Points.end(),
+                                 [&](auto const& p) { return ticket.InLane(p, -0.5f); }))
+                    return {};
+                auto const& end = path->Points.back();
+                if (std::hypot(end[0] - launch[0], end[1] - launch[1], end[2] - launch[2]) > 0.5f)
+                    return {};
+                paths.push_back(std::move(*path));
+            }
+        }
+    }
+    return paths;
+}
+
 std::optional<PveUkShield> ObservePveUkShield(Player& tank)
 {
     if (!tank.IsInWorld() || !tank.IsAlive() || !tank.FindMap() || tank.IsDuringRemoveFromWorld() ||
@@ -194,21 +255,21 @@ bool IsPveUkDrakeDamageSource(Creature const& source, std::uint32_t phase)
                                             !source.GetVehicleKit() && source.GetAIName() == "SmartAI");
 }
 
-// creature.sql 125951, 125953 and 1971381 all have zero wander and an
+// The five original spawns below all have zero wander and an
 // idle generator. This accounts only for independent out-of-combat movement.
 // The full aggro radius, both reaches and the two-yard buffer still apply.
 bool IsPveUkIdleHallSource(Player& observer, Creature& enemy)
 {
     auto spawn = enemy.GetSpawnId();
     auto const* data = enemy.GetCreatureData();
-    if ((spawn != 125951 && spawn != 125953 && spawn != 1971381) || !observer.IsInWorld() || observer.IsInCombat() ||
-        observer.FindMap() != enemy.FindMap() || !observer.IsAlive() ||
-        !IsPveUkDrakeDamageSource(enemy, observer.GetPhaseMask()) || !data || data->movementType != IDLE_MOTION_TYPE ||
-        data->wander_distance != 0 || enemy.GetDefaultMovementType() != IDLE_MOTION_TYPE ||
-        enemy.GetWanderDistance() != 0 || enemy.GetFormation() || !enemy.IsStopped() || enemy.IsFlying() ||
-        enemy.IsEvadingAttacks() || enemy.IsNonMeleeSpellCast(false) || enemy.IsCrowdControlled() ||
-        !enemy.HasReactState(REACT_AGGRESSIVE) || enemy.m_CombatDistance != 0 || enemy.CanStartAttack(&observer) ||
-        !enemy.movespline || !enemy.movespline->Finalized() ||
+    if ((spawn != 125950 && spawn != 125951 && spawn != 125953 && spawn != 1971381 && spawn != 1971382) ||
+        !observer.IsInWorld() || observer.IsInCombat() || observer.FindMap() != enemy.FindMap() ||
+        !observer.IsAlive() || !IsPveUkDrakeDamageSource(enemy, observer.GetPhaseMask()) || !data ||
+        data->movementType != IDLE_MOTION_TYPE || data->wander_distance != 0 ||
+        enemy.GetDefaultMovementType() != IDLE_MOTION_TYPE || enemy.GetWanderDistance() != 0 || enemy.GetFormation() ||
+        !enemy.IsStopped() || enemy.IsFlying() || enemy.IsEvadingAttacks() || enemy.IsNonMeleeSpellCast(false) ||
+        enemy.IsCrowdControlled() || !enemy.HasReactState(REACT_AGGRESSIVE) || enemy.m_CombatDistance != 0 ||
+        enemy.CanStartAttack(&observer) || !enemy.movespline || !enemy.movespline->Finalized() ||
         enemy.GetExactDist(data->posX, data->posY, data->posZ) > 0.1f ||
         enemy.GetHomePosition().GetExactDist(data->posX, data->posY, data->posZ) > 0.1f)
         return false;

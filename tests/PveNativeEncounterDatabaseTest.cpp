@@ -181,6 +181,7 @@
 #include "TotemAI.h"
 #include "UKActions.h"
 #include "UKDrake.h"
+#include "UKDrakeHall.h"
 #include "UKMultipliers.h"
 #include "UKTriggers.h"
 #include "Util.h"
@@ -8518,17 +8519,32 @@ protected:
         _player = static_cast<TestPlayer*>(_supportPlayers.front());
         auto stage = ObservePveUkDrakeStage(*drake, *_player, 1, 40080, true);
         ASSERT_TRUE(stage);
-        for (bool later : {false, true})
-            ASSERT_NO_FATAL_FAILURE(CheckUkDrakeWallGrid(*drake, *handler, *stage, &scene, later));
+        // Original full window, no forecast early kill (15944 ms is not a death).
+        auto full = ObservePveUkDrakeStage(*drake, *_player, 1, 22416, true);
+        ASSERT_TRUE(full);
+        ASSERT_EQ(full->Events.Knocks, 3u);
+        for (unsigned sample : {56u, 63u, 85u})
+            ASSERT_NO_FATAL_FAILURE(CheckUkDrakeWallGrid(*drake, *handler, *stage, &scene, sample));
         for (auto* member : _supportPlayers)
             EXPECT_FALSE(member->IsInCombat());
     }
+
+    // Geometry certificate for known fixture inputs only. Locally copied
+    // motion evidence, never runtime authority. A chasing drake may be on
+    // either side after the tank returns, so examine both axial directions.
+    struct UkLaneProof
+    {
+        std::vector<PveGroundPathObservation> Paths;
+        std::string Reason;
+        unsigned TailMs = 0;
+        unsigned LatestIssue = 0;
+    };
 
     // World56 and World63 owned-prince.tsv. Copied path and creature data, not a loaded-world
     // Clear() certificate. No assumptions about unloaded doors, area triggers or future fights.
     void CheckUkTimedSpread(NativeUkPopulation& scene, Creature& drake, Creature& handler,
                             std::array<float, 3> const& origin, std::vector<std::array<float, 3>> const& anchors,
-                            std::string const& key)
+                            std::string const& key, std::vector<std::array<UkLaneProof, 2>> const& probes)
     {
         using Point = std::array<float, 3>;
         ASSERT_EQ(_supportPlayers.size(), 5u);
@@ -8587,11 +8603,54 @@ protected:
             if (member != _player)
                 reach = std::max(reach, member->GetCombatReach() + drake.GetCombatReach() + PveUkDrakeWall::Lateral);
         }
+        // World85 owned-prince.tsv 244901: the last two mages stopped
+        // slightly farther away than the tank, healer and first mage.
+        std::array<Point, 5> initial{origin, origin, origin, origin, origin};
+        if (key == "spread85")
+            for (unsigned i : {3u, 4u})
+            {
+                initial[i] = {361.712f, 122.482f, 30.7467f};
+                _supportPlayers[i]->Relocate(initial[i][0], initial[i][1], initial[i][2], 0);
+            }
+        unsigned outOfRange = 0;
+        for (unsigned i : {2u, 3u, 4u})
+            if (auto range = ObserveSupportSpellMaximumRange(*_supportPlayers[i], handler, *bolt);
+                !range || !_supportPlayers[i]->IsWithinCombatRange(&handler, *range - 0.5f))
+                ++outOfRange;
+        RecordProperty(key + "_initial_handler_outside", int(outOfRange));
+        // Compare both sides of the actual native boundary without moving the enemy.
+        auto* caster = _supportPlayers.back();
+        auto range = ObserveSupportSpellMaximumRange(*caster, handler, *bolt);
+        ASSERT_TRUE(range);
+        auto savedCaster = caster->GetPosition();
+        for (float offset : {-0.25f, 0.25f})
+        {
+            auto dx = *range - 0.5f + caster->GetCombatReach() + handler.GetCombatReach() + offset;
+            caster->Relocate(handler.GetPositionX() + dx, handler.GetPositionY(), handler.GetPositionZ(), 0);
+            bool reaches = caster->IsWithinCombatRange(&handler, *range - 0.5f);
+            EXPECT_EQ(reaches, offset < 0);
+            EXPECT_EQ(PveUkBoltRange(caster->GetExactDist(&handler), *range, caster->GetCombatReach(),
+                                     handler.GetCombatReach()),
+                      reaches);
+        }
+        caster->Relocate(savedCaster);
         auto* flank = scene.Find(125951);
-        auto* unrelated = scene.Find(125950);
-        ASSERT_TRUE(flank && unrelated);
+        auto* unrelated = scene.Find(125949);
+        auto savedLaunch = _player->GetPosition();
+        EXPECT_TRUE(ObserveUkReturnLanes(*_player, drake).empty());
+        _player->Relocate(355.669f, 132.586f, 30.7451f, 0);
+        auto start = _player->GetPosition();
+        auto projected = ObserveUkReturnLanes(*_player, drake);
+        EXPECT_EQ(projected.size(), 30u);
+        EXPECT_EQ(_player->GetExactDist(&start), 0.0f);
+        _player->Relocate(savedLaunch);
+        auto* adjacentDrake = scene.Find(125950);
+        auto* adjacentHandler = scene.Find(1971382);
+        ASSERT_TRUE(flank && unrelated && adjacentDrake && adjacentHandler);
         EXPECT_FALSE(IsPveUkIdleHallSource(*_player, *unrelated));
-        for (auto* npc : {flank, &drake, &handler})
+        EXPECT_TRUE(IsPveUkIdleHallSource(*_player, *adjacentDrake));
+        EXPECT_TRUE(IsPveUkIdleHallSource(*_player, *adjacentHandler));
+        for (auto* npc : {flank, &drake, &handler, adjacentDrake, adjacentHandler})
         {
             auto id = key + "_idle_" + std::to_string(npc->GetSpawnId());
             bool idle = IsPveUkIdleHallSource(*_player, *npc);
@@ -8604,11 +8663,40 @@ protected:
         }
         EXPECT_TRUE(IsPveUkIdleHallSource(*_player, drake));
         EXPECT_TRUE(IsPveUkIdleHallSource(*_player, *flank));
+        // This is the stricter in-combat envelope. No IDLE discount for
+        // 125951 and no waiver for anything except the intended active pair.
+        auto clearReturn = [&](UkLaneProof const& lane) -> std::string
+        {
+            if (lane.Reason != "timing-only")
+                return lane.Reason;
+            if (lane.Paths.size() != 375 || !lane.LatestIssue || lane.LatestIssue >= 22416u)
+                return "missing-ticket";
+            for (auto const& mob : scene.Creatures)
+            {
+                if (mob.get() == &drake || mob.get() == &handler || !mob->IsAlive() || !mob->InSamePhase(_player) ||
+                    (!mob->IsHostileTo(_player) && !_player->IsHostileTo(mob.get())))
+                    continue;
+                auto margin = std::max(mob->GetAggroRange(_player), mob->GetAttackDistance(_player)) +
+                              _player->GetCombatReach() + mob->GetCombatReach() + 2.0f + mob->GetSpeed(MOVE_RUN);
+                Point position{mob->GetPositionX(), mob->GetPositionY(), mob->GetPositionZ()};
+                for (auto const& path : lane.Paths)
+                    if (distanceTo(position, path) <= margin)
+                        return "aggro-" + std::to_string(mob->GetSpawnId());
+            }
+            return "clear";
+        };
+        std::map<std::string, unsigned> lanes;
+        unsigned index = 0, returnOK = 0, terminalTail = 0, checkedLayouts = 0;
+        std::string bestLane = "none";
+        float nearestLane = std::numeric_limits<float>::max();
         unsigned splits = 0, staged = 0;
         unsigned passing = 0, attempts = 0, geometry = 0;
         std::map<std::string, unsigned> reasons;
         std::string best = "none";
         float nearest = std::numeric_limits<float>::max();
+        auto hint = PveUkTankStageTarget(origin);
+        ASSERT_TRUE(hint);
+        bool stagePath = false;
         for (auto const& anchor : anchors)
         {
             _player->Relocate(origin[0], origin[1], origin[2], 0);
@@ -8617,6 +8705,22 @@ protected:
             still.Start = origin;
             still.Points = {origin};
             ASSERT_TRUE(route || anchor == origin);
+            if (anchor[0] == (*hint)[0] && anchor[1] == (*hint)[1])
+            {
+                ASSERT_TRUE(route);
+                auto floor = ObserveUkSpreadFloor(*_player, *hint);
+                ASSERT_TRUE(floor);
+                EXPECT_EQ(*floor, anchor);
+                stagePath = PveUkTankStagePath(*route, _player->GetSpeed(MOVE_RUN)) && !blocked(*_player, *route);
+                for (auto const& p : route->Points)
+                {
+                    stagePath &= los(*_player, p, drake, source) && los(*_player, p, handler, keeper);
+                    for (unsigned j = 1; j < initial.size(); ++j)
+                        stagePath &= distance(initial[j], p) <= 30 &&
+                                     los(*_player, p, *_supportPlayers[j], initial[j]) &&
+                                     los(*_supportPlayers[j], initial[j], *_player, p);
+                }
+            }
             unsigned obstacle = blocked(*_player, anchor == origin ? still : *route);
             _player->Relocate(anchor[0], anchor[1], anchor[2], 0);
             auto rear = PveUkDrakeRearPoint(anchor, source, 1);
@@ -8624,6 +8728,49 @@ protected:
             auto space = ObservePveGroundPath(*_player, *rear);
             auto incoming = ObservePveGroundPath(*_player, source);
             auto helper = ObservePveGroundPath(*_player, keeper);
+            auto const& lanesAt = probes.at(index++);
+            std::string outward = clearReturn(lanesAt[0]);
+            std::string opposite = clearReturn(lanesAt[1]);
+            ++lanes["out-" + outward];
+            ++lanes["reverse-" + opposite];
+            bool both = outward == "clear" && opposite == "clear";
+            if (both)
+            {
+                ++returnOK;
+                terminalTail = std::max({terminalTail, lanesAt[0].TailMs, lanesAt[1].TailMs});
+            }
+            auto checkSupport = [&](std::array<Point, 5> const& slots) -> std::string
+            {
+                if (!both)
+                    return "blocked-lane";
+                for (unsigned i = 1; i < slots.size(); ++i)
+                {
+                    auto& member = *_supportPlayers.at(i);
+                    auto const& location = slots[i];
+                    bool healer = i == 1;
+                    Unit& target = healer ? static_cast<Unit&>(*_player) : static_cast<Unit&>(drake);
+                    auto range = ObserveSupportSpellMaximumRange(member, target, healer ? *heal : *bolt);
+                    if (!range)
+                        return "unknown-range";
+                    for (auto const& lane : lanesAt)
+                        for (auto const& path : lane.Paths)
+                        {
+                            if (distanceTo(location, path) <= 16.0f + member.GetCombatReach() + drake.GetCombatReach())
+                                return "radial";
+                            for (auto const& q : path.Points)
+                            {
+                                auto gap = distance(location, q);
+                                if (healer ? gap > *range - 0.5f
+                                           : !PveUkBoltRange(gap, *range, member.GetCombatReach(),
+                                                             target.GetCombatReach()))
+                                    return healer ? "heal-distance" : "bolt-distance";
+                                if (!los(member, location, target, q))
+                                    return healer ? "heal-sight" : "bolt-sight";
+                            }
+                        }
+                }
+                return "sampled";
+            };
             bool pass = false;
             auto tryLayout = [&](unsigned layout, int side) -> std::string
             {
@@ -8632,7 +8779,8 @@ protected:
                 unsigned blocker = obstacle;
                 std::array<PveUkSpreadLegs, 5> plans{};
                 unsigned legsUsed = 0;
-                std::array<Point, 5> locations{anchor, origin, origin, origin, origin};
+                auto locations = initial;
+                locations[0] = anchor;
                 for (unsigned slot = 0; slot < 4; ++slot)
                 {
                     bool healer = slot == 0;
@@ -8654,7 +8802,9 @@ protected:
                         auto range = ObserveSupportSpellMaximumRange(member, who, *spell);
                         auto covers = [&](Point const& p)
                         {
-                            if (!range || distance(*point, p) > *range - 0.5f)
+                            if (!range || (healer ? distance(*point, p) > *range - 0.5f
+                                                  : !PveUkBoltRange(distance(*point, p), *range,
+                                                                    member.GetCombatReach(), who.GetCombatReach())))
                                 fail = "range";
                             else if (!los(member, *point, who, p))
                                 fail = "los";
@@ -8685,7 +8835,11 @@ protected:
                         auto coversStop = [&](Unit& unit, Point const& p)
                         {
                             auto range = ObserveSupportSpellMaximumRange(member, unit, *spell);
-                            return range && distance(stop, p) <= *range - 0.5f && los(member, stop, unit, p);
+                            return range &&
+                                   (healer ? distance(stop, p) <= *range - 0.5f
+                                           : PveUkBoltRange(distance(stop, p), *range, member.GetCombatReach(),
+                                                            unit.GetCombatReach())) &&
+                                   los(member, stop, unit, p);
                         };
                         if ((healer && !coversStop(*_player, anchor)) ||
                             (!healer && (!coversStop(drake, source) || !coversStop(handler, keeper))))
@@ -8718,6 +8872,18 @@ protected:
                 ++geometry;
                 if (blocker)
                     return "aggro-" + std::to_string(blocker);
+                auto outcome = checkSupport(locations);
+                ++checkedLayouts;
+                ++lanes["layout-" + outcome];
+                if (outcome == "sampled" && distance(anchor, origin) < nearestLane)
+                {
+                    nearestLane = distance(anchor, origin);
+                    std::ostringstream details;
+                    details.precision(9);
+                    details << anchor[0] << "/" << anchor[1] << "/" << anchor[2] << ",side=" << side
+                            << ",layout=" << layout << ",tailMs=" << std::max(lanesAt[0].TailMs, lanesAt[1].TailMs);
+                    bestLane = details.str();
+                }
                 pass = true;
                 if (distance(anchor, origin) < nearest)
                 {
@@ -8747,6 +8913,20 @@ protected:
         std::ostringstream details;
         for (auto const& [reason, count] : reasons)
             details << reason << "=" << count << "/";
+        EXPECT_EQ(index, anchors.size());
+        EXPECT_LE(returnOK, anchors.size());
+        EXPECT_EQ(bestLane != "none", lanes["layout-sampled"] != 0);
+        std::ostringstream trace;
+        for (auto const& [name, count] : lanes)
+            trace << name << "=" << count << "/";
+        RecordProperty(key + "_lane_summary", trace.str());
+        RecordProperty(key + "_lane_clear", int(returnOK));
+        RecordProperty(key + "_lane_layouts", int(checkedLayouts));
+        RecordProperty(key + "_tank_stage", int(stagePath));
+        EXPECT_TRUE(stagePath);
+        RecordProperty(key + "_lane_best", bestLane);
+        RecordProperty(key + "_lane_max_tail_ms", int(terminalTail));
+        RecordProperty(key + "_lane_permission", 0);
         RecordProperty(key + "_prefixes", int(splits));
         RecordProperty(key + "_staged_geometry", int(staged));
         RecordProperty(key + "_layouts", int(attempts));
@@ -8762,7 +8942,7 @@ protected:
     // db_world.creature pair and ObserveDrakeThrow's native range margins.
     // No motion generator, targeting, fake spell knowledge or pull permission.
     void CheckUkDrakeWallGrid(Creature& drake, Creature& handler, PveUkDrakeStage const& stage,
-                              NativeUkPopulation* scene = nullptr, bool later = false)
+                              NativeUkPopulation* scene = nullptr, unsigned sample = 56)
     {
         ASSERT_EQ(drake.GetSpawnId(), 125953u);
         ASSERT_EQ(handler.GetSpawnId(), 1971381u);
@@ -8775,7 +8955,10 @@ protected:
         auto const dragonStart = drake.GetPosition();
         auto const keeperStart = handler.GetPosition();
         using Point = std::array<float, 3>;
-        Point const origin = later ? Point{361.445f, 123.115f, 30.7467f} : Point{359.703f, 127.234f, 30.7468f};
+        Point const origin = sample == 85   ? Point{361.669f, 122.586f, 30.7467f}
+                             : sample == 63 ? Point{361.445f, 123.115f, 30.7467f}
+                                            : Point{359.703f, 127.234f, 30.7468f};
+        std::vector<std::array<UkLaneProof, 2>> probes;
         std::vector<Point> timely;
         auto position = [](Unit const& u) { return Point{u.GetPositionX(), u.GetPositionY(), u.GetPositionZ()}; };
         auto const dragon = position(drake);
@@ -8805,7 +8988,7 @@ protected:
         unsigned fullCycles = 0, returnCandidates = 0, sampledArcs = 0;
         float closestReturn = std::numeric_limits<float>::max();
         std::string bestReturn = "none";
-        auto recovery = [&](Point const& anchor) -> std::string
+        auto recovery = [&](Point const& anchor, bool reverse, UkLaneProof& proof) -> std::string
         {
             auto const old = _player->GetPosition();
             struct RestoreProbe
@@ -8819,6 +9002,11 @@ protected:
                 return "axis";
             float dx = ((*axis)[0] - anchor[0]) / 16.0f;
             float dy = ((*axis)[1] - anchor[1]) / 16.0f;
+            if (reverse)
+            {
+                dx = -dx;
+                dy = -dy;
+            }
             unsigned worst = 0;
             float longest = 0;
             auto speed = _player->GetSpeed(MOVE_RUN);
@@ -8833,7 +9021,8 @@ protected:
                 // the separate verified wall experiment. No credit for ceiling clipping.
                 for (int amount = 187; amount >= 113; --amount)
                 {
-                    ++sampledArcs;
+                    if (!reverse)
+                        ++sampledArcs;
                     place(launch);
                     float half = float(amount * 0.1f / ::Movement::gravity);
                     auto distance = 2.0f * half * 7.5f;
@@ -8862,10 +9051,32 @@ protected:
                     auto cycle = UkReturnCycleMs(seconds, back->Length, speed);
                     if (!cycle || *cycle >= 7000)
                         return "return-time";
+                    if (scene)
+                    {
+                        // Timely reserves a full second before another 49722.
+                        // Stress with one additional second to notice the landing.
+                        auto delay = static_cast<unsigned>(std::ceil(1000 * seconds)) + 1000;
+                        for (unsigned cast : {3500u, 10500u, 17500u})
+                        {
+                            UkDrakeHall::KnockReturn ticket{launch, dx, dy, cast};
+                            if (!ticket.InLane(landing, 2.0f) ||
+                                !std::all_of(back->Points.begin(), back->Points.end(),
+                                             [&](auto const& q) { return ticket.InLane(q, -0.5f); }))
+                                return "ticket-lane";
+                            if (!ticket.Timely(cast + delay, back->Length, speed))
+                                return "ticket-time";
+                            proof.LatestIssue = std::max(proof.LatestIssue, cast + delay);
+                            if (cast + *cycle > 22416u)
+                                proof.TailMs = std::max(proof.TailMs, cast + *cycle - 22416u);
+                        }
+                        proof.Paths.push_back(*back);
+                    }
                     longest = std::max(longest, back->Length);
                     worst = std::max(worst, *cycle);
                 }
             }
+            if (reverse)
+                return "timing-only";
             timely.push_back(anchor);
             ++fullCycles;
             float delta = std::hypot(anchor[0] - origin[0], anchor[1] - origin[1]);
@@ -8994,7 +9205,14 @@ protected:
             if (probeReturns)
             {
                 ++returnCandidates;
-                ++returns[recovery(p)];
+                std::array<UkLaneProof, 2> proof;
+                proof[0].Reason = recovery(p, false, proof[0]);
+                ++returns[proof[0].Reason];
+                if (scene && proof[0].Reason == "timing-only")
+                {
+                    proof[1].Reason = recovery(p, true, proof[1]);
+                    probes.push_back(std::move(proof));
+                }
             }
             if (!wall.Rear)
             {
@@ -9095,11 +9313,12 @@ protected:
         if (scene)
         {
             ASSERT_EQ(timely.size(), fullCycles);
-            auto key = std::string(later ? "spread63" : "spread56");
+            auto key = "spread" + std::to_string(sample);
+            ASSERT_EQ(probes.size(), timely.size());
             RecordProperty(key + "_candidates", int(returnCandidates));
             RecordProperty(key + "_timely", int(fullCycles));
             RecordProperty(key + "_reasons", histogram(returns));
-            ASSERT_NO_FATAL_FAILURE(CheckUkTimedSpread(*scene, drake, handler, origin, timely, key));
+            ASSERT_NO_FATAL_FAILURE(CheckUkTimedSpread(*scene, drake, handler, origin, timely, key, probes));
             return;
         }
         RecordProperty("native_uk_return_grid_candidates", int(returnCandidates));

@@ -163,6 +163,8 @@ protected:
 class FourHorsemenAttackInOrderAction : public AttackAction
 {
 public:
+    Unit* GetTarget() override;
+    uint32 GetSupportSpellId() override;
     FourHorsemenAttackInOrderAction(PlayerbotAI* botAI) : AttackAction(botAI, "four horsemen attack in order"), helper(botAI) {}
     bool Execute(Event event) override;
 

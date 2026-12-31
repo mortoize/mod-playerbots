@@ -9201,6 +9201,68 @@
         "src/Mgr/Pve/PveRunMapRuntime.cpp"
       ],
       "behavior": "Check static original AI, live motion and native aggro for drake staging. Check actual recipient lanes and cohesion before issuing a bounded step. Exclude only the mage self-absorb which contributes no forecast health."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Four Horsemen rotation by marks and confirmed tank handoff",
+      "paths": [
+        "src/server/scripts/Northrend/Naxxramas/boss_four_horsemen.cpp",
+        "src/server/scripts/Northrend/Naxxramas/instance_naxxramas.cpp",
+        "src/server/scripts/Northrend/Naxxramas/naxxramas.h",
+        "data/sql/base/db_world/smart_scripts.sql",
+        "data/sql/base/db_world/spell_custom_attr.sql",
+        "src/server/game/Spells/SpellEffects.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Raid/Naxx/NaxxHorsemenPolicy.h",
+        "src/Ai/Raid/Naxx/Action/NaxxActions_FourHorsemen.cpp",
+        "src/Ai/Raid/Naxx/NaxxMultipliers.cpp",
+        "tests/PveRosterCapacityTest.cpp"
+      ],
+      "behavior": "Assign rear corners and move on observed mark stacks. Handle voids, front meteor proximity and coordinated taunts with actual caster, victim and threat checks."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK projected Frostbolt cast range",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkDrakeDamage.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Use both combat reaches for projected hostile cast positions and compare with native IsWithinCombatRange at both sides of the strict boundary. Retain the half-yard buffer."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK timing and projected paths for forge and drake hall",
+      "paths": [
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp",
+        "src/server/game/Entities/Object/Object.cpp",
+        "src/server/game/Movement/MotionMaster.cpp",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "src/Mgr/Pve/PveUkDrakeDamage.cpp",
+        "src/Mgr/Pve/PveUkForgeChasePair.h",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Ai/Dungeon/UK/UKDrakeHall.h",
+        "src/Mgr/Pve/PveRunActionGuard.cpp"
+      ],
+      "behavior": "Model missile delay before assistance, identify nearby idle guards by spawn and motion, account for a second worker joining the chase, and probe return paths from predicted knockback landings without relocating live actors. Sample positions and timing margins are local measurements and policy."
     }
   ],
   "external_modules_added": [],

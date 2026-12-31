@@ -447,95 +447,18 @@ private:
 class FourHorsemenBossHelper : public AiObject
 {
 public:
-    const float posZ = 241.27f;
-    const std::pair<float, float> attractPos[2] = {{2502.03f, -2910.90f},
-                                                   {2484.61f, -2947.07f}};  // left (sir zeliek), right (lady blaumeux)
     FourHorsemenBossHelper(PlayerbotAI* botAI) : AiObject(botAI) {}
-    bool UpdateBossAI()
-    {
-        if (!bot->IsInCombat())
-            Reset();
+    bool UpdateBossAI();
+    bool IsFrontPair() const { return frontPair; }
+    bool HasPositionOrder() const { return positioning; }
+    bool IsAttracter(Player* actor) const { return actor == bot && rear; }
 
-        else if (_combat_start_ms == 0)
-            _combat_start_ms = getMSTime();
-
-        if (_sir && (!_sir->IsInWorld() || !_sir->IsAlive()))
-            Reset();
-
-        if (!_sir)
-        {
-            _sir = AI_VALUE2(Unit*, "find target", "sir zeliek");
-            if (!_sir)
-                return false;
-        }
-        _lady = AI_VALUE2(Unit*, "find target", "lady blaumeux");
-        return true;
-    }
-    void Reset()
-    {
-        _sir = nullptr;
-        _lady = nullptr;
-        _combat_start_ms = 0;
-        posToGo = 0;
-    }
-    bool IsAttracter(Player* bot)
-    {
-        Difficulty diff = bot->GetRaidDifficulty();
-        if (diff == RAID_DIFFICULTY_25MAN_NORMAL)
-        {
-            return PlayerbotAI::IsAssistRangedDpsOfIndex(bot, 0) || PlayerbotAI::IsAssistHealOfIndex(bot, 0) ||
-                   PlayerbotAI::IsAssistHealOfIndex(bot, 1) || PlayerbotAI::IsAssistHealOfIndex(bot, 2);
-        }
-        return PlayerbotAI::IsAssistRangedDpsOfIndex(bot, 0) || PlayerbotAI::IsAssistHealOfIndex(bot, 0);
-    }
-    void CalculatePosToGo(Player* bot)
-    {
-        bool raid25 = bot->GetRaidDifficulty() == RAID_DIFFICULTY_25MAN_NORMAL;
-        Unit* lady = _lady;
-        if (!lady)
-            posToGo = 0;
-        else
-        {
-            uint32 elapsed_ms = _combat_start_ms ? getMSTime() - _combat_start_ms : 0;
-            // Interval: 24s - 15s - 15s - ...
-            posToGo = !(elapsed_ms <= 9000 || ((elapsed_ms - 9000) / 67500) % 2 == 0);
-            if (PlayerbotAI::IsAssistRangedDpsOfIndex(bot, 0) || (raid25 && PlayerbotAI::IsAssistHealOfIndex(bot, 1)))
-                posToGo = 1 - posToGo;
-        }
-    }
-    std::pair<float, float> CurrentAttractPos()
-    {
-        bool raid25 = bot->GetRaidDifficulty() == RAID_DIFFICULTY_25MAN_NORMAL;
-        float posX = attractPos[posToGo].first, posY = attractPos[posToGo].second;
-        if (posToGo == 1)
-        {
-            float offset_x = 0.0f;
-            float offset_y = 0.0f;
-            float bias = 4.5f;
-            if (raid25)
-            {
-                offset_x = -bias;
-                offset_y = bias;
-            }
-            posX += offset_x;
-            posY += offset_y;
-        }
-        return {posX, posY};
-    }
-    Unit* CurrentAttackTarget()
-    {
-        if (posToGo == 0)
-            return _sir;
-
-        return _lady;
-    }
-
-protected:
-    Unit* _sir = nullptr;
-    Unit* _lady = nullptr;
-    uint32 _combat_start_ms = 0;
-    int posToGo = 0;
+private:
+    bool rear = false;
+    bool frontPair = false;
+    bool positioning = false;
 };
+
 class ThaddiusBossHelper : public AiObject
 {
 public:

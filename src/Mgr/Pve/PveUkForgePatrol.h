@@ -288,6 +288,20 @@ inline bool PveForgeWeaponsmithAtRest(std::uint32_t spawn, bool stopped, bool fi
     return spawn >= 125906 && spawn <= 125910 && stopped && finalized;
 }
 
+// Heroic Throw (57755) is not instantaneous. Spell::AddUnitTarget uses
+// at least five yards and speed 50. Add 250 ms for observation/dispatch,
+// round up, and do not assume the patrol stops at an unknown next turn.
+inline bool PveForgeThrowMissesHelper(std::span<PveUkForgePatrolPoint const> patrol, std::array<float, 3> const& worker,
+                                      float radius, float distance, float speed)
+{
+    if (!std::isfinite(distance) || distance < 0 || distance > 40 || speed != 50 || radius <= 0)
+        return false;
+    auto horizon = 250u + static_cast<std::uint32_t>(std::ceil(std::max(distance, 5.0f) * 1000 / speed));
+    PveUkForgePatrolPoint fixed{worker, 0, horizon};
+    auto forecast = ForecastPveUkForgePatrolContact(patrol, std::span{&fixed, 1}, horizon, radius);
+    return forecast && !forecast->FirstContactMs;
+}
+
 // Compare a stationary actor against the entire next second of a known
 // linear patrol. A short leg, a turn into range, or no spline cannot grant clearance.
 inline bool PveForgePatrolMissesStationary(std::span<PveUkForgePatrolPoint const> leg,

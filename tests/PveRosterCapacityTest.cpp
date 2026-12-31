@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include "NaxxHorsemenPolicy.h"
 #include "PveRaidAssignments.h"
 #include "PveReadiness.h"
 #include "RazuviousPolicy.h"
@@ -170,6 +171,202 @@ TEST(PveRosterCapacityTest, RazuviousTenReservesBothTanksForCrystalsWithoutPries
     ASSERT_EQ(plan.Composition.State, Readiness::Ready);
     EXPECT_EQ((std::set<std::uint64_t>(plan.Controllers.begin(), plan.Controllers.end())),
               (std::set<std::uint64_t>{1, 2}));
+}
+
+TEST(NaxxHorsemenPolicyTest, FrontWindowUsesNewMarksAndRejectsOppositeExposure)
+{
+    using NaxxHorsemen::FrontWindow;
+    EXPECT_TRUE(FrontWindow({3, 25000}, {}));
+    EXPECT_TRUE(FrontWindow({4, 19000}, {1, 0}));
+    EXPECT_FALSE(FrontWindow({2, 25000}, {}));
+    EXPECT_FALSE(FrontWindow({3, 17000}, {}));
+    EXPECT_FALSE(FrontWindow({3, 24900}, {1, 50}));
+}
+
+TEST(NaxxHorsemenPolicyTest, FirstTauntRequiresBothAssignedReadyTanksAndReliableThreat)
+{
+    using NaxxHorsemen::Exchange;
+    using NaxxHorsemen::NextExchange;
+    using NaxxHorsemen::Transfer;
+    Exchange ready{true, true, true, true, false, false, true, true, true};
+    EXPECT_EQ(NextExchange(ready), Transfer::TakeBaron);
+    for (auto gate :
+         {&Exchange::Pair, &Exchange::Threat, &Exchange::ReadyBaron, &Exchange::ReadyThane, &Exchange::Fresh})
+    {
+        auto state = ready;
+        state.*gate = false;
+        EXPECT_EQ(NextExchange(state), Transfer::None);
+    }
+    ready.Blocked = true;
+    EXPECT_EQ(NextExchange(ready), Transfer::None);
+}
+
+TEST(NaxxHorsemenPolicyTest, SecondTauntRequiresOwnAuraAndBothVictimsOnSameTank)
+{
+    using NaxxHorsemen::Exchange;
+    using NaxxHorsemen::NextExchange;
+    using NaxxHorsemen::Transfer;
+    Exchange swap{true, true, true, false, false, false, false, true, true};
+    EXPECT_EQ(NextExchange(swap), Transfer::None);
+    swap.BaronTauntedByThaneTank = true;
+    EXPECT_EQ(NextExchange(swap), Transfer::TakeThane);
+    swap.BothInRange = false;
+    EXPECT_EQ(NextExchange(swap), Transfer::None);
+    swap.BothInRange = true;
+    swap.Split = true;
+    EXPECT_EQ(NextExchange(swap), Transfer::None);
+    swap.Split = false;
+    swap.Blocked = true;
+    EXPECT_EQ(NextExchange(swap), Transfer::None);
+}
+
+TEST(NaxxHorsemenPolicyTest, FrontLanesSeparateMarksAndAllowMutualNativeTauntRange)
+{
+    using NaxxHorsemen::FrontSeat;
+    auto distance = [](auto a, auto b) { return std::hypot(a[0] - b[0], a[1] - b[1]); };
+    EXPECT_GT(distance(FrontSeat(true, false), FrontSeat(false, false)), 55.0f);
+    EXPECT_LT(distance(FrontSeat(true, true), FrontSeat(false, true)), 24.0f);
+    EXPECT_LT(distance(FrontSeat(true, true), FrontSeat(true, false)), 21.0f);
+    EXPECT_LT(distance(FrontSeat(false, true), FrontSeat(false, false)), 21.0f);
+    EXPECT_EQ(NaxxHorsemen::NextExchange({true, true, true, true, false, false, true, true, false}),
+              NaxxHorsemen::Transfer::Approach);
+}
+
+TEST(NaxxHorsemenPolicyTest, MeteorVerifiesBothDifficultySpellsAndActualEffect)
+{
+    using NaxxHorsemen::SoakMeteor;
+    EXPECT_TRUE(SoakMeteor(false, 28884, true, 8, true, true, true, 15));
+    EXPECT_TRUE(SoakMeteor(true, 57467, true, 8, true, true, true, 22));
+    EXPECT_FALSE(SoakMeteor(true, 28884, true, 8, true, true, true, 15));
+    EXPECT_FALSE(SoakMeteor(false, 28884, false, 8, true, true, true, 15));
+    EXPECT_FALSE(SoakMeteor(false, 28884, true, 4, true, true, true, 15));
+}
+
+TEST(NaxxHorsemenPolicyTest, MeteorDoesNotChaseMovingTankOrRecruitHealersAndRearHolders)
+{
+    using NaxxHorsemen::SoakMeteor;
+    EXPECT_FALSE(SoakMeteor(false, 28884, true, 8, false, true, true, 15));
+    EXPECT_FALSE(SoakMeteor(false, 28884, true, 8, true, false, true, 15));
+    EXPECT_FALSE(SoakMeteor(false, 28884, true, 8, true, true, false, 15));
+    EXPECT_FALSE(SoakMeteor(false, 28884, true, 8, true, true, true, 4));
+    EXPECT_FALSE(SoakMeteor(false, 28884, true, 8, true, true, true, 90));
+}
+
+TEST(NaxxHorsemenPolicyTest, TenProtectsFrontHealerAndKeepsDistinctStableCorners)
+{
+    using namespace NaxxHorsemen;
+    std::vector<NaxxHorsemen::Candidate> team{{8, true, false, true},
+                                              {7, true, false, true},
+                                              {6, false, true, true},
+                                              {4, false, true, false},
+                                              {1, false, false, true}};
+    auto jobs = Assign(team, false, true, true);
+    EXPECT_EQ(jobs[0].Actor, 7u);
+    EXPECT_EQ(jobs[1].Actor, 6u);
+    EXPECT_NE(jobs[0].Lady, jobs[1].Lady);
+    EXPECT_EQ(jobs[2].Actor, 0u);
+    std::reverse(team.begin(), team.end());
+    EXPECT_EQ(Assign(team, false, true, true)[0].Actor, 7u);
+    team.back().Available = false;
+    EXPECT_EQ(Assign(team, false, true, true)[0].Actor, 0u);
+}
+
+TEST(NaxxHorsemenPolicyTest, TwentyFiveReservesTwoFrontHealersAndPairsEachBackup)
+{
+    using namespace NaxxHorsemen;
+    std::vector<NaxxHorsemen::Candidate> team{{1, true, false, true}, {2, true, false, true}, {3, true, false, true},
+                                              {4, true, false, true}, {5, true, false, true}, {6, false, true, true}};
+    auto jobs = Assign(team, true, true, true);
+    EXPECT_EQ(jobs[0].Actor, 1u);
+    EXPECT_EQ(jobs[1].Actor, 6u);
+    EXPECT_EQ(jobs[2].Actor, 2u);
+    EXPECT_EQ(jobs[3].Actor, 3u);
+    EXPECT_TRUE(jobs[2].Support && jobs[3].Support);
+    team[1].Sir = {3, 25000};
+    jobs = Assign(team, true, true, true);
+    EXPECT_TRUE(jobs[0].Lady && jobs[2].Lady);
+    EXPECT_FALSE(jobs[1].Lady || jobs[3].Lady);
+    team[1].Available = false;
+    EXPECT_EQ(Assign(team, true, true, true)[2].Actor, 0u);
+}
+
+TEST(NaxxHorsemenPolicyTest, ActualMarksSwapBothSidesAndDoNotBounceAsOldMarkExpires)
+{
+    using namespace NaxxHorsemen;
+    std::vector<NaxxHorsemen::Candidate> team{{1, false, true, true}, {2, false, true, true}};
+    team[0].Sir = {2, 24000};
+    EXPECT_FALSE(Assign(team, false, true, true)[0].Lady);
+    team[1].Lady = {3, 23500};
+    auto jobs = Assign(team, false, true, true);
+    EXPECT_TRUE(jobs[0].Lady);
+    EXPECT_FALSE(jobs[1].Lady);
+    team[0].Sir = {3, 10000};
+    team[1].Lady = {3, 10000};
+    team[0].Lady = {1, 25000};
+    team[1].Sir = {1, 25000};
+    EXPECT_TRUE(Assign(team, false, true, true)[0].Lady);
+    team[0].Sir = {};
+    team[1].Lady = {};
+    EXPECT_TRUE(Assign(team, false, true, true)[0].Lady);
+    team[1].Sir = {3, 25000};
+    EXPECT_FALSE(Assign(team, false, true, true)[0].Lady);
+}
+
+TEST(NaxxHorsemenPolicyTest, SurvivingRearBossDoesNotDependOnZeliek)
+{
+    using namespace NaxxHorsemen;
+    std::vector<NaxxHorsemen::Candidate> team{{4, false, true, true}};
+    auto jobs = Assign(team, false, false, true);
+    EXPECT_EQ(jobs[0].Actor, 4u);
+    EXPECT_TRUE(jobs[0].Lady);
+    EXPECT_FALSE(Assign(team, false, true, false)[0].Lady);
+    EXPECT_EQ(Assign(team, false, false, false)[0].Actor, 0u);
+}
+
+TEST(NaxxHorsemenPolicyTest, ExplicitOrdersAndAbsentOrInactiveLeadersTakePrecedence)
+{
+    using namespace NaxxHorsemen;
+    EXPECT_TRUE(ControllerAllows(false, false, false, false));
+    EXPECT_TRUE(ControllerAllows(true, true, true, false));
+    EXPECT_FALSE(ControllerAllows(true, false, true, false));
+    EXPECT_FALSE(ControllerAllows(true, true, false, false));
+    EXPECT_FALSE(ControllerAllows(true, true, true, true));
+    EXPECT_FALSE(ControllerAllows(false, false, false, true));
+}
+
+TEST(NaxxHorsemenPolicyTest, CornersAvoidOppositeMarkAndKeepHealAndHandoffRange)
+{
+    using namespace NaxxHorsemen;
+    Point sir{2517.8f, -2896.6f, 241.28f}, lady{2469.4f, -2947.6f, 241.28f};
+    auto distance = [](Point a, Point b) { return std::hypot(a[0] - b[0], a[1] - b[1]); };
+    for (bool support : {false, true})
+        for (float shift : {0.0f, 7.0f, -7.0f})
+        {
+            auto a = Corner(false, support, shift), b = Corner(true, support, shift);
+            EXPECT_LT(distance(a, sir), 30.0f);
+            EXPECT_LT(distance(b, lady), 30.0f);
+            EXPECT_GT(distance(a, lady), 45.0f);
+            EXPECT_GT(distance(b, sir), 45.0f);
+            EXPECT_LT(distance(a, b), 40.0f);
+            if (support)
+                for (float lane : {0.0f, 7.0f, -7.0f})
+                    EXPECT_GT(distance(a, Corner(false, false, lane)), 10.0f);
+        }
+    Point mid{2493.6f, -2922.1f, 241.28f};
+    EXPECT_LT(distance(mid, lady), 45.0f);
+    EXPECT_LT(distance(mid, sir), 45.0f);
+}
+
+TEST(NaxxHorsemenPolicyTest, VoidZoneBlocksStandAndCrossingButPermitsEscape)
+{
+    using namespace NaxxHorsemen;
+    auto target = Corner(true, false);
+    EXPECT_FALSE(Clear(target, {target}));
+    EXPECT_TRUE(Clear(Corner(true, false, -7.0f), {target}));
+    EXPECT_FALSE(SafeStep({-8, 0, 0}, {9, 0, 0}, {{0, 0, 0}}));
+    EXPECT_FALSE(SafeStep({1, 0, 0}, {-9, 0, 0}, {{0, 0, 0}}));
+    EXPECT_TRUE(SafeStep({1, 0, 0}, {9, 0, 0}, {{0, 0, 0}}));
+    EXPECT_TRUE(SafeStep({-8, 6, 0}, {9, 6, 0}, {{0, 0, 0}}));
 }
 
 TEST(RazuviousPolicyTest, CrystalSpawnsAreExclusiveToMainAndFirstAssistant)

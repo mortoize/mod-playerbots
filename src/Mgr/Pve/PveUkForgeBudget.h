@@ -17,6 +17,14 @@
 
 namespace PlayerbotPve
 {
+// Only optional burst and its Fireball fallback. Leave the budgeted
+// Frostbolt, survival tools and tank recovery available. The 70% cutoff
+// mirrors AutomaticPowerInfusion, not an upper bound on crit damage.
+inline bool PveForgeBurstRoom(bool heldByTank, float lead, float mage)
+{
+    return heldByTank && std::isfinite(lead) && lead > 0 && std::isfinite(mage) && mage >= 0 && mage < lead * 0.70f;
+}
+
 inline bool IsPveForgeGoal(std::uint16_t goal) { return goal >= 4 && goal <= 6; }
 
 struct PveForgePullWindow

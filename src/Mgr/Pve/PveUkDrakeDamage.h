@@ -108,6 +108,16 @@ inline bool PveUkDrakeSupportOutside(std::array<float, 3> const& source, std::ar
 }
 
 // Four adjacent, distinct support slots on one side of the swept line.
+// Spell::CheckRange(strict) -> Unit::IsWithinCombatRange adds both
+// combat reaches, with a strict boundary. Keep our half-yard margin and
+// never add the relaxed spell-completion allowance. Only for ranged bolts.
+inline bool PveUkBoltRange(float distance, float range, float casterReach, float targetReach)
+{
+    auto limit = range - 0.5f + casterReach + targetReach;
+    return std::isfinite(limit) && std::isfinite(distance) && distance >= 0 && range > 0.5f && casterReach > 0 &&
+           targetReach > 0 && distance < limit;
+}
+
 // Heroic Throw keeps the warrior at the launch point. The priest must
 // cover the tank throughout displacement and recovery. Only hostile spells
 // also need the incoming creature's origin and its entire approach.
@@ -409,6 +419,43 @@ std::optional<PveUkFocusExposure> ObservePveUkFocusExposure(Creature& first, Cre
                                                             std::uint32_t phase,
                                                             PveUkForgeDamageEstimate const& damage);
 
+// NativeUkNormalDrakeFivePlayerSpreadAfterReturnTimingOnly, World56/63/85.
+// These are noncombat staging hints only. Choose the closest measured
+// origin, then project its sample onto current terrain. Never snap a bot.
+inline std::optional<std::array<float, 3>> PveUkTankStageTarget(std::array<float, 3> const& start)
+{
+    using Point = std::array<float, 3>;
+    constexpr std::array origins{Point{359.703f, 127.234f, 30.7468f}, Point{361.445f, 123.115f, 30.7467f},
+                                 Point{361.669f, 122.586f, 30.7467f}};
+    // Keep the measured float additions, including rounding at y=128.
+    constexpr std::array offsets{Point{-4, 6, 0}, Point{-6, 10, 0}, Point{-6, 10, 0}};
+    std::optional<Point> result;
+    float best = 1.5f;
+    for (std::size_t i = 0; i < origins.size(); ++i)
+    {
+        auto const& p = origins[i];
+        float offset = std::hypot(start[0] - p[0], start[1] - p[1], start[2] - p[2]);
+        if (offset < best)
+        {
+            best = offset;
+            result = Point{p[0] + offsets[i][0], p[1] + offsets[i][1], p[2]};
+        }
+    }
+    return result;
+}
+
+inline bool PveUkTankStagePath(PveGroundPathObservation const& path, float speed)
+{
+    auto hint = PveUkTankStageTarget(path.Start);
+    if (!hint || path.Map != 574 || !path.Instance || !path.Actor || !path.Phase || path.Points.size() < 2 ||
+        path.Points.size() > 32 || path.Length > 16 || !PveUkSpreadLegFits(path.Length, speed))
+        return false;
+    auto const& goal = path.Destination;
+    auto const& end = path.Points.back();
+    return goal[0] == (*hint)[0] && goal[1] == (*hint)[1] && std::abs(goal[2] - (*hint)[2]) <= 1 &&
+           std::hypot(end[0] - goal[0], end[1] - goal[1], end[2] - goal[2]) <= 0.5f;
+}
+
 // Only the native helper of the rejected caller. A second direct obstacle
 // farther along the route is not permission to start an additional fight.
 inline std::optional<std::uint64_t> PveUkMixedHelper(std::span<PveUkDrakePresence const> scene, std::uint64_t caller,
@@ -447,6 +494,11 @@ struct PveUkDrakeWatch
 
 // A navmesh boundary alone can be a ledge, railing or missing tile.
 // Require a body-height static wall behind each repeatable native stop.
+// Observation from a projected landing, never a movement ticket.
+std::optional<PveGroundPathObservation> ObserveUkReturnProjection(Player& player, std::array<float, 3> const& landing,
+                                                                  std::array<float, 3> const& launch);
+std::vector<PveGroundPathObservation> ObserveUkReturnLanes(Player& tank, Creature& drake);
+
 struct PveUkDrakeWallLane
 {
     float Body = 0;
@@ -632,6 +684,15 @@ struct PveUkDrakePull
 
 // Exact empty native vehicle kit only. Never treats a passenger or the special upper drake as trash.
 bool IsPveUkIdleHallSource(Player& observer, Creature& enemy);
+
+// Standing supports at a confirmed receiving position get the same
+// motion allowance as their validated path. A rejected route, helper
+// call or another pull never inherits this treatment.
+inline bool PveUkAdjacentStaging(std::uint32_t caller, std::uint32_t neighbour, bool normal, float anchorDistance)
+{
+    return normal && caller == 125953 && (neighbour == 125950 || neighbour == 1971382) && anchorDistance >= 0 &&
+           anchorDistance <= 1.25f;
+}
 std::optional<std::array<float, 3>> ObserveUkSpreadFloor(Player& member, std::array<float, 3> point);
 bool IsPveUnriddenUkDrake(Creature const& source);
 bool IsPveUkDrakeDamageSource(Creature const& source, std::uint32_t phase);

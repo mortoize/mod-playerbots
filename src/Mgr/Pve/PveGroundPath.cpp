@@ -22,6 +22,7 @@
 #include "PveContent.h"
 #include "PveRaidEntrance.h"
 #include "PveRaidMotion.h"
+#include "PveUkDrakeDamage.h"
 #include "WorldSession.h"
 
 namespace PlayerbotPve
@@ -32,7 +33,8 @@ std::optional<PveGroundPathObservation> ObserveGroundPathVariant(Player& player,
                                                                  std::array<float, 3> const& destination,
                                                                  bool corpseReturn,
                                                                  PveGroundPathDiagnostic* diagnostic = nullptr,
-                                                                 bool raidApproach = false, bool useCorners = false)
+                                                                 bool raidApproach = false, bool useCorners = false,
+                                                                 std::array<float, 3> const* projection = nullptr)
 {
     if (diagnostic)
     {
@@ -71,7 +73,8 @@ std::optional<PveGroundPathObservation> ObserveGroundPathVariant(Player& player,
     if (player.GetExactDist(destination[0], destination[1], destination[2]) > maximumLength)
         return fail("ground-direct-distance");
     // Load native terrain/collision data only. Diagnostic output adds no native query.
-    auto start = std::array{player.GetPositionX(), player.GetPositionY(), player.GetPositionZ()};
+    auto start =
+        projection ? *projection : std::array{player.GetPositionX(), player.GetPositionY(), player.GetPositionZ()};
     auto ground = [&](std::array<float, 3> const& point, std::string_view reason)
     {
         auto height = map->GetHeight(player.GetPhaseMask(), point[0], point[1], point[2] + 1.0f, true, 3.0f);
@@ -100,7 +103,10 @@ std::optional<PveGroundPathObservation> ObserveGroundPathVariant(Player& player,
         path.SetUseStraightPath(true);
     // Keep the original complete-path, ground, climb and LOS rules.
     path.SetPathLengthLimit(maximumLength);
-    if (!path.CalculatePath(destination[0], destination[1], destination[2], false))
+    bool calculated = projection ? path.CalculatePath(start[0], start[1], start[2], destination[0], destination[1],
+                                                      destination[2], false)
+                                 : path.CalculatePath(destination[0], destination[1], destination[2], false);
+    if (!calculated)
         return fail("ground-calculate");
     auto type = path.GetPathType();
     auto count = path.GetPath().size();
@@ -274,6 +280,17 @@ std::optional<PveGroundPathObservation> ObservePveGroundPath(Player& player, std
                                                              PveGroundPathDiagnostic* diagnostic)
 {
     return ObserveGroundPath(player, destination, false, diagnostic);
+}
+
+std::optional<PveGroundPathObservation> ObserveUkReturnProjection(Player& player, std::array<float, 3> const& landing,
+                                                                  std::array<float, 3> const& launch)
+{
+    if (!player.IsInWorld() || player.GetMapId() != 574 || player.IsInCombat() || !player.IsStopped() ||
+        !Acore::IsValidMapCoord(landing[0], landing[1], landing[2]) ||
+        player.GetExactDist(landing[0], landing[1], landing[2]) > 17 ||
+        player.GetExactDist(launch[0], launch[1], launch[2]) > 2.5f)
+        return {};
+    return ObserveGroundPathVariant(player, launch, false, nullptr, false, false, &landing);
 }
 
 std::optional<PveGroundPathObservation> ObservePveCorpseGroundPath(Player& player,

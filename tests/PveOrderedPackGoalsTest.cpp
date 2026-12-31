@@ -11,6 +11,7 @@
 #include "PveOrderedPackGoals.h"
 #include "PveUkForgeAssistance.h"
 #include "PveUkForgeBudget.h"
+#include "PveUkForgeChasePair.h"
 #include "PveUkForgePatrol.h"
 
 using namespace PlayerbotPve;
@@ -187,6 +188,28 @@ TEST(PveOrderedPackGoalsTest, TrailingMageMayLeaveTheStationaryWorkerMarginWitho
     EXPECT_FALSE(PveForgeOutwardRegroup(worker, 12, mage, path));
 }
 
+TEST(PveOrderedPackGoalsTest, FrostfireBurstWaitsForTankThreatAfterNovaAndBolt)
+{
+    // At 296074 ms the next Frostfire Bolt hit would overtake the warrior.
+    EXPECT_FALSE(PveForgeBurstRoom(true, 8176.53f, 6396.08f));
+    EXPECT_FALSE(PveForgeBurstRoom(true, 1000, 700));
+    EXPECT_TRUE(PveForgeBurstRoom(true, 1000, 699));
+    EXPECT_FALSE(PveForgeBurstRoom(false, 1000, 0));
+    EXPECT_FALSE(PveForgeBurstRoom(true, 0, 0));
+    EXPECT_FALSE(PveForgeBurstRoom(true, std::numeric_limits<float>::infinity(), 0));
+    EXPECT_FALSE(PveForgeBurstRoom(true, 1000, -1));
+}
+
+TEST(PveOrderedPackGoalsTest, MovingThrowCanRecruitAWorkerBeforeTheChaseBegins)
+{
+    std::array<PveUkForgePatrolPoint, 3> leg{{{{11, 0, 0}, 0, 0}, {{10, 0, 0}, 600, 600}, {{12, 0, 0}, 1200, 1200}}};
+    EXPECT_FALSE(PveForgeThrowMissesHelper(leg, {0, 0, 0}, 10, 25, 50));
+    EXPECT_TRUE(PveForgeThrowMissesHelper(leg, {0, 0, 0}, 10, 10, 50));
+    EXPECT_TRUE(PveForgeThrowMissesHelper(leg, {0, 0, 0}, 9, 25, 50));
+    EXPECT_FALSE(PveForgeThrowMissesHelper(std::span{leg}.first(2), {0, 0, 0}, 9, 25, 50));
+    EXPECT_FALSE(PveForgeThrowMissesHelper(leg, {0, 0, 0}, 9, 25, 0));
+}
+
 TEST(PveOrderedPackGoalsTest, RangedTankNeedsOneWholeSecondOfClearPatrolIncludingIntermediateTurns)
 {
     std::array<PveUkForgePatrolPoint, 3> path{{{{18, 0, 0}, 0, 0}, {{16, 0, 0}, 500, 500}, {{18, 1, 0}, 1000, 1000}}};
@@ -279,6 +302,78 @@ TEST(PveOrderedPackGoalsTest, LaterForgeThrowWaitCannotTransferBetweenActorsOrHe
     roster.Revoke();
     EXPECT_FALSE(watch.Observe(15, 14, 13, authority, 10700));
     EXPECT_EQ(watch.Target, 0u);
+}
+
+TEST(PveOrderedPackGoalsTest, World88ExitWorkerProjectionCountsTheChaseWithoutInventingInitialAggro)
+{
+    PveUkForgeAssistanceInput first;
+    first.Map = 574;
+    first.Instance = 77;
+    first.Phase = 1;
+    first.Radius = 10;
+    first.PeriodMs = 1000;
+    first.Recipient = 1;
+    first.RecipientPosition = {381.833f, -14.2978f, 24.6786f};
+    first.Caller = {2, 125902, 24078, 1, 70, 100, 100, {389.558f, 2.44944f, 22.8409f}};
+    auto reverse = first;
+    reverse.Caller = {3, 125901, 24078, 1, 70, 100, 100, {396.622f, -6.05642f, 22.8404f}};
+    auto a = first.Caller.Position;
+    auto b = reverse.Caller.Position;
+    auto tank = first.RecipientPosition;
+    auto chase = std::array{a, a, tank, tank};
+    EXPECT_TRUE(PveForgeChaseSeparated(std::array{a, a}, b, 10));
+    EXPECT_TRUE(PveForgeChaseSeparated(std::array{tank, tank}, b, 10));
+    EXPECT_TRUE(PveForgeChasePair(first, reverse, chase));
+    EXPECT_TRUE(first.CurrentEligible.empty());
+    reverse.CurrentEligible.push_back(first.Caller);
+    EXPECT_TRUE(PveForgeChasePair(first, reverse, chase));
+    reverse.CurrentEligible.push_back(reverse.Caller);
+    EXPECT_FALSE(PveForgeChasePair(first, reverse, chase));
+    reverse.CurrentEligible.erase(reverse.CurrentEligible.begin());
+    EXPECT_FALSE(PveForgeChasePair(first, reverse, chase));
+    reverse.CurrentEligible.clear();
+    chase[1][0] -= 8;
+    EXPECT_FALSE(PveForgeChasePair(first, reverse, chase));
+    chase[1][0] = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_FALSE(PveForgeChasePair(first, reverse, chase));
+    EXPECT_FALSE(PveForgeChasePair(first, reverse, {}));
+}
+
+TEST(PveOrderedPackGoalsTest, ProjectedWorkerRequiresExactCurrentNormalPairAndPeriodicAssistance)
+{
+    PveUkForgeAssistanceInput first;
+    first.Map = 574;
+    first.Instance = 77;
+    first.Phase = 1;
+    first.Radius = 10;
+    first.PeriodMs = 1000;
+    first.Recipient = 1;
+    first.RecipientPosition = {381.833f, -14.2978f, 24.6786f};
+    first.Caller = {2, 125902, 24078, 1, 70, 100, 100, {389.558f, 2.44944f, 22.8409f}};
+    auto reverse = first;
+    reverse.Caller = {3, 125901, 24078, 1, 70, 100, 100, {396.622f, -6.05642f, 22.8404f}};
+    auto chase =
+        std::array{first.Caller.Position, first.Caller.Position, first.RecipientPosition, first.RecipientPosition};
+    auto eligible = [&] { return PveForgeChasePair(first, reverse, chase); };
+    ASSERT_TRUE(eligible());
+    reverse.Caller.Position[0] += 0.5f;
+    EXPECT_FALSE(eligible());
+    reverse.Caller.Position[0] -= 0.5f;
+    reverse.Caller.Spawn = 125897;
+    EXPECT_FALSE(eligible());
+    reverse.Caller.Spawn = 125901;
+    reverse.Recipient = 4;
+    EXPECT_FALSE(eligible());
+    reverse.Recipient = first.Recipient;
+    first.CurrentEligible.push_back(reverse.Caller);
+    EXPECT_FALSE(eligible());
+    first.CurrentEligible.clear();
+    first.Difficulty = reverse.Difficulty = 1;
+    EXPECT_FALSE(eligible());
+    first.Difficulty = reverse.Difficulty = 0;
+    ASSERT_TRUE(eligible());
+    first.PeriodMs = reverse.PeriodMs = 0;
+    EXPECT_FALSE(eligible());
 }
 
 TEST(PveOrderedPackGoalsTest, ForgeRejectsUnmeasuredAssistChainsAndWrongHelpers)

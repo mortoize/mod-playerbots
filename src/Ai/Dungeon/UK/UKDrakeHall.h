@@ -64,6 +64,15 @@ struct FocusWindow
         return Guid && guid == Guid && entry == Entry && spawn == Spawn && OriginalSource(entry, spawn) && Started &&
                now >= Started && HorizonMs && HorizonMs <= 120000 && now - Started < HorizonMs;
     }
+
+    // A real, previously accepted knock may still be in flight when target
+    // preference expires. Never extend the attack window or accept a new cast.
+    bool Returning(std::uint64_t now, std::uint64_t guid, std::uint32_t entry, std::uint32_t spawn,
+                   KnockReturn const& point) const
+    {
+        return entry == 24083 && spawn == 125953 && Handler && Handler != guid &&
+               Current(point.CastAt, guid, entry, spawn) && now >= point.CastAt && now - point.CastAt < 6000;
+    }
 };
 
 inline bool FocusThreat(bool tankVictim, bool tankReference, float tankThreat, float ownThreat)

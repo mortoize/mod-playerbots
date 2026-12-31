@@ -41,6 +41,7 @@
 #include "PveReadinessRuntime.h"
 #include "PveRouteApproach.h"
 #include "PveRunMapStore.h"
+#include "PveUkForgeBudget.h"
 #include "PveWaterPreparation.h"
 #include "PveWaterTrade.h"
 #include "ReachTargetActions.h"
@@ -496,6 +497,24 @@ bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
             (!info || ((info->SpellFamilyName == SPELLFAMILY_MAGE || info->SpellFamilyName == SPELLFAMILY_WARRIOR) &&
                        !AllowUkArea(ai, *info))))
             return false;
+        if (info && player->getClass() == CLASS_MAGE && player->FindMap() && player->GetMapId() == 574 &&
+            player->GetInstanceId() && target && target->IsCreature() && target->FindMap() == player->FindMap() &&
+            target->GetEntry() >= 24078 && target->GetEntry() <= 24080)
+        {
+            auto root = sSpellMgr->GetFirstSpellInChain(spell);
+            if (root == 44614 || root == 133 || spell == 47610)
+            {
+                auto const& ledger = target->GetThreatMgr();
+                auto* victim = ledger.GetLastVictim();
+                auto* tank = victim ? victim->ToPlayer() : nullptr;
+                if (!tank || !tank->IsInWorld() || !tank->IsAlive() || !player->GetGroup() ||
+                    tank->GetGroup() != player->GetGroup() || tank->FindMap() != player->FindMap() ||
+                    !tank->InSamePhase(player) || !PlayerbotAI::IsTank(tank) ||
+                    !PveForgeBurstRoom(target->GetVictim() == tank && target->IsInCombatWith(tank),
+                                       ledger.GetThreat(tank), ledger.GetThreat(player)))
+                    return false;
+            }
+        }
         if (info && player->getClass() == CLASS_WARRIOR)
         {
             auto root = sSpellMgr->GetFirstSpellInChain(spell);

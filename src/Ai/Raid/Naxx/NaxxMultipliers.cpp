@@ -252,15 +252,19 @@ float AnubrekhanGenericMultiplier::GetValue(Action* action)
 
 float FourHorsemenGenericMultiplier::GetValue(Action* action)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "sir zeliek");
-    if (!boss)
+    bool assist = dynamic_cast<DpsAssistAction*>(action) || dynamic_cast<TankAssistAction*>(action);
+    bool taunt = dynamic_cast<CastTauntAction*>(action) || dynamic_cast<CastDarkCommandAction*>(action) ||
+                 dynamic_cast<CastHandOfReckoningAction*>(action) || dynamic_cast<CastGrowlAction*>(action) ||
+                 dynamic_cast<CastRighteousDefenseAction*>(action);
+    if (!assist && !taunt && !dynamic_cast<FollowAction*>(action) && !dynamic_cast<ReachTargetAction*>(action))
         return 1.0f;
 
-    context->GetValue<bool>("neglect threat")->Set(true);
-    if ((dynamic_cast<DpsAssistAction*>(action) || dynamic_cast<TankAssistAction*>(action)))
-        return 0.0f;
-
-    return 1.0f;
+    FourHorsemenBossHelper helper(botAI);
+    if (!helper.UpdateBossAI())
+        return 1.0f;
+    if (taunt)
+        return helper.IsFrontPair() ? 0.0f : 1.0f;
+    return assist || helper.IsAttracter(bot) || helper.HasPositionOrder() ? 0.0f : 1.0f;
 }
 
 // float GothikGenericMultiplier::GetValue(Action* action)

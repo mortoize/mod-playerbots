@@ -252,6 +252,16 @@ TEST(PveDungeonGoalsTest, ForgeBitFlagsAreNotInterpretedAsEncounterDoneOrMandato
     // Optional forge/trash/event/movement adapters are separate work; masks alone cannot prove kills.
 }
 
+TEST(PveDungeonGoalsTest, ProjectedFrostboltUsesBothCombatReachesAndStrictStartRange)
+{
+    EXPECT_TRUE(PveUkBoltRange(38.49f, 36, 1.5f, 1.5f));
+    EXPECT_FALSE(PveUkBoltRange(38.5f, 36, 1.5f, 1.5f));
+    EXPECT_TRUE(PveUkBoltRange(40, 36, 1.5f, 3.75f));
+    EXPECT_FALSE(PveUkBoltRange(40, 36, 1.5f, 1.5f));
+    EXPECT_FALSE(PveUkBoltRange(1, 0, 1.5f, 1.5f));
+    EXPECT_FALSE(PveUkBoltRange(-1, 36, 1.5f, 1.5f));
+}
+
 TEST(PveDungeonGoalsTest, DrakeHealerCoversWarriorButDoesNotHaveToReachTheEnemy)
 {
     using Point = std::array<float, 3>;
@@ -1902,6 +1912,77 @@ TEST(PveDungeonGoalsTest, OnlyTheActiveDrakeReturnMayCrossItsOwnCombat)
     EXPECT_FALSE(IsUkReturnCombatant(&owner, {}, 1, true, false));
     owner.Difficulty = 1;
     EXPECT_FALSE(IsUkReturnCombatant(&owner, pair, 1, true, false));
+}
+
+TEST(PveDungeonGoalsTest, StagedSupportDoesNotAddIdleNeighboursOnTheirSpeedAllowanceAlone)
+{
+    EXPECT_TRUE(PveUkAdjacentStaging(125953, 125950, true, 0.5f));
+    EXPECT_TRUE(PveUkAdjacentStaging(125953, 1971382, true, 1.25f));
+    EXPECT_FALSE(PveUkAdjacentStaging(125953, 1971382, true, 1.26f));
+    EXPECT_FALSE(PveUkAdjacentStaging(125953, 1971382, false, 0));
+    EXPECT_FALSE(PveUkAdjacentStaging(125953, 1971381, true, 0));
+    EXPECT_FALSE(PveUkAdjacentStaging(125950, 1971382, true, 0));
+}
+
+TEST(PveDungeonGoalsTest, DrakeReturnCanFinishAfterFocusButCannotExtendAnAttack)
+{
+    UkDrakeHall::FocusWindow window{101, 24083, 125953, 1000, 22416, 102};
+    UkDrakeHall::KnockReturn point{{361, 122, 30}, 0, -1, 18500};
+    EXPECT_FALSE(window.Current(23416, 101, 24083, 125953));
+    EXPECT_TRUE(window.Returning(23416, 101, 24083, 125953, point));
+    EXPECT_TRUE(window.Returning(24499, 101, 24083, 125953, point));
+    EXPECT_FALSE(window.Returning(24500, 101, 24083, 125953, point));
+    EXPECT_FALSE(window.Returning(23416, 103, 24083, 125953, point));
+    EXPECT_FALSE(window.Returning(23416, 101, 24083, 125950, point));
+    EXPECT_FALSE(window.Returning(18499, 101, 24083, 125953, point));
+    point.CastAt = 23416;
+    EXPECT_FALSE(window.Returning(23417, 101, 24083, 125953, point));
+    point.CastAt = 999;
+    EXPECT_FALSE(window.Returning(1001, 101, 24083, 125953, point));
+}
+
+TEST(PveDungeonGoalsTest, DrakeTankStagingIsLocalAndNeverChainsThroughArrival)
+{
+    using Point = std::array<float, 3>;
+    for (Point const origin : {Point{359.703f, 127.234f, 30.7468f}, Point{361.445f, 123.115f, 30.7467f},
+                               Point{361.669f, 122.586f, 30.7467f}})
+    {
+        auto target = PveUkTankStageTarget(origin);
+        ASSERT_TRUE(target);
+        EXPECT_NEAR((*target)[0], 355.6f, 0.2f);
+        EXPECT_NEAR((*target)[1], 133.0f, 0.5f);
+        EXPECT_FALSE(PveUkTankStageTarget(*target));
+        PveGroundPathObservation path;
+        path.Start = origin;
+        path.Destination = *target;
+        path.Points = {origin, *target};
+        path.Length = std::hypot(origin[0] - (*target)[0], origin[1] - (*target)[1]);
+        path.Map = 574;
+        path.Actor = path.Phase = path.Instance = 1;
+        EXPECT_TRUE(PveUkTankStagePath(path, 7));
+        EXPECT_FALSE(PveUkTankStagePath(path, 1));
+        path.Points.back()[1] += 1.0f;
+        EXPECT_FALSE(PveUkTankStagePath(path, 7));
+        path.Destination = path.Points.back();
+        EXPECT_FALSE(PveUkTankStagePath(path, 7));
+    }
+    EXPECT_FALSE(PveUkTankStageTarget({359, 127, 34}));
+    EXPECT_FALSE(PveUkTankStageTarget({339, 110, 30.74f}));
+}
+
+TEST(PveDungeonGoalsTest, DrakeFullThirdKnockRequiresTheReverseLaneAndCanOutliveFocus)
+{
+    auto full = CountPveUkDrakeEvents(24083, 22416);
+    ASSERT_TRUE(full);
+    EXPECT_EQ(full->Knocks, 3u);
+    UkDrakeHall::KnockReturn outgoing{{360, 127, 30}, 0, -1, 17500};
+    UkDrakeHall::KnockReturn reversed{{360, 127, 30}, 0, 1, 17500};
+    EXPECT_TRUE(outgoing.InLane({360, 112.46f, 30}, 2));
+    EXPECT_FALSE(outgoing.InLane({360, 141.54f, 30}, 2));
+    EXPECT_TRUE(reversed.InLane({360, 141.54f, 30}, 2));
+    EXPECT_TRUE(reversed.Timely(20440, 14.54f, 7));
+    EXPECT_FALSE(reversed.Timely(21500, 14.54f, 7));
+    EXPECT_GT(20440u + unsigned(std::ceil(14540.0 / 7)), 22416u);
 }
 
 TEST(PveDungeonGoalsTest, KnockReturnStaysOnTheObservedRearLane)

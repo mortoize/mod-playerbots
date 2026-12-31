@@ -36,6 +36,7 @@
 #include "PveRunActionGuard.h"
 #include "PveRunMapRuntime.h"
 #include "PveUkForgeAssistance.h"
+#include "PveUkForgeChasePair.h"
 #include "PveUkForgePatrol.h"
 #include "PveUkGallery.h"
 #include "ThreatManager.h"
@@ -248,6 +249,26 @@ std::optional<PveForgeContactEstimate> ObserveForgeContact(Map& map, PveStagedRu
                 spawns.insert(source.Spawn);
                 if (!estimate.FirstPatrolContactMs || *proximity->FirstContactMs < *estimate.FirstPatrolContactMs)
                     estimate.FirstPatrolContactMs = proximity->FirstContactMs;
+            }
+        }
+    }
+    // Original exit workers can be outside each other's initial assistance radius.
+    // Charge both only for a native chase intersection and a closed reverse helper set.
+    if (!estimate.Helpers && estimate.PeriodMs && !estimate.Direct && !estimate.FirstPatrolContactMs &&
+        spawns.size() == 1 && assistance->Caller.Spawn == 125902 && caller->IsStopped() && tank->IsStopped() &&
+        frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL)
+    {
+        auto second =
+            std::find_if(sources.begin(), sources.end(), [](auto const& row) { return row.Source.Spawn == 125901; });
+        auto* worker = second == sources.end() ? nullptr : map.GetCreature(ObjectGuid(second->Source.Guid));
+        if (worker && worker->IsStopped() && worker->CanAssistTo(caller, tank))
+        {
+            auto path = ObservePveForgeChase(*caller, assistance->RecipientPosition);
+            auto reverse = ObservePveUkForgeInitialAssistance(*worker, *tank, phase);
+            if (path && reverse && PveForgeChasePair(*assistance, *reverse, *path))
+            {
+                spawns.insert(reverse->Caller.Spawn);
+                estimate.WorkerHelper = reverse->Caller.Guid;
             }
         }
     }
@@ -510,7 +531,10 @@ void UpdatePveEntranceMuster(Map& map)
         auto* enemy = map.GetCreature(ObjectGuid(window.Guid));
         // A missile can precede engagement. Dead, evading or disengaged targets never
         // carry a preference into a later attempt with the same DB spawn.
-        if (!enemy || !window.Current(now, enemy->GetGUID().GetRawValue(), enemy->GetEntry(), enemy->GetSpawnId()) ||
+        if (!enemy ||
+            (!window.Current(now, enemy->GetGUID().GetRawValue(), enemy->GetEntry(), enemy->GetSpawnId()) &&
+             !window.Returning(now, enemy->GetGUID().GetRawValue(), enemy->GetEntry(), enemy->GetSpawnId(),
+                               order.Return)) ||
             !enemy->IsAlive() || enemy->IsInEvadeMode() || (!enemy->IsInCombat() && now - window.Started > 3000) ||
             !order.Roster || !order.Roster->load(std::memory_order_acquire))
             board->Focus.reset();
@@ -1245,7 +1269,9 @@ static Unit* CurrentDrakeTarget(PlayerbotAI& ai, bool returning)
     }
     auto* enemy = map->GetCreature(ObjectGuid(order.Window.Guid));
     if (!tank || !enemy || (returning && player != tank) ||
-        !order.Window.Current(now, enemy->GetGUID().GetRawValue(), enemy->GetEntry(), enemy->GetSpawnId()) ||
+        (!order.Window.Current(now, enemy->GetGUID().GetRawValue(), enemy->GetEntry(), enemy->GetSpawnId()) &&
+         !(returning && order.Window.Returning(now, enemy->GetGUID().GetRawValue(), enemy->GetEntry(),
+                                               enemy->GetSpawnId(), order.Return))) ||
         !enemy->IsAlive() || !enemy->IsInWorld() || enemy->IsDuringRemoveFromWorld() || enemy->FindMap() != map ||
         !enemy->InSamePhase(player) || !enemy->IsEngagedBy(tank) || !enemy->IsInCombatWith(tank) ||
         enemy->IsCrowdControlled() || enemy->HasBreakableByDamageCrowdControlAura() || enemy->IsInEvadeMode() ||
