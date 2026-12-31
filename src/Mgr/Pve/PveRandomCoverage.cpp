@@ -337,6 +337,29 @@ std::optional<PveRandomUkFirstCycle> MeasurePveUkFirstCycle(std::array<PveUkCast
 
 namespace
 {
+// Paired Spell.dbc 355 and 57755 use rage. Account for the two costs against
+// ONE observed pool. Missing cost evidence is distinct from an empty rage bar.
+Readiness UkPairRage(PveReadinessSnapshot const& actor)
+{
+    std::optional<std::uint32_t> current, maximum;
+    std::uint64_t spent = 0;
+    for (auto root : {355u, 57755u})
+    {
+        auto fact = std::find_if(actor.Spells.begin(), actor.Spells.end(), [&](auto const& spell)
+                                 { return spell.Family == AbilityFamily::Unknown && spell.RequestedSpell == root; });
+        if (fact == actor.Spells.end() || !fact->PowerWithoutDiscounts)
+            return Readiness::Unknown;
+        auto const& power = *fact->PowerWithoutDiscounts;
+        if (!power.IsValid() || power.Type != POWER_RAGE || !power.Maximum || power.ConsumesAll || power.RuneBased ||
+            (current && *current != power.Current) || (maximum && *maximum != power.Maximum))
+            return Readiness::Unknown;
+        current = power.Current;
+        maximum = power.Maximum;
+        spent += power.CostUpperBound;
+    }
+    return current && spent <= *current ? Readiness::Ready : Readiness::NotReady;
+}
+
 // EstimatePveUkOpeningParty runs all three continuously, retaining one final cast per mage.
 // Find the last shared millisecond before any scheduled completion would exceed that budget.
 // Without live target stages, Second Wind and incoming damage this is diagnostic only.
@@ -465,6 +488,17 @@ std::optional<PveRandomPartyWork> MeasurePveRandomParty(PveRandomDungeonSlot con
     }
     if (slot.MapId == 574 && slot.ProfileVersion == 1)
     {
+        auto& opening = result.UkOpening.emplace();
+        auto const& tank = selected.front().Actor;
+        opening.TankKnowledge = UkTankLoadout(tank);
+        if (opening.TankKnowledge == Readiness::Ready)
+            opening.PairRage = UkPairRage(tank);
+        auto heal = MeasurePveUkCastFloor(selected[1].Actor);
+        if (heal)
+        {
+            opening.FirstHealMs = heal->FirstCompletionMs;
+            opening.HealCost = heal->Cost;
+        }
         std::array<std::optional<PveUkCastFloor>, 3> floors;
         for (std::size_t i = 0; i < floors.size(); ++i)
         {
@@ -477,13 +511,22 @@ std::optional<PveRandomPartyWork> MeasurePveRandomParty(PveRandomDungeonSlot con
         // therefore spent at least two costs. An unmeasured peer may be faster.
         if (std::all_of(floors.begin(), floors.end(), [](auto const& floor) { return floor.has_value(); }))
         {
-            result.UkManaWindow = MeasureUkManaWindow(floors, MeasurePveUkCastFloor(selected[1].Actor));
+            result.UkManaWindow = MeasureUkManaWindow(floors, heal);
+            if (auto const& cycle = result.UkManaWindow->FirstCycle; cycle)
+                opening.CasterMana = cycle->Funded() ? Readiness::Ready : Readiness::NotReady;
             auto first =
                 std::min({floors[0]->FirstCompletionMs, floors[1]->FirstCompletionMs, floors[2]->FirstCompletionMs});
             for (std::size_t i = 0; i < floors.size(); ++i)
                 if (floors[i]->FirstCompletionMs == first && !floors[i]->Fits(2))
                     result.Assessment.Capacity[i + 2] = Readiness::NotReady;
         }
+
+        // The normal pull contract requires the level-80 throw. Keep heroic and lower
+        // levels separate. Never promote Assessment, even with all resources measured.
+        if (!slot.Difficulty &&
+            std::all_of(selected.begin(), selected.end(), [](auto const& member) { return member.Actor.Level == 80; }))
+            opening.NormalResources =
+                RequireBoth(opening.TankKnowledge, RequireBoth(opening.PairRage, opening.CasterMana));
     }
     return result;
 }

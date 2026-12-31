@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import struct
 
+SPELL_START, SPELL_GO = 0x131, 0x132  # Server/Protocol/Opcodes.h
 MELEE, HEAL, PERIODIC, SPELL_DAMAGE = 0x14A, 0x150, 0x24E, 0x250
 
 
@@ -30,8 +31,35 @@ class Reader:
         return sum(self.read('B') << (index * 8) for index in range(8) if mask & (1 << index))
 
 
+def cast_prefix(reader, opcode):
+    # Spell.cpp SendSpellStart/Go. Item casts have a different first packed GUID.
+    # Spell::WriteSpellGoTargets writes uncompressed ObjectGuids (ObjectGuid.cpp).
+    item_or_caster, source = reader.guid(), reader.guid()
+    sequence, spell, flags = reader.read('B'), reader.read('I'), reader.read('I')
+    event = dict(source=source, item_or_caster=item_or_caster, sequence=sequence, spell=spell, flags=flags)
+    if opcode == SPELL_START:
+        event.update(kind='spell_start', timer_ms=reader.read('i'))
+    else:
+        event.update(kind='spell_go', server_ms=reader.read('I'))
+        event['hit_guids'] = [reader.read('Q') for _ in range(reader.read('B'))]
+        misses = []
+        for _ in range(reader.read('B')):
+            target, reason = reader.read('Q'), reader.read('B')
+            reflected = reader.read('B') if reason == 11 else None  # SPELL_MISS_REFLECT
+            misses.append(dict(target=target, reason=reason, reflected=reflected))
+        event['misses'] = misses
+    # SpellCastTargets::Write, SpellInfo.h. Only decode through the explicit object.
+    # Neither the selected target nor the GO hit list proves that a heal landed.
+    mask = reader.read('I')
+    event['target_mask'] = mask
+    event['target'] = reader.guid() if mask & (0x02 | 0x200 | 0x800 | 0x8000 | 0x10000) else 0
+    return event
+
+
 def decode_packet(opcode, payload):
     reader = Reader(payload)
+    if opcode in {SPELL_START, SPELL_GO}:
+        return cast_prefix(reader, opcode)
     if opcode == MELEE:
         hit_info = reader.read('I')
         source, target = reader.guid(), reader.guid()

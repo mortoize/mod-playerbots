@@ -1385,6 +1385,88 @@ TEST(PveFormationPlannerTest, RandomUkKeepsMeasuredDiagnosticIfOnlyAlternativeWi
     }
 }
 
+TEST(PveFormationPlannerTest, UkOpeningFundsOnlyTheMeasuredNormalResourceSubset)
+{
+    for (bool heroic : {false, true})
+    {
+        auto party = RandomPartyFixture(heroic);
+        auto& tank = party.front().Actor;
+        auto& extra = tank.Spells.emplace_back();
+        extra.RequestedSpell = extra.LearnedSpell = 57755;
+        extra.Knowledge = Readiness::Ready;
+        extra.CooldownRemaining = 45000;  // A cost check cannot grant execution.
+        extra.PowerWithoutDiscounts = SupportPowerBudget{1, 0, 0, 1000};
+        auto slot = RandomFormationCategory(heroic).Slots.front();
+        auto result = MeasurePveRandomParty(slot, party, 1000, RandomUkFixture(heroic));
+        ASSERT_TRUE(result && result->UkOpening);
+        auto const& opening = *result->UkOpening;
+        EXPECT_EQ(opening.TankKnowledge, Readiness::Ready);
+        EXPECT_EQ(opening.PairRage, Readiness::Ready);
+        EXPECT_EQ(opening.FirstHealMs, 2000u);
+        EXPECT_EQ(opening.HealCost, 500u);
+        EXPECT_EQ(opening.CasterMana, Readiness::Ready);
+        EXPECT_EQ(opening.NormalResources, heroic ? Readiness::Unknown : Readiness::Ready);
+        EXPECT_EQ(result->Assessment.Mechanics, Readiness::Unknown);
+        for (auto state : result->Assessment.Capacity)
+            EXPECT_EQ(state, Readiness::Unknown);
+        party.back().Actor.Level = 68;
+        result = MeasurePveRandomParty(slot, party, 1000);
+        ASSERT_TRUE(result && result->UkOpening);
+        EXPECT_EQ(result->UkOpening->NormalResources, Readiness::Unknown);
+    }
+}
+
+TEST(PveFormationPlannerTest, UkOpeningPairRageCannotUseTheSamePowerTwice)
+{
+    auto party = RandomPartyFixture(false);
+    auto& tank = party.front().Actor;
+    auto& extra = tank.Spells.emplace_back();
+    extra.RequestedSpell = extra.LearnedSpell = 57755;
+    extra.Knowledge = Readiness::Ready;
+    for (auto& action : tank.Spells)
+        action.PowerWithoutDiscounts = SupportPowerBudget{1, 60, 100, 1000};
+    auto slot = RandomFormationCategory().Slots.front();
+    auto result = MeasurePveRandomParty(slot, party, 1000);
+    ASSERT_TRUE(result && result->UkOpening);
+    EXPECT_EQ(result->Members.front().TauntAffordable, true);
+    EXPECT_EQ(result->UkOpening->PairRage, Readiness::NotReady);
+    EXPECT_EQ(result->UkOpening->NormalResources, Readiness::NotReady);
+    EXPECT_EQ(result->Assessment.Capacity.front(), Readiness::Unknown);
+    extra.PowerWithoutDiscounts->Current = 120;
+    result = MeasurePveRandomParty(slot, party, 1000);
+    ASSERT_TRUE(result && result->UkOpening);
+    EXPECT_EQ(result->UkOpening->PairRage, Readiness::Unknown);
+    EXPECT_EQ(result->UkOpening->NormalResources, Readiness::Unknown);
+    extra.PowerWithoutDiscounts.reset();
+    result = MeasurePveRandomParty(slot, party, 1000);
+    ASSERT_TRUE(result && result->UkOpening);
+    EXPECT_EQ(result->UkOpening->PairRage, Readiness::Unknown);
+}
+
+TEST(PveFormationPlannerTest, UkOpeningDistinguishesUnfundedHealFromMissingEvidence)
+{
+    auto party = RandomPartyFixture(false);
+    auto category = RandomFormationCategory();
+    auto& healer = party[1].Actor;
+    healer.PendingCastMana = 7501;
+    auto result = MeasurePveRandomParty(category.Slots.front(), party, 1000);
+    ASSERT_TRUE(result && result->UkOpening);
+    EXPECT_EQ(result->UkOpening->CasterMana, Readiness::NotReady);
+    EXPECT_EQ(result->Assessment.Capacity[1], Readiness::Unknown);
+    healer.PendingCastMana.reset();
+    result = MeasurePveRandomParty(category.Slots.front(), party, 1000);
+    ASSERT_TRUE(result && result->UkOpening);
+    EXPECT_EQ(result->UkOpening->CasterMana, Readiness::Unknown);
+    EXPECT_FALSE(result->UkOpening->HealCost);
+    EXPECT_FALSE(result->UkOpening->FirstHealMs);
+    result = MeasurePveRandomParty(category.Slots.back(), party, 1000);
+    ASSERT_TRUE(result);
+    EXPECT_FALSE(result->UkOpening);
+    EXPECT_FALSE(MeasurePveRandomParty(category.Slots.front(), party, 2501));
+    party[4].Actor.Ticket.Actor = party[2].Actor.Ticket.Actor;
+    EXPECT_FALSE(MeasurePveRandomParty(category.Slots.front(), party, 1000));
+}
+
 TEST(PveFormationPlannerTest, RandomUkCommonManaWindowEndsBeforeTheFirstUnfundedCompletion)
 {
     for (bool heroic : {false, true})

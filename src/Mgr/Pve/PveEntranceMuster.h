@@ -118,6 +118,8 @@ bool HasPveOpeningContactTask(PlayerbotAI& ai);
 // Read-only current owned movement status for diagnostics; never starts or authorizes a task.
 bool IsPveOpeningContactMoving(PlayerbotAI& ai);
 bool ExecutePveOpeningContact(PlayerbotAI& ai);
+// Map-thread DPS preference only. The caller must still check strategy exclusions and explicit orders.
+Unit* CurrentPveDrakeFocus(PlayerbotAI& ai);
 bool HoldPveForgeChase(PlayerbotAI& ai, Unit const* target);
 // Only while the typed pull executor is synchronously checking or casting on this target.
 bool IsPveForgeThrowDispatch(PlayerbotAI& ai, Unit const& target);

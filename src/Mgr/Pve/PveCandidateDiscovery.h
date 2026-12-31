@@ -84,6 +84,19 @@ struct PveRandomUkManaWindow
     std::uint64_t PreSlapBoltBase = 0;
 };
 
+// Resource checks only, on the same fresh five tickets. CasterMana covers one direct
+// heal and the shared first bolt cycle. The normal warrior pair is a separate cost
+// check, without a cooldown, hit, timing, mitigation or target claim.
+struct PveRandomUkOpeningInputs
+{
+    Readiness TankKnowledge = Readiness::Unknown;
+    Readiness PairRage = Readiness::Unknown;
+    Readiness CasterMana = Readiness::Unknown;
+    Readiness NormalResources = Readiness::Unknown;
+    std::optional<std::uint32_t> FirstHealMs;
+    std::optional<std::uint64_t> HealCost;
+};
+
 struct PveRandomPartyWork
 {
     std::array<PveRandomActionWork, 5> Members;
@@ -95,6 +108,7 @@ struct PveRandomPartyWork
     std::uint64_t CasterBaseMinimum = 0;
     // Absent if any mage is unmeasured. Zero horizon means the initial extra casts do not fit.
     std::optional<PveRandomUkManaWindow> UkManaWindow;
+    std::optional<PveRandomUkOpeningInputs> UkOpening;
 };
 
 // Exact current, undiscounted costs for a single UK role action. The selection hint

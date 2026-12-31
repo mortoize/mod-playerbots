@@ -139,6 +139,17 @@ TEST(PveOrderedPackGoalsTest, SecondArchSightRepairRequiresClearedMasterAndTheSa
     EXPECT_FALSE(PveSecondForgeArch(6, {375, -30, std::numeric_limits<float>::quiet_NaN()}));
 }
 
+TEST(PveOrderedPackGoalsTest, SouthernForgeRegroupsOnlyTheTrailingSideOfTheBlindCorner)
+{
+    std::array lead{266.019f, -55.958f, 24.6786f};
+    EXPECT_TRUE(PveFirstForgeCorner(lead, 6.89f, 84, 91));
+    EXPECT_FALSE(PveFirstForgeCorner(lead, 5, 84, 91));
+    EXPECT_FALSE(PveFirstForgeCorner(lead, 6.89f, 91, 84));
+    EXPECT_FALSE(PveFirstForgeCorner({266, -50, 24}, 6.89f, 84, 91));
+    EXPECT_FALSE(PveFirstForgeCorner({259, -56, 24}, 6.89f, 84, 91));
+    EXPECT_FALSE(PveFirstForgeCorner({266, -60, 24}, 6.89f, 84, 91));
+}
+
 TEST(PveOrderedPackGoalsTest, FirstForgeSidestepClosesOnTankWithoutCuttingTheCorner)
 {
     std::array start{245.772f, -38.0487f, 24.6786f}, tank{259.631f, -50.8263f, 24.6786f};

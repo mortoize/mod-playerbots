@@ -70,6 +70,7 @@
 #include "PlayerbotMgr.h"
 #include "PlayerbotsDatabase.h"
 #include "PveActorClaims.h"
+#include "PveCandidateDiscovery.h"
 #include "PveCorpseEntrance.h"
 #include "PveCorpseReturn.h"
 #include "PveCurrentRunRecovery.h"
@@ -91,6 +92,7 @@
 #include "PveRunMapStore.h"
 #include "PveRunRuntime.h"
 #include "PveRunStatements.h"
+#include "PveUkDrakeDamage.h"
 #include "PveUkPrince.h"
 #include "PveWaterPreparation.h"
 #include "QueryCallback.h"
@@ -234,13 +236,14 @@ public:
         }
     }
 
-    void Observe(WorldSession* session, WorldPacket const& packet)
+    void Observe(WorldSession* session, WorldPacket const& packet, bool includeCasts = false)
     {
         if (!session || !session->GetPlayer())
             return;
         auto opcode = packet.GetOpcode();
         if (opcode != SMSG_SPELLNONMELEEDAMAGELOG && opcode != SMSG_SPELLHEALLOG && opcode != SMSG_PERIODICAURALOG &&
-            opcode != SMSG_ATTACKERSTATEUPDATE)
+            opcode != SMSG_ATTACKERSTATEUPDATE &&
+            !(includeCasts && (opcode == SMSG_SPELL_START || opcode == SMSG_SPELL_GO)))
             return;
         std::lock_guard lock(_mutex);
         if (!_stream.is_open() || session->GetPlayer()->GetGUID() != _recipient)
@@ -304,7 +307,7 @@ public:
     void OnPacketSent(WorldSession* session, WorldPacket const& packet) override
     {
         _capture->Observe(session, packet);
-        _priest->Observe(session, packet);
+        _priest->Observe(session, packet, true);
     }
 
 private:
@@ -1170,7 +1173,10 @@ protected:
             SupportExecutionPolicy::Refresh(*ai);
             auto actor = CapturePveActor(player, ai);
             auto& store = PveReadinessStore::Instance();
-            ASSERT_NE(store.Request(actor, {proposal.ProfileId, 1, {}, {}}, now), 0u);
+            PveReadinessQuery query{proposal.ProfileId, 1, {}, {}};
+            if (ownedRdfCycle)
+                query.Spells.assign(PveRandomActionRoots.begin(), PveRandomActionRoots.end());
+            ASSERT_NE(store.Request(actor, query, now), 0u);
             auto ticket = store.Begin(actor, now);
             ASSERT_TRUE(ticket);
             auto facts = CapturePveReadiness(*player, ai, *ticket);
@@ -1189,6 +1195,35 @@ protected:
         {
             auto category = CapturePveRandomCategory(lfg::RANDOM_DUNGEON_NORMAL_WOTLK);
             ASSERT_TRUE(category);
+            // Observe the actual L68 solo actors before any fixture slot override.
+            // No second sampling request, no transfer of the supplied capacity.
+            auto uk = std::find_if(category->Slots.begin(), category->Slots.end(),
+                                   [](auto const& slot) { return slot.MapId == 574 && slot.Difficulty == 0; });
+            ASSERT_NE(uk, category->Slots.end());
+            auto measured = MeasurePveRandomParty(*uk, formationCandidates, MonotonicNow());
+            ASSERT_TRUE(measured && measured->UkOpening);
+            auto const& opening = *measured->UkOpening;
+            EXPECT_EQ(opening.TankKnowledge, Readiness::Unknown);
+            EXPECT_EQ(opening.NormalResources, Readiness::Unknown);
+            EXPECT_EQ(measured->Assessment.Mechanics, Readiness::Unknown);
+            for (std::size_t i = 0; i < formationCandidates.size(); ++i)
+            {
+                EXPECT_EQ(measured->Members[i].Actor, formationCandidates[i].Actor.Ticket.Actor);
+                EXPECT_NE(measured->Assessment.Capacity[i], Readiness::Ready);
+            }
+            auto const& window = measured->UkManaWindow;
+            if (window && window->FirstCycle)
+            {
+                EXPECT_TRUE(opening.HealCost && opening.FirstHealMs);
+                EXPECT_EQ(opening.CasterMana, window->FirstCycle->Funded() ? Readiness::Ready : Readiness::NotReady);
+            }
+            else
+                EXPECT_EQ(opening.CasterMana, Readiness::Unknown);
+            RecordProperty("native_rdf_l68_uk_caster_mana", int(opening.CasterMana));
+            RecordProperty("native_rdf_l68_uk_first_heal_ms", int(opening.FirstHealMs.value_or(0)));
+            RecordProperty("native_rdf_l68_uk_heal_cost", std::to_string(opening.HealCost.value_or(0)));
+            RecordProperty("native_rdf_l68_uk_first_cycle_ms",
+                           int(window && window->FirstCycle ? window->FirstCycle->CompletionMs : 0));
             proposal.Random = PveRdfPlan{*category, {}};
             std::set<std::uint32_t> maps;
             for (auto& slot : proposal.Random->Category.Slots)
@@ -2492,6 +2527,7 @@ protected:
         ASSERT_TRUE(trace);
         trace << "ms\tevent\tinstance\tboss\tspawn\tentry\thealth\tstate\tactor\tx\ty\tz\tinfo\n";
         ASSERT_TRUE(_combatCapture->Begin("/pve-runtime/owned-prince-packets.tsv", _characters.front(), started));
+        ASSERT_TRUE(_priestCapture->Begin("/pve-runtime/owned-prince-priest-packets.tsv", _characters[1], started));
         ObjectGuid prince;
         std::string_view failure;
         std::uint64_t elapsed = 0, nextSample = 0;
@@ -2641,6 +2677,37 @@ protected:
                                 if (pull->IncomingBeforeHeal && pull->IncomingTotal)
                                     trace << ",beforeHealDamage=" << *pull->IncomingBeforeHeal
                                           << ",totalDamage=" << *pull->IncomingTotal;
+                                // Parallel measurement only. Retain all non-white pressure and
+                                // replace the corrected white subtotal once per original attacker.
+                                if (pull->IncomingTotal && pull->Stages.size() == drake.Blockers.size() &&
+                                    !pull->Stages.empty() && pull->Stages.size() <= 2)
+                                {
+                                    double white = 0, weighted = 0;
+                                    std::set<std::uint64_t> sampled;
+                                    for (auto const& stage : pull->Stages)
+                                    {
+                                        auto* enemy = map->GetCreature(ObjectGuid(stage.Guid));
+                                        if (!enemy || !pull->Damage || stage.HorizonMs != pull->Damage->HorizonMs ||
+                                            std::find(drake.Blockers.begin(), drake.Blockers.end(), stage.Guid) ==
+                                                drake.Blockers.end() ||
+                                            sampled.count(stage.Guid))
+                                            break;
+                                        auto table = ObservePveUkWhiteTable(*enemy, *tank, stage);
+                                        if (!table)
+                                            break;
+                                        sampled.insert(stage.Guid);
+                                        white += table->AdjustedWhite;
+                                        weighted += table->WeightedWhite;
+                                        trace << ",white" << stage.Source.Spawn << '=' << table->Miss << ':'
+                                              << table->Dodge << ':' << table->Parry << ':' << table->Block << ':'
+                                              << table->Crit << ':' << table->Normal << ':' << table->BlockValue << ':'
+                                              << table->Defending << ':' << stage.RageSwingOpportunities << ':'
+                                              << stage.ArmoredWhiteMaximum;
+                                    }
+                                    if (sampled.size() == pull->Stages.size() && *pull->IncomingTotal >= white)
+                                        trace << ",adjustedWhite=" << white << ",weightedWhite=" << weighted
+                                              << ",weightedDamage=" << (*pull->IncomingTotal - white + weighted);
+                                }
                                 if (pull->HealthBeforeHeal && pull->HealthAfterReserve)
                                     trace << ",beforeHealHp=" << *pull->HealthBeforeHeal
                                           << ",afterReserveHp=" << *pull->HealthAfterReserve;
@@ -2661,6 +2728,7 @@ protected:
                 return false;
             },
             std::chrono::seconds(1200));
+        _priestCapture->End();
         _combatCapture->End();
         trace.flush();
         RecordProperty("native_owned_prince_status", !failure.empty() ? std::string(failure)

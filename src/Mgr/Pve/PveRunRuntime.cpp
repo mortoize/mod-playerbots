@@ -278,6 +278,13 @@ PveRandomSlotAssessment AssessNativeRandomSlot(PveRandomDungeonSlot const& slot,
                   window->DirectHeals.has_value(), window->DirectHeals.value_or(0), window->PreSlapBoltBase,
                   cycle.has_value(), cycle ? cycle->CompletionMs : 0, cycle && cycle->Funded());
     }
+    if (auto const& opening = report->UkOpening; opening)
+        LOG_DEBUG("playerbots",
+                  "RDF UK mode={} tank-knowledge={} pair-rage={} first-heal-ms={} heal-cost-known={} heal-cost={} "
+                  "caster-mana={} normal-resources={} resource-observation-only",
+                  unsigned(slot.Difficulty), int(opening->TankKnowledge), int(opening->PairRage),
+                  opening->FirstHealMs.value_or(0), opening->HealCost.has_value(), opening->HealCost.value_or(0),
+                  int(opening->CasterMana), int(opening->NormalResources));
     return report->Assessment;
 }
 

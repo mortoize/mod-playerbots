@@ -228,6 +228,75 @@ inline double PveUkWhiteDuplicate(PveUkDrakeStage const& stage, float upperPerce
     return double(stage.ArmoredWhiteMaximum) * (hasted ? stage.RageSwingOpportunities : stage.SwingOpportunities);
 }
 
+// Diagnostics only: Unit::RollMeleeOutcomeAgainst samples urand(0,10000)
+// and tests roll < cumulative threshold. A block consumes its own slot.
+// No special attacks, critical blocks, crushing or script-adjusted tables.
+struct PveUkWhiteTable
+{
+    static constexpr unsigned Rolls = 10001;
+    unsigned Miss = 0, Dodge = 0, Parry = 0, Block = 0, Crit = 0, Normal = 0;
+    unsigned BlockValue = 0;
+    bool Defending = false;
+    double WeightedWhite = 0;
+    double AdjustedWhite = 0;
+};
+
+inline std::optional<PveUkWhiteTable> PreviewPveUkWhiteTable(float miss, float dodge, float parry, float block,
+                                                             float crit, int skillDiff, int expertise,
+                                                             int dodgeModifier, float dodgeMultiplier, bool defending,
+                                                             unsigned shield, unsigned armored, unsigned swings)
+{
+    auto valid = [](float percent) { return std::isfinite(percent) && std::abs(percent) <= 1000; };
+    if (!armored || !swings || !valid(miss) || miss < 0 || miss > 60 || !valid(dodge) || !valid(parry) ||
+        !valid(block) || !valid(crit) || crit < 0 || !std::isfinite(dodgeMultiplier) || dodgeMultiplier < 0 ||
+        dodgeMultiplier > 100 || skillDiff < -1000 || skillDiff > 1000 || expertise < -10000 || expertise > 10000 ||
+        dodgeModifier < -10000 || dodgeModifier > 10000)
+        return std::nullopt;
+    PveUkWhiteTable result;
+    result.Defending = defending;
+    result.BlockValue = shield;
+    unsigned remaining = PveUkWhiteTable::Rolls;
+    auto take = [&](int chance)
+    {
+        unsigned rolls = std::min(remaining, static_cast<unsigned>(std::max(0, chance)));
+        remaining -= rolls;
+        return rolls;
+    };
+    auto points = [](float percent) { return static_cast<int>(percent * 100.0f); };
+    auto defend = [&](int value) { return defending && value > 0 ? take(value - skillDiff * 4) : 0u; };
+    result.Miss = take(points(miss));
+    result.Dodge = defend(
+        static_cast<int>(static_cast<float>(points(dodge) - expertise * 25 + dodgeModifier * 100) * dodgeMultiplier));
+    result.Parry = defend(points(parry) - expertise * 25);
+    result.Block = defend(points(block));
+    result.Crit = take(points(crit));
+    result.Normal = remaining;
+    // Unit::CalculateMeleeDamage applies armor before subtracting the shield.
+    // Keep the existing maximum per swing, not an inferred average weapon roll.
+    result.WeightedWhite = double(swings) *
+                           (double(armored) * (result.Normal + 2 * result.Crit) +
+                            double(armored - std::min(armored, shield)) * result.Block) /
+                           PveUkWhiteTable::Rolls;
+    result.AdjustedWhite = double(swings) * armored * (crit > 0 ? 2 : 1);
+    return result;
+}
+
+std::optional<PveUkWhiteTable> ObservePveUkWhiteTable(Creature& source, Player& tank, PveUkDrakeStage const& stage);
+
+// Reserve the aggro throw even at t=0: a pull may arrive before the first Unit::Update.
+// The range event runs after that update (Creature::Update, SmartScript::UpdateTimer).
+// Its first cast starts no earlier than t=0, later ones at least 2300 ms apart.
+// Spell::update counts down on subsequent updates. Assume no projectile flight time
+// and include the exact boundary even though the SmartAI timer uses a strict comparison.
+inline std::uint32_t PveUkHandlerThrowLimit(std::uint32_t horizon, std::uint32_t raw, std::uint32_t castMs,
+                                            bool verifiedEvents)
+{
+    auto events = CountPveUkDrakeEvents(24082, horizon);
+    if (!verifiedEvents || castMs != 2000 || !events || events->Throws != raw)
+        return raw;
+    return 1u + (horizon < castMs ? 0u : 1u + (horizon - castMs) / 2300u);
+}
+
 // Correction to a validated, doubled pressure sample from this map tick.
 double ObservePveUkPressureCorrection(Creature& source, Player& tank, PveUkDrakeStage const& stage);
 

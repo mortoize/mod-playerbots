@@ -97,6 +97,47 @@ class ForgeAttemptTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'different mage plan'):
             self.measure()
 
+    def test_priest_cast_stages_and_first_effective_tank_heal(self):
+        import struct
+        from combat_packets import decode_packet
+
+        def packet(ms, op, payload):
+            return dict(milliseconds=ms, recipient=2, **decode_packet(op, payload))
+
+        def heal(ms, amount, excess, spell=48071):
+            return packet(ms, 0x150, bytes.fromhex('01010102') +
+                          struct.pack('<IIIIBB', spell, amount, excess, 80, 0, 0))
+
+        prefix = bytes.fromhex('01020102') + struct.pack('<BII', 0, 48071, 0)
+        start = packet(1130, 0x131, prefix + struct.pack('<iI', 1290, 2) + bytes.fromhex('0101'))
+        go = packet(2420, 0x132, prefix + struct.pack('<IBQBI', 32, 1, 1, 0, 2) + bytes.fromhex('0101'))
+        priest = [dict(self.events[0], recipient=2, milliseconds=1075),
+                  dict(start, milliseconds=1074), dict(start, source=4), dict(start, target=3, milliseconds=1100),
+                  start, heal(1180, 2400, 2400), dict(heal(1190, 1200, 0), target=3),
+                  dict(heal(1200, 1200, 0), kind='periodic_heal', spell=48068), heal(1380, 500, 60, 48153),
+                  go, heal(2421, 2400, 500), dict(go, milliseconds=4001)]
+        view = match(self.rows, self.events, self.roles, 1, priest)['matched'][0]['healing']['priest_view']
+        timing = view['timing']
+        self.assertEqual(len(timing['cast_packets']), 3)
+        self.assertEqual(timing['first_flash_start_ms'], 55)
+        self.assertEqual(timing['first_flash_go_ms'], 1345)
+        self.assertEqual(timing['first_effective_tank_heal_ms'], 125)
+        self.assertEqual(timing['first_effective_direct_tank_heal_ms'], 305)
+        self.assertEqual(timing['first_effective_flash_ms'], 1346)
+        self.assertEqual(view['flash_effective'], 1900)
+        self.assertEqual(len(view['tank_heals']), 4)
+
+    def test_start_or_go_without_heal_is_never_delivery(self):
+        for kind in ('spell_start', 'spell_go'):
+            cast = dict(milliseconds=1200, recipient=2, source=2, target=1, kind=kind, spell=48071,
+                        sequence=0, item_or_caster=2)
+            priest = [dict(self.events[0], recipient=2), cast]
+            view = match(self.rows, self.events, self.roles, 1, priest)['matched'][0]['healing']['priest_view']
+            self.assertIsNone(view['timing']['first_effective_flash_ms'])
+            self.assertIsNone(view['timing']['first_effective_tank_heal_ms'])
+            self.assertIsNone(view['timing']['first_flash_go_ms' if kind == 'spell_start' else 'first_flash_start_ms'])
+            self.assertIsNone(view['flash_effective'])
+
     def test_priest_view_counts_flash_once(self):
         self.rows[0]['info'] += ',healPlan=2:1:48071:1500:1500:2200:610'
         self.rows[2]['info'] = 'maxHp=10000,medium=65,almost=85,shield=1,renew=0'

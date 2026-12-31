@@ -115,6 +115,34 @@ def priest_tank_events(events, caster, tank):
             and e['kind'] in {'spell_heal', 'periodic_heal'}]
 
 
+def priest_casts(events, caster):
+    # Keep both stages. A server timestamp may wrap and the cast counter may repeat.
+    # Neither is a reliable key for pairing START, GO and the separate heal log.
+    return [dict(ms=e['milliseconds'], kind=e['kind'], spell=e['spell'], target=e['target'],
+                 sequence=e['sequence'], item_or_caster=e['item_or_caster'],
+                 timer_ms=e.get('timer_ms'), server_ms=e.get('server_ms'),
+                 hit_guids=e.get('hit_guids'), misses=e.get('misses'))
+            for e in events if e['source'] == caster and e['kind'] in {'spell_start', 'spell_go'}]
+
+
+def priest_timing(events, caster, tank, origin, death):
+    casts = [e for e in priest_casts(events, caster) if origin <= e['ms'] <= death]
+    heals = [e for e in priest_tank_events(events, caster, tank)
+             if origin <= e['ms'] <= death and e['effective'] > 0]
+    flash = [e for e in casts if e['spell'] == 48071 and e['target'] == tank]
+
+    def first(rows):
+        return min((e['ms'] - origin for e in rows), default=None)
+
+    return dict(cast_packets=casts, first_effective_tank_heal_ms=first(heals),
+                first_effective_direct_tank_heal_ms=first(e for e in heals if e['kind'] == 'spell_heal'),
+                first_effective_flash_ms=first(e for e in heals if e['kind'] == 'spell_heal' and e['spell'] == 48071),
+                first_flash_start_ms=first(e for e in flash if e['kind'] == 'spell_start'),
+                first_flash_go_ms=first(e for e in flash if e['kind'] == 'spell_go'),
+                limits='Offsets from priest-view opening hit through observed death, including after horizon. '
+                       'Missing stages are unknown. GO, periodic healing and overheal never prove a direct heal.')
+
+
 def healing_window(rows, plan, priest_events, caster, tank, hit, death):
     start = hit['milliseconds']
     forecast = None
@@ -155,6 +183,7 @@ def healing_window(rows, plan, priest_events, caster, tank, hit, death):
             direct = [e for e in heals if e['kind'] == 'spell_heal' and e['spell'] == 48071
                       and e['ms'] - origin <= int(plan['horizon'])]
             view = dict(origin_ms=origin, tank_heals=heals, flash_hits=len(direct),
+                        timing=priest_timing(priest_events, caster, tank, origin, death),
                         flash_effective=sum(e['effective'] for e in direct) if direct else None)
     return dict(forecast=forecast, tank_samples=bands, sampled_casts=casts, priest_view=view)
 
@@ -332,6 +361,8 @@ def observe(run, report):
                     'priest packet count or byte mismatch')
         result = match(rows, events, roles, tank, priest_events)
         caster, = [a for a in roles if roles[a] == 2]
+        result['whole_stream_priest_casts'] = (
+            priest_casts(priest_events, caster) if priest_events is not None else None)
         result['whole_stream_tank_heals'] = dict(
             tank_view=priest_tank_events(events, caster, tank),
             priest_view=priest_tank_events(priest_events, caster, tank) if priest_events is not None else None,

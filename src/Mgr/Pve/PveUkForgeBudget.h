@@ -47,8 +47,11 @@ inline bool PveSecondForgeArch(std::uint16_t goal, std::array<float, 3> const& p
 // path budget. Close the formation before trying to round the first corner.
 inline bool PveFirstForgeCorner(std::array<float, 3> tank, float gap, float tankToGoal, float memberToGoal)
 {
+    // The southern approach passes the blind side of 125899. Bring
+    // stragglers within one five-yard step before a shared exit there.
+    float limit = tank[0] >= 260 && tank[1] <= -54 ? 5.0f : 7.0f;
     return tank[0] >= 250 && tank[0] <= 270 && tank[1] >= -58 && tank[1] <= -35 && tank[2] >= 24 && tank[2] <= 25 &&
-           gap > 7 && gap <= 35 && std::isfinite(tankToGoal) && std::isfinite(memberToGoal) && tankToGoal > 0 &&
+           gap > limit && gap <= 35 && std::isfinite(tankToGoal) && std::isfinite(memberToGoal) && tankToGoal > 0 &&
            memberToGoal > tankToGoal;
 }
 

@@ -142,6 +142,37 @@ bool IsPveUkDrakeDamageSource(Creature const& source, std::uint32_t phase)
                                             !source.GetVehicleKit() && source.GetAIName() == "SmartAI");
 }
 
+// Read the paired core's basic NPC-to-player table without rolling RNG,
+// invoking mutable script hooks or casting. Only valid at the sampled facing.
+// See Entities/Unit/Unit.cpp: RollMeleeOutcomeAgainst (both overloads),
+// MeleeSpellMissChance, GetUnit{Dodge,Parry,Block}Chance and CalculateMeleeDamage.
+std::optional<PveUkWhiteTable> ObservePveUkWhiteTable(Creature& source, Player& tank, PveUkDrakeStage const& stage)
+{
+    if (source.GetGUID().GetRawValue() != stage.Guid || source.GetSpawnId() != stage.Source.Spawn ||
+        source.GetEntry() != stage.Source.Entry || !tank.IsStandState() || tank.IsInCombat() ||
+        !IsPveUkDrakeDamageSource(source, tank.GetPhaseMask()) || source.GetSpellModOwner() ||
+        !(PveUkRageIncoming(stage) || PveUkDrakeIncoming(stage) || PveUkHandlerIncoming(stage)))
+        return std::nullopt;
+    auto chance = ObservePveNpcPhysicalCriticalChance(source, tank);
+    if (!chance || !chance->IsConsistent() || chance->Path != PveNpcPhysicalCriticalPath::BasicMelee ||
+        chance->CrushingPossible || chance->RecipientSittingOrSleeping || chance->NativeRawPercent > 100)
+        return std::nullopt;
+    auto const& victim = static_cast<Unit const&>(tank);
+    auto skill = source.GetWeaponSkillValue(BASE_ATTACK, &victim);
+    if (skill > 1000)
+        return std::nullopt;
+    auto diff = static_cast<int>(skill) - victim.GetMaxSkillValueForLevel(&source);
+    bool defending = (victim.HasInArc(float(M_PI), &source) || victim.HasIgnoreHitDirectionAura()) &&
+                     !victim.IsNonMeleeSpellCast(false, false, true) && !victim.HasUnitState(UNIT_STATE_CONTROLLED);
+    return PreviewPveUkWhiteTable(
+        source.MeleeSpellMissChance(&victim, BASE_ATTACK, diff, 0), victim.GetUnitDodgeChance(),
+        victim.GetUnitParryChance(), victim.GetUnitBlockChance(), chance->UpperPercent, diff,
+        source.GetTotalAuraModifier(SPELL_AURA_MOD_EXPERTISE),
+        source.GetTotalAuraModifierByMiscValue(SPELL_AURA_MOD_COMBAT_RESULT_CHANCE, VICTIMSTATE_DODGE),
+        source.GetTotalAuraMultiplier(SPELL_AURA_MOD_ENEMY_DODGE), defending, victim.GetShieldBlockValue(),
+        stage.ArmoredWhiteMaximum, stage.RageSwingOpportunities);
+}
+
 double ObservePveUkPressureCorrection(Creature& source, Player& tank, PveUkDrakeStage const& stage)
 {
     if (source.GetGUID().GetRawValue() != stage.Guid || source.GetEntry() != stage.Source.Entry ||
@@ -192,7 +223,26 @@ double ObservePveUkPressureCorrection(Creature& source, Player& tank, PveUkDrake
         if (actual > 0 && actual <= each)
             armored = actual;
     }
-    return correction + 2.0 * stage.ThrowStage - (cannotCrit(info) ? 1.0 : 2.0) * armored * stage.Events.Throws;
+    // Keep the original raw window and every white/strike opportunity. Only this
+    // correction can use the native 54983 timer (db_world smart_scripts 24082, rows 2/4).
+    bool timed = info && !info->IsChanneled() && !info->IsAutoRepeatRangedSpell() &&
+                 !source.IsNonMeleeSpellCast(false) && HandlerCasts(source);
+    if (timed)
+    {
+        auto const& rows = static_cast<SmartAI*>(source.AI())->GetScript()->GetEvents();
+        for (auto const& row : rows)
+            if (row.action.type == SMART_ACTION_CAST && row.action.cast.spell == 54983)
+            {
+                std::uint32_t flags = SMART_EVENT_FLAG_DIFFICULTY_0;
+                if (row.event_id == 2)
+                    flags |= SMART_EVENT_FLAG_NOT_REPEATABLE;
+                if (row.action.cast.castFlags || row.action.cast.triggerFlags || row.event.event_flags != flags)
+                    timed = false;
+            }
+    }
+    auto throws =
+        PveUkHandlerThrowLimit(stage.HorizonMs, stage.Events.Throws, timed ? info->CalcCastTime(&source) : 0u, timed);
+    return correction + 2.0 * stage.ThrowStage - (cannotCrit(info) ? 1.0 : 2.0) * armored * throws;
 }
 
 std::optional<PveUkDrakeStage> ObservePveUkDrakeStage(Creature& source, Player& tank, std::uint32_t phase,

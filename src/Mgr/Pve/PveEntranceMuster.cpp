@@ -6,6 +6,7 @@
 
 #include "PveEntranceMuster.h"
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <mutex>
@@ -17,6 +18,7 @@
 #include "Log.h"
 #include "Map.h"
 #include "MoveSpline.h"
+#include "NativeMapParty.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
@@ -31,10 +33,13 @@
 #include "PveRaidMotion.h"
 #include "PveReadinessRuntime.h"
 #include "PveRouteApproach.h"
+#include "PveRunActionGuard.h"
 #include "PveRunMapRuntime.h"
 #include "PveUkForgeAssistance.h"
 #include "PveUkForgePatrol.h"
 #include "PveUkGallery.h"
+#include "ThreatManager.h"
+#include "UKDrakeHall.h"
 
 namespace PlayerbotPve
 {
@@ -329,9 +334,18 @@ struct ForgePullOwner
     PveAuthorityWitness Roster;
 };
 
+struct DrakeFocusOrder
+{
+    UkDrakeHall::FocusWindow Window;
+    PveOwnedRunFrame Owner;
+    PveActorIdentity Tank;
+    PveAuthorityWitness Roster;
+};
+
 struct MusterBoard
 {
     PveForgePullWindow Pull;
+    std::optional<DrakeFocusOrder> Focus;
     std::optional<ForgePullOwner> PullSource;
     std::uint64_t Incarnation = 0;
     std::map<std::uint64_t, std::shared_ptr<MusterTask>> Actors;
@@ -477,6 +491,18 @@ void UpdatePveEntranceMuster(Map& map)
     auto board = MusterPlans().Find(map, !frames.empty());
     if (!board)
         return;
+    if (board->Focus)
+    {
+        auto const& order = *board->Focus;
+        auto const& window = order.Window;
+        auto* enemy = map.GetCreature(ObjectGuid(window.Guid));
+        // A missile can precede engagement. Dead, evading or disengaged targets never
+        // carry a preference into a later attempt with the same DB spawn.
+        if (!enemy || !window.Current(now, enemy->GetGUID().GetRawValue(), enemy->GetEntry(), enemy->GetSpawnId()) ||
+            !enemy->IsAlive() || enemy->IsInEvadeMode() || (!enemy->IsInCombat() && now - window.Started > 3000) ||
+            !order.Roster || !order.Roster->load(std::memory_order_acquire))
+            board->Focus.reset();
+    }
     std::set<std::uint64_t> retained;
     for (auto it = board->Routes.begin(); it != board->Routes.end();)
         if (!sPlayerbotAIConfig.AutonomousPveEnabled || !it->second.Source.RunAuthority ||
@@ -970,6 +996,7 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
         return false;
     auto frame = PveRunMapStore::Instance().Read(task->Source.Group, task->Source.ProfileId, task->Source.Instance,
                                                  MonotonicNow());
+    std::optional<UkDrakeHall::FocusWindow> focus;
     auto forge = [&]() -> std::optional<PveEntranceMusterObservation>
     {
         auto& map = *player->FindMap();
@@ -1008,6 +1035,26 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
                 // Keep the actual launch corridor, never a previous planning sample.
                 task->Spread = fresh;
                 return DrakeSpreadObservation(*frame, *capture.Drake);
+            }
+            // Use the actual execution-time forecast, never the older route proposal.
+            if (capture.Drake->Throw && capture.Drake->Pull)
+            {
+                auto const& pull = *capture.Drake->Pull;
+                if (pull.Focus.size() == 2 && pull.Stages.size() == 2 && pull.Damage &&
+                    pull.Damage->State == Readiness::Ready && pull.Damage->DefeatAtMs.size() == 2 &&
+                    pull.Damage->DefeatAtMs.back() == pull.Damage->HorizonMs && pull.Damage->DefeatAtMs.front() > 0 &&
+                    pull.Damage->DefeatAtMs.front() < pull.Damage->HorizonMs)
+                {
+                    auto const& first = pull.Stages.front();
+                    auto const& second = pull.Stages.back();
+                    if (first.Guid == task->ForgeTarget && second.Guid && first.Guid != second.Guid &&
+                        first.Source.Spawn == pull.Focus.front() && second.Source.Spawn == pull.Focus.back() &&
+                        first.Source.Entry != second.Source.Entry &&
+                        UkDrakeHall::OriginalSource(first.Source.Entry, first.Source.Spawn) &&
+                        UkDrakeHall::OriginalSource(second.Source.Entry, second.Source.Spawn))
+                        focus = UkDrakeHall::FocusWindow{first.Guid, first.Source.Entry, first.Source.Spawn, 0,
+                                                         pull.Damage->HorizonMs};
+                }
             }
             return std::move(capture.Drake->Throw);
         }
@@ -1068,6 +1115,22 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
         bool cast = ready && frame->IsCurrent(MonotonicNow()) &&
                     IsPveGroundMovementSourceCurrent(ai, task->Movement->Source) &&
                     ai.CastSpell(task->PullSpell, target);
+        if (cast && task->Source.ProfileId == 574 && task->RouteGoal == 1)
+            if (auto board = MusterPlans().Find(*player->FindMap()))
+            {
+                board->Focus.reset();
+                if (focus && board->Incarnation == task->Movement->Source.MapIncarnation)
+                {
+                    focus->Started = MonotonicNow();
+                    auto owner = PveRunOwnershipStore::Instance().Read(frame->Group, task->Movement->Source.Actor,
+                                                                       focus->Started);
+                    if (owner && owner->Control == frame->Control && owner->Instance == frame->Instance &&
+                        owner->RunAuthority == frame->RunAuthority && owner->Policy == frame->Policy &&
+                        owner->GroupAuthority == frame->GroupAuthority)
+                        board->Focus = DrakeFocusOrder{*focus, std::move(*owner), task->Movement->Source.Actor,
+                                                       task->OpeningRosterAuthority};
+                }
+            }
         if (cast && task->Source.ProfileId == 574 && (IsPveForgeGoal(task->RouteGoal) || task->RouteGoal == 2))
             if (auto board = MusterPlans().Find(*player->FindMap()))
             {
@@ -1095,6 +1158,68 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
 }
 
 }  // namespace
+
+Unit* CurrentPveDrakeFocus(PlayerbotAI& ai)
+{
+    auto* player = ai.GetBot();
+    auto* map = player ? player->FindMap() : nullptr;
+    if (!map || map->GetId() != 574 || !map->GetInstanceId() || map->GetDifficulty() != DUNGEON_DIFFICULTY_NORMAL ||
+        !sPlayerbotAIConfig.AutonomousPveEnabled || player->getClass() != CLASS_MAGE || !player->GetGroup() ||
+        !player->IsAlive() || !IsPveRunWaiting(ai) || ai.GetSupportState().Intent() || ai.GetSupportState().DueIntent())
+        return nullptr;
+    auto board = MusterPlans().Find(*map);
+    if (!board || !board->Focus || board->Incarnation != PveGroundMovementMapIncarnation(*map))
+        return nullptr;
+    auto const& order = *board->Focus;
+    auto const& original = order.Owner;
+    auto actor = CapturePveActor(player, &ai);
+    auto now = MonotonicNow();
+    auto owner = PveRunOwnershipStore::Instance().Read(player->GetGroup()->GetGUID().GetRawValue(), actor, now);
+    if (!owner || owner->ProfileId != 574 || owner->Instance != map->GetInstanceId() ||
+        owner->Difficulty != map->GetDifficulty() || owner->Members.size() != 5 || owner->Group != original.Group ||
+        owner->Control != original.Control || owner->RunAuthority != original.RunAuthority ||
+        owner->Policy != original.Policy || owner->GroupAuthority != original.GroupAuthority ||
+        (owner->State != PveRunState::Staging && owner->State != PveRunState::Running) || !order.Roster ||
+        !order.Roster->load(std::memory_order_acquire) ||
+        !std::is_permutation(owner->Members.begin(), owner->Members.end(), original.Members.begin(),
+                             original.Members.end()))
+        return nullptr;
+    auto party = EncounterHelpers::ObserveCurrentMapParty(player, 5);
+    if (!party || party->size() != 5)
+        return nullptr;
+    Player* tank = nullptr;
+    for (auto const& expected : owner->Members)
+    {
+        auto match = std::find_if(party->begin(), party->end(),
+                                  [&](auto* p) { return p->GetGUID().GetRawValue() == expected.Actor.Guid; });
+        auto* member = match == party->end() ? nullptr : *match;
+        auto* peer = member ? sPlayerbotsMgr.GetLifecycleAI(member) : nullptr;
+        if (!peer || peer->GetMaster() || CapturePveActor(member, peer) != expected.Actor || !member->IsAlive() ||
+            peer->GetSupportState().IsPaused() || member->GetSubGroup() != expected.Subgroup ||
+            peer->GetSupportState().ControlEpoch() != expected.ControlEpoch ||
+            peer->GetSupportState().CaptureControlAuthority() != expected.ControlAuthority ||
+            !SharedPveActorClaims()->Owns(owner->Control, expected.Actor.Guid) ||
+            (expected.Actor == actor && expected.AssignedRole != Role::Damage))
+            return nullptr;
+        if (expected.Actor == order.Tank && expected.AssignedRole == Role::Tank)
+            tank = member;
+    }
+    auto* enemy = map->GetCreature(ObjectGuid(order.Window.Guid));
+    if (!tank || !enemy ||
+        !order.Window.Current(now, enemy->GetGUID().GetRawValue(), enemy->GetEntry(), enemy->GetSpawnId()) ||
+        !enemy->IsAlive() || !enemy->IsInWorld() || enemy->IsDuringRemoveFromWorld() || enemy->FindMap() != map ||
+        !enemy->InSamePhase(player) || !enemy->IsEngagedBy(tank) || !enemy->IsInCombatWith(tank) ||
+        enemy->IsCrowdControlled() || enemy->HasBreakableByDamageCrowdControlAura() || enemy->IsInEvadeMode() ||
+        enemy->HasAuraType(SPELL_AURA_MOD_TAUNT) || enemy->GetCharmerOrOwnerGUID() || enemy->IsControlledByPlayer() ||
+        !enemy->isTargetableForAttack(true, player) || !player->IsValidAttackTarget(enemy) ||
+        !player->IsWithinLOSInMap(enemy))
+        return nullptr;
+    auto const& ledger = enemy->GetThreatMgr();
+    return UkDrakeHall::FocusThreat(enemy->GetVictim() == tank, ledger.GetLastVictim() == tank, ledger.GetThreat(tank),
+                                    ledger.GetThreat(player))
+               ? enemy
+               : nullptr;
+}
 
 bool HoldPveForgeChase(PlayerbotAI& ai, Unit const* target)
 {

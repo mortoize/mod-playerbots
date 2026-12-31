@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 
 namespace UkDrakeHall
@@ -22,6 +23,29 @@ inline bool OriginalSource(std::uint32_t entry, std::uint32_t spawn)
 {
     return (entry == 24083 && std::find(HallDrakes.begin(), HallDrakes.end(), spawn) != HallDrakes.end()) ||
            (entry == 24082 && std::find(HallHandlers.begin(), HallHandlers.end(), spawn) != HallHandlers.end());
+}
+
+// The forecast's first defeat time is not a death event. Prefer only the live
+// opening target of a confirmed mixed pair. Never promote the helper on a timer.
+struct FocusWindow
+{
+    std::uint64_t Guid = 0;
+    std::uint32_t Entry = 0;
+    std::uint32_t Spawn = 0;
+    std::uint64_t Started = 0;
+    std::uint32_t HorizonMs = 0;
+
+    bool Current(std::uint64_t now, std::uint64_t guid, std::uint32_t entry, std::uint32_t spawn) const
+    {
+        return Guid && guid == Guid && entry == Entry && spawn == Spawn && OriginalSource(entry, spawn) && Started &&
+               now >= Started && HorizonMs && HorizonMs <= 120000 && now - Started < HorizonMs;
+    }
+};
+
+inline bool FocusThreat(bool tankVictim, bool tankReference, float tankThreat, float ownThreat)
+{
+    return tankVictim && tankReference && std::isfinite(tankThreat) && std::isfinite(ownThreat) && ownThreat >= 0 &&
+           tankThreat > ownThreat;
 }
 
 // Healer first. For equal roles the drake can turn its immediate 50653

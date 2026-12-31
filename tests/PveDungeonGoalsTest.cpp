@@ -320,6 +320,45 @@ TEST(PveDungeonGoalsTest, RepeatedDrakeWallStopsCannotAccumulateToleranceOrSwapW
     EXPECT_FALSE(PveUkDrakeWallSeriesAligned(waves, knocks));
 }
 
+TEST(PveDungeonGoalsTest, DrakeWhiteTablePreservesInclusiveRollAndPartialBlock)
+{
+    auto table = PreviewPveUkWhiteTable(5, 10, 15, 20, 5, 0, 0, 0, 1, true, 30, 100, 4);
+    ASSERT_TRUE(table);
+    EXPECT_EQ(table->Normal, 4501u);
+    EXPECT_DOUBLE_EQ(table->WeightedWhite, 4.0 * (5501 * 100 + 2000 * 70) / 10001);
+    EXPECT_DOUBLE_EQ(table->AdjustedWhite, 800.0);
+    auto full = PreviewPveUkWhiteTable(0, 0, 0, 100, 0, 0, 0, 0, 1, true, 200, 100, 1);
+    ASSERT_TRUE(full);
+    EXPECT_EQ(full->Block, 10000u);
+    EXPECT_DOUBLE_EQ(full->WeightedWhite, 100.0 / 10001);
+    EXPECT_DOUBLE_EQ(full->AdjustedWhite, 100.0);
+}
+
+TEST(PveDungeonGoalsTest, DrakeWhiteTableRespectsSkillsExpertiseAndFacing)
+{
+    auto front = PreviewPveUkWhiteTable(5, 10, 5, 0, 0, -50, 4, 1, 0.5f, true, 0, 100, 1);
+    ASSERT_TRUE(front);
+    EXPECT_EQ(front->Dodge, 700u);
+    EXPECT_EQ(front->Parry, 600u);
+    EXPECT_EQ(front->Block, 0u);
+    auto rear = PreviewPveUkWhiteTable(5, 10, 5, 40, 0, -50, 4, 1, 0.5f, false, 50, 100, 1);
+    ASSERT_TRUE(rear);
+    EXPECT_EQ(rear->Dodge + rear->Parry + rear->Block, 0u);
+    EXPECT_EQ(rear->Miss, 500u);
+    EXPECT_EQ(rear->Normal, 9501u);
+}
+
+TEST(PveDungeonGoalsTest, DrakeWhiteTableClipsLaterSlotsAndRejectsBadInput)
+{
+    auto capped = PreviewPveUkWhiteTable(60, 30, 20, 30, 20, 0, 0, 0, 1, true, 50, 100, 1);
+    ASSERT_TRUE(capped);
+    EXPECT_EQ(capped->Parry, 1001u);
+    EXPECT_EQ(capped->Crit + capped->Normal + capped->Block, 0u);
+    EXPECT_FALSE(
+        PreviewPveUkWhiteTable(0, 5, 0, 0, 0, 0, 0, 0, std::numeric_limits<float>::quiet_NaN(), true, 0, 100, 1));
+    EXPECT_FALSE(PreviewPveUkWhiteTable(0, 5, 0, 0, 0, 0, 0, 0, 1, true, 0, 0, 1));
+}
+
 TEST(PveDungeonGoalsTest, DrakeThirdKnockNeedsWallAndWiderSupportClearance)
 {
     EXPECT_EQ(CountPveUkDrakeEvents(24083, 17499)->Knocks, 2u);
@@ -532,6 +571,47 @@ TEST(PveDungeonGoalsTest, MixedDrakeChargesHasteAndBothFullStagesIncludingEarlyP
     EXPECT_EQ(PveUkMixedIncoming(drake, handler), std::optional{800.0});
     drake.Source.Spawn = 1971380;
     EXPECT_FALSE(PveUkMixedIncoming(drake, handler));
+}
+
+TEST(PveDungeonGoalsTest, HandlerKeepsOpenerAndRequiresVerifiedCastTimeForRangeThrows)
+{
+    auto limit = [](unsigned ms)
+    { return PveUkHandlerThrowLimit(ms, CountPveUkDrakeEvents(24082, ms)->Throws, 2000, true); };
+    EXPECT_EQ(limit(1), 1u);
+    EXPECT_EQ(limit(1999), 1u);
+    EXPECT_EQ(limit(2000), 2u);
+    EXPECT_EQ(limit(4299), 2u);
+    EXPECT_EQ(limit(4300), 3u);
+    EXPECT_EQ(limit(35000), 16u);
+    EXPECT_EQ(limit(40080), 18u);
+    EXPECT_EQ(CountPveUkDrakeEvents(24082, 40080)->Throws, 19u);
+    EXPECT_EQ(PveUkHandlerThrowLimit(40080, 19, 2000, false), 19u);
+    EXPECT_EQ(PveUkHandlerThrowLimit(40080, 19, 1999, true), 19u);
+    EXPECT_EQ(PveUkHandlerThrowLimit(40080, 19, 0, true), 19u);
+    EXPECT_EQ(PveUkHandlerThrowLimit(40080, 20, 2000, true), 20u);
+    EXPECT_EQ(PveUkHandlerThrowLimit(0, 19, 2000, true), 19u);
+}
+
+TEST(PveDungeonGoalsTest, SharedDrakeFocusRequiresExactLivePullAndStableTankThreat)
+{
+    UkDrakeHall::FocusWindow first{101, 24083, 125953, 500, 40080};
+    EXPECT_TRUE(first.Current(500, 101, 24083, 125953));
+    EXPECT_TRUE(first.Current(40579, 101, 24083, 125953));
+    EXPECT_FALSE(first.Current(40580, 101, 24083, 125953));
+    EXPECT_FALSE(first.Current(499, 101, 24083, 125953));
+    EXPECT_FALSE(first.Current(501, 102, 24083, 125953));
+    EXPECT_FALSE(first.Current(501, 101, 24083, 125948));
+    EXPECT_FALSE(first.Current(501, 101, 24082, 1971381));
+    first = {102, 24082, 1971381, 500, 40080};
+    EXPECT_TRUE(first.Current(501, 102, 24082, 1971381));
+    first = {103, 24083, 1971380, 500, 40080};
+    EXPECT_FALSE(first.Current(501, 103, 24083, 1971380));
+    EXPECT_TRUE(UkDrakeHall::FocusThreat(true, true, 250, 0));
+    EXPECT_FALSE(UkDrakeHall::FocusThreat(true, false, 250, 10));
+    EXPECT_FALSE(UkDrakeHall::FocusThreat(false, true, 250, 10));
+    EXPECT_FALSE(UkDrakeHall::FocusThreat(true, true, 250, 250));
+    EXPECT_FALSE(UkDrakeHall::FocusThreat(true, true, 0, 0));
+    EXPECT_FALSE(UkDrakeHall::FocusThreat(true, true, std::numeric_limits<float>::quiet_NaN(), 10));
 }
 
 TEST(PveDungeonGoalsTest, PostForgeHandlerChargesThrowStrikeAndWhiteWithoutDrakeAbilityCredit)

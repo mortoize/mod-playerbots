@@ -236,7 +236,9 @@ bool ConflictingClassGuardian(PlayerbotAI& ai, std::uint32_t spell)
         !roster->Authority->load(std::memory_order_acquire))
         return true;
 
-    if (ReceivesDivineGuardian(*bot, *roster))
+    // UnitAura::FillTargetMap applies 64205 to nearby party members even without 53530/70940.
+    // Yield only on this recipient. Another subgroup can still use its own redirect.
+    if (bot->HasAura(64205) || ReceivesDivineGuardian(*bot, *roster))
         return true;
 
     for (auto const& task : ledger->Snapshot())

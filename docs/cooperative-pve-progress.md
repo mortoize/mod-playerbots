@@ -1,10 +1,10 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2026-12-31 01:43 UTC
+Frissítve 2026-12-31 02:01 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1458 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 30 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1467 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 53 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 34 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -271,6 +271,16 @@ Az útvonalnapló külön mutatja a túl rövid aurát, az elavult mérést, az 
 A falhoz érkezés vizsgálata minden további lökést az előző ütközés helyéről indít. Hat lökésnél öt sávon összesen harminc vetítés kell a teljes út elfogadásához. Az első két érkezés önmagában kevés.
 
 A 40,08 másodperces próbában ugyanazon a felszerelés nélküli harcoson a nyers 536 288 helyett 440 125 a korrigált terhelés. A szerver találati táblája, a képességek kritikus esélye és a fizikai dobás páncélcsökkentése külön számít. Az érték továbbra is mindkét ellenfelet a teljes időszakra számolja. A próba nem bizonyítja, hogy egy felszerelt csapat megnyeri a harcot.
+
+## Emberi Divine Sacrifice és a kohó déli sarka
+
+A tehetség nélküli emberi Divine Sacrifice aktív hatása mellett az érintett paladinbot visszatartotta saját képességét. A másik alcsoportban a szerver engedélyezte a használatot. Az emberi aura megmaradt, az érintett bot manája és képességének újratöltése változatlan volt.
+
+A legutóbbi lezárt ötfős futásban a bejárat után három harcban négy ellenfél esett el. Az első pár mindkét tagja szerepelt az utolsó előrejelzésben. A tank legalacsonyabb mintavett életereje 91,22% volt. A következő munkásra nem volt rálátás. A 150 másodpercig mozdulatlan csapat próbáját megszakítottuk. A javítás a déli sarokban 5 yardra hozza fel a lemaradókat. A két különböző kiindulópontról a szerver útvonala távolodik a munkástól. A pap képességkezdését, elindulását és a tankra érkező tényleges gyógyulást most már külön lehet vizsgálni.
+
+A sárkánypárnál a felszerelt próbatank páncélja 20 586, védekezése 524 volt. A 40,08 másodperces korrigált becslés 100 504 sebzés, ezen belül a normál közelharci ütések 58 362-t tesznek ki. A mintavett iránnyal és védekezéssel súlyozva az összeg 86 113. A súlyozás csak mérés. A három mágus célpontválasztása a tankon lévő első ellenfelet részesítheti előnyben. A tényleges páros harcot még igazolni kell.
+
+Az RDF nyitóharcának külön erőforrás-mérése a tank képességeit, a közös dühköltséget, a három mágus és az első közvetlen gyógyítás fedezetét figyeli. Ez nem igazol teljes példányt.
 
 ## Ötfős és raidcsapatok
 

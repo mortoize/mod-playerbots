@@ -8656,6 +8656,106 @@
         "tests/PveDungeonGoalsTest.cpp"
       ],
       "behavior": "Track successive collision endpoints per lane. Resolve melee, direct spell and periodic critical eligibility separately and apply armor per physical throw."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK drake observed white table and cast time allowance",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/AI/SmartScripts/SmartScript.cpp",
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/Spells/SpellInfo.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkDrakeDamage.h",
+        "src/Mgr/Pve/PveUkDrakeDamage.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "tests/PveDungeonGoalsTest.cpp"
+      ],
+      "behavior": "Measure white outcome probabilities at the current facing in tests only. Require verified SmartAI timers before excluding a range throw which cannot complete."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK priest cast timing at the recipient",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/SpellInfo.h",
+        "src/server/game/Entities/Object/ObjectGuid.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Server/Protocol/Opcodes.h"
+      ],
+      "destinations": [
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/combat_packets.py",
+        "scripts/native_pve/forge_attempts.py",
+        "scripts/native_pve/tests/test_combat_packets.py",
+        "scripts/native_pve/tests/test_forge_attempts.py"
+      ],
+      "behavior": "Separate packet timestamps of priest cast start, launch and observed healing on the tank in private integration tests."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Party-level Divine Sacrifice overlap",
+      "paths": [
+        "src/server/game/Spells/Auras/SpellAuras.cpp",
+        "src/server/game/Grids/Notifiers/GridNotifiers.h",
+        "src/server/game/Groups/Group.cpp",
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/scripts/Spells/spell_paladin.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "An active human party redirect prevents a second class cast by its recipient, including when there is no Divine Guardian aura."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK claimed pair target and separate resource probe",
+      "paths": [
+        "src/server/game/Combat/ThreatManager.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Spells/SpellInfo.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveEntranceMuster.h",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "src/Ai/Base/Value/DpsTargetValue.cpp",
+        "src/Ai/Dungeon/UK/UKDrakeHall.h",
+        "src/Mgr/Pve/PveCandidateDiscovery.h",
+        "src/Mgr/Pve/PveRandomCoverage.cpp",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "tests/PveFormationPlannerTest.cpp",
+        "tests/PveDungeonGoalsTest.cpp"
+      ],
+      "behavior": "For an owned two-enemy contact use the original tank threat and live enemy when ranking existing DPS targets. Record initial UK resource costs separately from whole-instance coverage."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK first forge southern approach and equipped receiving fixture",
+      "paths": [
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/item_template.sql",
+        "src/server/game/Entities/Player/Player.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkForgeBudget.h",
+        "tests/PveOrderedPackGoalsTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Replay the observed blind approach of the first forge and the World test warrior equipment. Request a closer regroup while retaining all existing movement checks."
     }
   ],
   "external_modules_added": [],

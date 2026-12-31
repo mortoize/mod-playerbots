@@ -414,11 +414,11 @@ public:
         }
     }
     void SetFixtureRaid(bool raid) { m_groupType = raid ? GROUPTYPE_RAID : GROUPTYPE_NORMAL; }
-    void SetFixtureRaidSubgroups()
+    void SetFixtureRaidSubgroups(bool splitAfterThird = false)
     {
         std::size_t index = 0;
         for (auto& member : m_memberSlots)
-            member.group = static_cast<std::uint8_t>(index++ / 5);
+            member.group = static_cast<std::uint8_t>(index++ / (splitAfterThird ? 3 : 5));
     }
 };
 
@@ -4718,6 +4718,30 @@ protected:
                 }
                 EXPECT_GE(cursor[0], 268.0f);
             }
+            // World south corner: a priest and two mages remained inside the
+            // planning margin of 125899 while the tank had no sight on it.
+            {
+                std::array lead{266.019f, -55.958f, 24.6786f};
+                std::array hidden{268.927f, -73.4635f, 24.7641f};
+                unsigned closed = 0;
+                for (auto start :
+                     {std::array{261.073f, -60.7552f, 24.6786f}, std::array{261.167f, -60.6336f, 24.6786f}})
+                {
+                    _player->Relocate(start[0], start[1], start[2], 0);
+                    ASSERT_TRUE(PveFirstForgeCorner(lead, distance(start, lead), distance(lead, master),
+                                                    distance(start, master)));
+                    auto leg = ObservePveLivingRouteStep(*_player, lead);
+                    ASSERT_TRUE(leg);
+                    EXPECT_LE(leg->Length, 6.0f);
+                    EXPECT_GT(leg->Length, 1.0f);
+                    EXPECT_LT(distance(leg->Destination, lead), 5.0f);
+                    EXPECT_GT(distance(leg->Destination, hidden), distance(start, hidden));
+                    if (PveForgeOutwardRegroup(hidden, 10, start, leg->Points))
+                        ++closed;
+                }
+                EXPECT_EQ(closed, 2u);
+                RecordProperty("native_uk_south_corner_exits", closed);
+            }
             // Observed after 125894 died with worker 125895 hidden behind the corner.
             std::array tank{257.089f, -40.6014f, 24.6786f}, worker{254.023f, -27.6519f, 24.7646f};
             _player->Relocate(tank[0], tank[1], tank[2], 0);
@@ -8181,6 +8205,19 @@ protected:
                 RecordProperty("native_uk_40080_drake_incoming", std::to_string(*PveUkRageIncoming(*dragon)));
                 RecordProperty("native_uk_40080_handler_incoming", std::to_string(*PveUkHandlerIncoming(*keeper)));
                 auto dragonCorrection = ObservePveUkPressureCorrection(*drake, *_player, *dragon);
+                // At the second range completion only the corrected count changes.
+                auto beforeThrow = ObservePveUkDrakeStage(*handler, *_player, 1, 4299, true);
+                auto atThrow = ObservePveUkDrakeStage(*handler, *_player, 1, 4300, true);
+                ASSERT_TRUE(beforeThrow && atThrow);
+                ASSERT_EQ(beforeThrow->Events.Throws, 3u);
+                ASSERT_EQ(atThrow->Events.Throws, 3u);
+                ASSERT_EQ(PveUkHandlerIncoming(*beforeThrow), PveUkHandlerIncoming(*atThrow));
+                auto early = ObservePveUkPressureCorrection(*handler, *_player, *beforeThrow);
+                auto due = ObservePveUkPressureCorrection(*handler, *_player, *atThrow);
+                EXPECT_GT(early, due);
+                EXPECT_LE(early - due, 2.0 * atThrow->ThrowStage / atThrow->Events.Throws);
+                EXPECT_EQ(keeper->Events.Throws, 19u);
+                RecordProperty("native_uk_handler_corrected_throw_delta", std::to_string(early - due));
                 auto keeperCorrection = ObservePveUkPressureCorrection(*handler, *_player, *keeper);
                 EXPECT_GE(dragonCorrection, dragon->RendBase);
                 EXPECT_GT(keeperCorrection, 0.0);
@@ -8189,6 +8226,22 @@ protected:
                 auto corrected = *mixed - dragonCorrection - keeperCorrection;
                 EXPECT_GT(corrected, 0.0);
                 EXPECT_LT(corrected, *mixed);
+                auto dragonTable = ObservePveUkWhiteTable(*drake, *_player, *dragon);
+                auto keeperTable = ObservePveUkWhiteTable(*handler, *_player, *keeper);
+                ASSERT_TRUE(dragonTable && keeperTable);
+                EXPECT_FALSE(ObservePveUkWhiteTable(*handler, *_player, *dragon));
+                EXPECT_FALSE(ObservePveUkWhiteTable(*drake, *_player, *keeper));
+                for (auto const& table : {*dragonTable, *keeperTable})
+                {
+                    EXPECT_EQ(table.Miss + table.Dodge + table.Parry + table.Block + table.Crit + table.Normal,
+                              PveUkWhiteTable::Rolls);
+                    EXPECT_LE(table.WeightedWhite, table.AdjustedWhite);
+                }
+                double remainder = corrected - dragonTable->AdjustedWhite - keeperTable->AdjustedWhite;
+                EXPECT_GT(remainder, 0.0);
+                double weighted = remainder + dragonTable->WeightedWhite + keeperTable->WeightedWhite;
+                EXPECT_LE(weighted, corrected);
+                RecordProperty("native_uk_40080_weighted", std::to_string(weighted));
                 RecordProperty("native_uk_40080_adjusted", std::to_string(corrected));
                 RecordProperty("native_uk_40080_both_incoming", std::to_string(*mixed));
             }
@@ -8258,6 +8311,51 @@ protected:
                 EXPECT_FALSE(IsPveUkRageTargetVerified());
             else
                 EXPECT_TRUE(IsPveUkRageTargetVerified());
+            sObjectMgr->LoadItemTemplates();
+            // Replay the sixteen warrior items from the five-player native World fixture.
+            // No talent, enchantment or party buff equivalence is assumed.
+            _player->SetSkill(SKILL_CLOTH, 0, 1, 1);
+            _player->SetSkill(SKILL_DEFENSE, 1, 400, 400);
+            _player->SetSkill(SKILL_SWORDS, 1, 400, 400);
+            _player->SetSkill(SKILL_PLATE_MAIL, 0, 1, 1);
+            _player->SetSkill(SKILL_SHIELD, 0, 1, 1);
+            _player->UpdateDefenseBonusesMod();
+            constexpr std::array<std::uint32_t, 17> kit{41387, 40679, 34389, 0,     39611, 37379, 43500, 37618, 37620,
+                                                        39622, 34213, 37186, 37220, 36993, 43565, 37401, 42508};
+            for (std::uint8_t slot = 0; slot < kit.size(); ++slot)
+            {
+                if (!kit[slot])
+                    continue;
+                ASSERT_TRUE(sObjectMgr->GetItemTemplate(kit[slot])) << kit[slot];
+                std::uint16_t dest = 0;
+                ASSERT_EQ(_player->CanEquipNewItem(slot, dest, kit[slot], false), EQUIP_ERR_OK) << kit[slot];
+                ASSERT_TRUE(_player->EquipNewItem(dest, kit[slot], true)) << kit[slot];
+            }
+            ASSERT_TRUE(_player->UpdateAllStats());
+            _player->SetHealth(_player->GetMaxHealth());
+            _player->SetOrientation(_player->GetAngle(drake));
+            auto gearedDrake = ObservePveUkDrakeStage(*drake, *_player, 1, 40080, true);
+            auto gearedHandler = ObservePveUkDrakeStage(*handler, *_player, 1, 40080, true);
+            ASSERT_TRUE(gearedDrake && gearedHandler);
+            auto sum = PveUkMixedIncoming(*gearedDrake, *gearedHandler);
+            ASSERT_TRUE(sum);
+            auto geared = *sum - ObservePveUkPressureCorrection(*drake, *_player, *gearedDrake) -
+                          ObservePveUkPressureCorrection(*handler, *_player, *gearedHandler);
+            auto dt = ObservePveUkWhiteTable(*drake, *_player, *gearedDrake);
+            auto ht = ObservePveUkWhiteTable(*handler, *_player, *gearedHandler);
+            ASSERT_TRUE(dt && ht);
+            EXPECT_LT(gearedDrake->ArmoredWhiteMaximum, stage->ArmoredWhiteMaximum);
+            EXPECT_LT(gearedHandler->ArmoredWhiteMaximum, handlerStage->ArmoredWhiteMaximum);
+            auto white = dt->AdjustedWhite + ht->AdjustedWhite;
+            EXPECT_GT(geared, white);
+            RecordProperty("native_uk_kit_armor", int(_player->GetArmor()));
+            RecordProperty("native_uk_kit_defense", int(_player->GetDefenseSkillValue()));
+            RecordProperty("native_uk_kit_pressure", std::to_string(geared));
+            RecordProperty("native_uk_kit_white", std::to_string(white));
+            RecordProperty("native_uk_kit_weighted",
+                           std::to_string(geared - white + dt->WeightedWhite + ht->WeightedWhite));
+            RecordProperty("native_uk_kit_breath", std::to_string(gearedDrake->FireStage));
+            RecordProperty("native_uk_kit_rend", std::to_string(gearedDrake->RendBase));
         }
         else if (difficulty != DUNGEON_DIFFICULTY_NORMAL)
             EXPECT_FALSE(IsPveUkDrakeDamageSource(*drake, 1));
@@ -15842,6 +15940,61 @@ TEST_F(PveNativeEncounterDatabaseTest, AssignedDivineGuardianCleansItsRedirectWi
 TEST_F(PveNativeEncounterDatabaseTest, AssignedNativeDivineSacrificeKeepsItsDamageRedirect)
 {
     CheckNativeDivineSacrifice(true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHumanDivineSacrificeBlocksOnlyCoveredClassRedirect)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+    _supportGroup->SetFixtureRaid(true);
+    _supportGroup->SetFixtureRaidSubgroups(true);
+    for (std::size_t i = 0; i < _supportPlayers.size(); ++i)
+    {
+        auto* p = _supportPlayers[i];
+        p->SetGroup(nullptr);
+        p->SetGroup(_supportGroup.get(), static_cast<std::int8_t>(i / 3));
+        if (p->HasSpell(16190))
+            p->removeSpell(16190, SPEC_MASK_ALL, false);
+        p->SetByteValue(UNIT_FIELD_BYTES_0, 0, RACE_HUMAN);
+        p->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PALADIN);
+        p->setPowerType(POWER_MANA);
+        p->SetMaxPower(POWER_MANA, 100000);
+        p->SetPower(POWER_MANA, 100000);
+        ASSERT_TRUE(p->addSpell(64205, SPEC_MASK_ALL, true));
+        ASSERT_EQ(KnownSupportSpell(*p, AbilityFamily::DivineGuardian), 0u);
+    }
+
+    ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+    GroupSupportMgr::Instance().UpdateMap(_map.get());
+    auto& local = *_supportAis.front();
+    auto& other = *_supportAis.back();
+    auto* covered = local.GetBot();
+    auto* separate = other.GetBot();
+    ASSERT_EQ(_player->GetSession()->GetSessionOrigin(), SessionOrigin::HumanClient);
+    ASSERT_TRUE(_player->IsInPartyWith(covered));
+    ASSERT_FALSE(_player->IsInPartyWith(separate));
+    ASSERT_TRUE(_player->IsInRaidWith(separate));
+    ASSERT_TRUE(_player->IsWithinDistInMap(separate, 5.0f));
+    ASSERT_TRUE(local.GetSupportState().Reservations());
+    ASSERT_TRUE(other.GetSupportState().Reservations());
+    ASSERT_TRUE(SupportExecutionPolicy::AllowSpell(local, 64205, covered));
+    ASSERT_TRUE(SupportExecutionPolicy::AllowSpell(other, 64205, separate));
+    auto const mana = covered->GetPower(POWER_MANA);
+
+    ASSERT_EQ(_player->CastSpell(_player, 64205, TRIGGERED_NONE), SPELL_CAST_OK);
+    ASSERT_TRUE(covered->HasAura(64205, _player->GetGUID()));
+    ASSERT_FALSE(covered->HasAura(70940));
+    ASSERT_FALSE(separate->HasAura(64205));
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(local, 64205, covered));
+    EXPECT_FALSE(local.CastSpell(64205, covered));
+    sPlayerbotAIConfig.GroupSupportEnabled = false;
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(local, 64205, covered));
+    sPlayerbotAIConfig.GroupSupportEnabled = true;
+    EXPECT_EQ(covered->GetPower(POWER_MANA), mana);
+    EXPECT_FALSE(covered->GetSpellHistory()->HasCooldown(64205));
+    EXPECT_FALSE(covered->HasAura(64205, covered->GetGUID()));
+    EXPECT_TRUE(covered->HasAura(64205, _player->GetGUID()));
+    EXPECT_TRUE(_player->HasAura(64205, _player->GetGUID()));
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(other, 64205, separate));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, UnassignedNativeDivineSacrificeKeepsItsDamageRedirect)

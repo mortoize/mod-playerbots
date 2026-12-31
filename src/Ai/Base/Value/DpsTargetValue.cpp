@@ -5,8 +5,13 @@
  */
 
 #include "DpsTargetValue.h"
+
+#include <algorithm>
+
+#include "AttackersValue.h"
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
+#include "PveEntranceMuster.h"
 #include "Strategy.h"
 
 class FindMaxThreatGapTargetStrategy : public FindTargetStrategy
@@ -270,12 +275,37 @@ protected:
     float targetExpectedLifeTime;
 };
 
+namespace
+{
+// Keep RTI, skull, manual targets, CC and all strategy exclusions above the
+// default health/lifetime heuristic. This preference cannot introduce a new attacker.
+Unit* DrakeFocus(PlayerbotAI* botAI, GuidSet const& exclusions)
+{
+    auto* player = botAI->GetBot();
+    auto* group = player ? player->GetGroup() : nullptr;
+    if (!group || player->GetMapId() != 574 || player->getClass() != CLASS_MAGE || group->GetTargetIcon(7))
+        return nullptr;
+    auto* focus = PlayerbotPve::CurrentPveDrakeFocus(*botAI);
+    if (!focus || exclusions.contains(focus->GetGUID()) || group->GetTargetIcon(4) == focus->GetGUID() ||
+        !AttackersValue::IsValidTarget(focus, player))
+        return nullptr;
+    auto* context = botAI->GetAiObjectContext();
+    if (!context->GetValue<GuidVector>("prioritized targets")->Get().empty() ||
+        context->GetValue<Unit*>("rti cc target")->Get() == focus)
+        return nullptr;
+    auto attackers = context->GetValue<GuidVector>("attackers")->Get();
+    return std::find(attackers.begin(), attackers.end(), focus->GetGUID()) != attackers.end() ? focus : nullptr;
+}
+}  // namespace
+
 Unit* DpsTargetValue::Calculate()
 {
     GuidSet const exclusions = GatherStrategyTargetExclusions(botAI, TargetValueExclusionType::DpsTarget);
     Unit* rti = RtiTargetValue::Calculate();
     if (rti && exclusions.find(rti->GetGUID()) == exclusions.end())
         return rti;
+    if (auto* preferred = DrakeFocus(botAI, exclusions))
+        return preferred;
 
     float dps = AI_VALUE(float, "estimated group dps");
 
@@ -326,6 +356,8 @@ Unit* DpsAoeTargetValue::Calculate()
     Unit* rti = RtiTargetValue::Calculate();
     if (rti && exclusions.find(rti->GetGUID()) == exclusions.end())
         return rti;
+    if (auto* preferred = DrakeFocus(botAI, exclusions))
+        return preferred;
 
     FindMaxHpTargetStrategy strategy(botAI);
     return TargetValue::FindTarget(&strategy, exclusions);

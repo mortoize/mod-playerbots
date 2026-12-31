@@ -10,6 +10,30 @@ spec.loader.exec_module(wire)
 
 
 class CombatPacketWireTest(unittest.TestCase):
+    def test_priest_start_item_caster_and_explicit_unit(self):
+        payload = bytes.fromhex('8101ff0102') + struct.pack('<BIIiI', 0, 48071, 16, 1290, 2) + bytes.fromhex('0101')
+        event = wire.decode_packet(0x131, payload)
+        self.assertEqual((event['kind'], event['source'], event['target']), ('spell_start', 2, 1))
+        self.assertEqual(event['item_or_caster'], 0xff00000000000001)
+        self.assertEqual((event['spell'], event['timer_ms'], event['sequence']), (48071, 1290, 0))
+        for size in range(len(payload)):
+            with self.assertRaises(ValueError):
+                wire.decode_packet(0x131, payload[:size])
+
+    def test_priest_go_full_guids_reflect_and_no_assumed_target(self):
+        prefix = bytes.fromhex('01020102') + struct.pack('<BIII', 1, 48071, 0, 0xffffffff)
+        targets = struct.pack('<BQBQBBQB', 1, 0xff00000000000001, 2, 9, 11, 3, 10, 7)
+        payload = prefix + targets + struct.pack('<I', 0)
+        event = wire.decode_packet(0x132, payload)
+        self.assertEqual((event['kind'], event['source'], event['target']), ('spell_go', 2, 0))
+        self.assertEqual(event['hit_guids'], [0xff00000000000001])
+        self.assertEqual(event['misses'], [dict(target=9, reason=11, reflected=3),
+                                           dict(target=10, reason=7, reflected=None)])
+        self.assertNotIn('effective', event)
+        for size in range(len(payload)):
+            with self.assertRaises(ValueError):
+                wire.decode_packet(0x132, payload[:size])
+
     def test_native_spell_damage_keeps_high_guid_bytes_and_absorb_separate(self):
         # Packed GUID ff..01 (mask81) and player81 (mask01), then original native fields.
         payload = bytes.fromhex('8101ff0151') + struct.pack('<IIIBIIBBIIB', 59736, 2017, 0, 32, 99, 17, 0, 0, 0, 0, 0)
