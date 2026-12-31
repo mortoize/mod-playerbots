@@ -564,6 +564,8 @@ public:
         bool Processed;
         bool Triggered;
     };
+    static inline unsigned WarderBoltPrepares = 0;
+    static inline bool WarderBoltCritical = false;
     static inline std::vector<ThrowLaunch> WarderSlams;
     static inline std::vector<ThrowLaunch> WarderBolts;
     static inline std::vector<ThrowLaunch> WarderLaunches;
@@ -681,6 +683,8 @@ public:
 
     void OnSpellPrepare(Spell* spell, Unit*, SpellInfo const*) override
     {
+        if (spell && spell->GetSpellInfo()->Id == 42842 && spell->GetCaster() && spell->GetCaster()->GetMapId() == 249)
+            ++WarderBoltPrepares;
         Forward(spell, EnemyCastLifecycle::Prepared);
     }
     void OnSpellCast(Spell* spell, Unit*, SpellInfo const*, bool) override
@@ -709,6 +713,8 @@ public:
             for (auto const& hit : *spell->GetUniqueTargetInfo())
                 WarderBolts.push_back({spell->GetCaster()->GetGUID(), hit.targetGUID, hit.missCondition, hit.timeDelay,
                                        hit.processed, spell->IsTriggered()});
+            if (spell->GetUniqueTargetInfo()->size() == 1)
+                WarderBoltCritical = spell->GetUniqueTargetInfo()->front().crit;
             WarderBoltAccess::Watch(*spell);
         }
         CaptureTide(spell, nullptr, "execute");
@@ -1253,6 +1259,13 @@ public:
         {
             sSpellMgr->LoadSpellLinked();
             AddSC_generic_spell_scripts();
+        }
+        if (std::getenv("PLAYERBOTS_NATIVE_WARDER_BUDGETED"))
+        {
+            sSpellMgr->LoadSpellLinked();
+            auto const* linked = sSpellMgr->GetSpellLinked(33206 + SPELL_LINK_AURA);
+            ASSERT_TRUE(linked);
+            ASSERT_NE(std::find(linked->begin(), linked->end(), 44416), linked->end());
         }
         AddPlayerbotsPveHealObserverScript();
         AddPlayerbotsPveResurrectObserverScript();
@@ -1971,6 +1984,13 @@ protected:
             _supportPlayers.push_back(p);
             if (index == 1)
                 p->learnSpell(PveHeroicThrow, false);
+            else if (index == 2 && difficulty && std::getenv("PLAYERBOTS_NATIVE_WARDER_BUDGETED"))
+            {
+                ASSERT_EQ(p->getClass(), CLASS_PRIEST);
+                if (!p->HasActiveSpell(33206))
+                    ASSERT_TRUE(p->addSpell(33206, SPEC_MASK_ALL, true));
+                ASSERT_TRUE(p->HasActiveSpell(33206));
+            }
             else if (p->getClass() == CLASS_MAGE)
             {
                 if (!p->HasActiveSpell(42842))
@@ -2215,6 +2235,10 @@ protected:
         ASSERT_TRUE(mage->HasActiveSpell(bolt->Id));
         ASSERT_TRUE(WarderBoltGeometry(*mage, enemy, 0, true));
         auto& ledger = enemy.GetThreatMgr();
+        NativeEncounterCastHook::WarderBoltPrepares = 0;
+        NativeEncounterCastHook::WarderBoltCritical = false;
+        NativeEncounterCastHook::WarderBolts.clear();
+        WarderBoltImpact::Impacts.clear();
         auto const initial = ledger.GetThreat(tank);
         ASSERT_FLOAT_EQ(ledger.GetThreat(mage), 0.0f);
         ASSERT_FALSE(HasWarderBoltBudget(*mage, enemy, bolt->Id));
@@ -2318,6 +2342,143 @@ protected:
         RecordProperty("native_warder_slam_budget_limit", std::to_string(limit));
         EXPECT_LE(before, limit);
         EXPECT_EQ(allowed, after > limit);
+        if (std::getenv("PLAYERBOTS_NATIVE_WARDER_BUDGETED"))
+            ASSERT_NO_FATAL_FAILURE(CheckBudgetedWarderBolt(enemy, advance, allowed, limit, flat));
+    }
+
+    void CheckBudgetedWarderBolt(Creature& enemy, std::function<void()> const& advance, bool slamAllowed, float limit,
+                                 std::uint32_t flat)
+    {
+        auto* tank = _supportPlayers.front();
+        auto* mage = _supportPlayers.back();
+        auto* priest = _supportPlayers.at(2);
+        auto& ledger = enemy.GetThreatMgr();
+        auto& launches = NativeEncounterCastHook::WarderBolts;
+        auto& impacts = WarderBoltImpact::Impacts;
+        auto const mana = mage->GetPower(POWER_MANA);
+        ASSERT_EQ(NativeEncounterCastHook::WarderBoltPrepares, 0u);
+        ASSERT_TRUE(launches.empty() && impacts.empty());
+        ASSERT_FALSE(mage->GetCurrentSpell(CURRENT_GENERIC_SPELL));
+
+        // In the 25-player trial, Pierce Armor, a melee swing and Flame Lash can overlap
+        // the three-second cast. Use a real priest cast, then observe threat again.
+        bool shield = slamAllowed && _supportPlayers.size() == 25;
+        if (shield)
+        {
+            ASSERT_TRUE(priest->HasActiveSpell(33206));
+            ASSERT_TRUE(priest->IsAlive() && priest->IsWithinLOSInMap(tank));
+            ASSERT_FALSE(tank->HasAura(33206));
+            auto result = priest->CastSpell(tank, 33206, TRIGGERED_NONE);
+            ASSERT_EQ(static_cast<unsigned>(result), static_cast<unsigned>(SPELL_CAST_OK));
+            for (unsigned tick = 0; tick < 10 && !tank->HasAura(33206, priest->GetGUID()); ++tick)
+                advance();
+            ASSERT_TRUE(tank->HasAura(33206, priest->GetGUID()));
+            ASSERT_TRUE(priest->GetSpellHistory()->HasCooldown(33206));
+            ledger.Update(ThreatManager::THREAT_UPDATE_INTERVAL);
+        }
+        RecordProperty("native_warder_safe_ps", shield ? 1 : 0);
+        auto const budget = HasWarderBoltBudget(*mage, enemy, 42842);
+        auto const tankThreat = ledger.GetThreat(tank);
+        RecordProperty("native_warder_safe_tank_start", std::to_string(tankThreat));
+        RecordProperty("native_warder_safe_tank_hp_start", static_cast<int>(tank->GetHealth()));
+        RecordProperty("native_warder_safe_budget", budget ? 1 : 0);
+        ASSERT_TRUE(tank->IsAlive() && mage->IsAlive() && enemy.IsAlive() && !enemy.IsEvadingAttacks());
+        ASSERT_EQ(enemy.GetVictim(), tank);
+        ASSERT_EQ(ledger.GetLastVictim(), tank);
+        ASSERT_FLOAT_EQ(ledger.GetThreat(mage), 0.0f);
+        ASSERT_EQ(budget, tankThreat > limit);
+        if (!slamAllowed || !budget)
+        {
+            RecordProperty("native_warder_safe_attempts", 0);
+            EXPECT_EQ(NativeEncounterCastHook::WarderBoltPrepares, 0u);
+            EXPECT_TRUE(launches.empty() && impacts.empty());
+            EXPECT_EQ(mage->GetPower(POWER_MANA), mana);
+            EXPECT_FALSE(mage->GetCurrentSpell(CURRENT_GENERIC_SPELL));
+            return;
+        }
+
+        // Test the budget only. This fixture has no autonomous raid or movement authority.
+        ASSERT_TRUE(WarderBoltGeometry(*mage, enemy, 0, true));
+        ASSERT_TRUE(mage->HasActiveSpell(42842));
+        ASSERT_TRUE(HasWarderBoltBudget(*mage, enemy, 42842));
+        RecordProperty("native_warder_safe_attempts", 1);
+        auto result = mage->CastSpell(&enemy, 42842, TRIGGERED_NONE);
+        ASSERT_EQ(static_cast<unsigned>(result), static_cast<unsigned>(SPELL_CAST_OK));
+        ASSERT_EQ(NativeEncounterCastHook::WarderBoltPrepares, 1u);
+        unsigned elapsed = 0;
+        auto minimumHealth = tank->GetHealth();
+        auto tick = [&]
+        {
+            advance();
+            elapsed += 25;
+            minimumHealth = std::min(minimumHealth, tank->GetHealth());
+            ASSERT_TRUE(tank->IsAlive() && mage->IsAlive() && !enemy.IsEvadingAttacks()) << elapsed;
+            ASSERT_TRUE(enemy.IsInCombatWith(tank));
+            ASSERT_EQ(ledger.GetLastVictim(), tank) << elapsed;
+            ASSERT_EQ(enemy.GetVictim(), tank) << elapsed;
+            if (shield)
+                ASSERT_TRUE(tank->HasAura(33206, priest->GetGUID())) << elapsed;
+        };
+        while (elapsed < 6000 && launches.empty())
+            ASSERT_NO_FATAL_FAILURE(tick());
+        ASSERT_EQ(launches.size(), 1u);
+        auto const launch = launches.front();
+        ASSERT_EQ(launch.Caster, mage->GetGUID());
+        ASSERT_EQ(launch.Recipient, enemy.GetGUID());
+        ASSERT_FALSE(launch.Triggered || launch.Processed);
+        ASSERT_TRUE(impacts.empty());
+        ASSERT_GT(launch.Delay, 0u);
+        ASSERT_LT(launch.Delay, 3000u);
+        ASSERT_LT(mage->GetPower(POWER_MANA), mana);
+        RecordProperty("native_warder_safe_mana_cost", static_cast<int>(mana - mage->GetPower(POWER_MANA)));
+        RecordProperty("native_warder_safe_cast_ms", static_cast<int>(elapsed));
+        RecordProperty("native_warder_safe_roll", static_cast<int>(launch.Roll));
+        RecordProperty("native_warder_safe_crit", NativeEncounterCastHook::WarderBoltCritical ? 1 : 0);
+        auto const castTime = elapsed;
+        while (elapsed - castTime < launch.Delay + 150 && impacts.empty())
+            ASSERT_NO_FATAL_FAILURE(tick());
+        ASSERT_EQ(impacts.size(), 1u);
+        auto const& impact = impacts.front();
+        ASSERT_EQ(impact.Roll, launch.Roll);
+        ASSERT_EQ(impact.Target, enemy.GetGUID());
+        ASSERT_EQ(impact.Caster, mage->GetGUID());
+        ASSERT_EQ(impact.Victim, tank->GetGUID());
+        ASSERT_GE(impact.Health, enemy.GetHealth());
+        auto const damage = impact.Health - enemy.GetHealth();
+        RecordProperty("native_warder_safe_flight_ms", static_cast<int>(elapsed - castTime));
+        RecordProperty("native_warder_safe_damage", static_cast<int>(damage));
+        RecordProperty("native_warder_safe_impact_threat", std::to_string(impact.Threat));
+
+        ledger.Update(ThreatManager::THREAT_UPDATE_INTERVAL);
+        ASSERT_NO_FATAL_FAILURE(tick());
+        auto const mageThreat = ledger.GetThreat(mage);
+        auto const finalTank = ledger.GetThreat(tank);
+        ASSERT_TRUE(std::isfinite(mageThreat) && std::isfinite(finalTank));
+        RecordProperty("native_warder_safe_mage_threat", std::to_string(mageThreat));
+        RecordProperty("native_warder_safe_tank_threat", std::to_string(finalTank));
+        RecordProperty("native_warder_safe_tank_hp_min", static_cast<int>(minimumHealth));
+        RecordProperty("native_warder_safe_victim", std::to_string(ledger.GetLastVictim()->GetGUID().GetRawValue()));
+        RecordProperty("native_warder_safe_next_budget", HasWarderBoltBudget(*mage, enemy, 42842) ? 1 : 0);
+        ASSERT_LE(mageThreat, limit);
+        ASSERT_LT(mageThreat, finalTank);
+        if (launch.Roll == SPELL_MISS_NONE)
+        {
+            EXPECT_GT(damage, 0u);
+            EXPECT_NEAR(mageThreat, static_cast<float>(damage + flat), 0.5f);
+            EXPECT_TRUE(enemy.IsInCombatWith(mage));
+        }
+        else
+        {
+            EXPECT_TRUE(launch.Roll == SPELL_MISS_MISS || launch.Roll == SPELL_MISS_RESIST ||
+                        launch.Roll == SPELL_MISS_IMMUNE || launch.Roll == SPELL_MISS_IMMUNE2 ||
+                        launch.Roll == SPELL_MISS_DEFLECT);
+            EXPECT_EQ(damage, 0u);
+            EXPECT_FLOAT_EQ(mageThreat, 0.0f);
+        }
+        EXPECT_EQ(NativeEncounterCastHook::WarderBoltPrepares, 1u);
+        EXPECT_EQ(launches.size(), 1u);
+        EXPECT_EQ(impacts.size(), 1u);
+        EXPECT_TRUE(tank->GetSpellHistory()->HasCooldown(PveHeroicThrow));
     }
 
     void CheckWarderRaidBolt(Creature& enemy, std::function<void()> const& advance)
@@ -4487,7 +4648,7 @@ protected:
                 return _map->isInLineOfSight(a[0], a[1], a[2] + h, b[0], b[1], b[2] + h, _player->GetPhaseMask(),
                                              LINEOFSIGHT_ALL_CHECKS, VMAP::ModelIgnoreFlags::Nothing);
             };
-            auto replay = [&](auto positions, char const* property, unsigned expected)
+            auto replay = [&](auto positions, char const* property, unsigned expected, bool checkArch = false)
             {
                 unsigned steps = 0;
                 for (; steps < 12; ++steps)
@@ -4512,6 +4673,9 @@ protected:
                     ASSERT_LE(path->Length, 6);
                     ASSERT_GT(path->Length, 1);
                     ASSERT_LT(distance(path->Destination, positions[0]) + 0.25f, distance(start, positions[0]));
+                    if (checkArch)
+                        for (auto const& point : path->Points)
+                            ASSERT_TRUE(PveSecondForgeArch(6, point));
                     start = path->Destination;
                 }
                 for (auto const& a : positions)
@@ -4531,6 +4695,17 @@ protected:
                                          {376.057f, -37.6098f, 24.6481f},
                                          {372.262f, -39.89f, 24.6341f}}};
             ASSERT_NO_FATAL_FAILURE(replay(second, "native_uk_second_forge_regroup_steps", 2));
+            // Observed after 125905 died. One caster backed across the arch.
+            std::array<Point, 5> arch{{{377.623f, -26.8503f, 24.6786f},
+                                       {375.903f, -37.7199f, 24.6488f},
+                                       {375.903f, -37.7199f, 24.6488f},
+                                       {375.903f, -37.7199f, 24.6488f},
+                                       {370.951f, -48.4973f, 22.7549f}}};
+            ASSERT_GT(distance(arch[0], arch[4]), 16);
+            ASSERT_LT(distance(arch[0], arch[4]), 25);
+            for (auto pos : arch)
+                ASSERT_TRUE(PveSecondForgeArch(6, pos));
+            ASSERT_NO_FATAL_FAILURE(replay(arch, "native_uk_second_arch_regroup_steps", 0, true));
             // Five actual positions after the third original forge death.
             std::array<Point, 5> third{{{359.976f, 3.5047f, 24.6786f},
                                         {369.44f, 6.00585f, 24.6786f},

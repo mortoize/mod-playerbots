@@ -107,6 +107,19 @@ TEST(PveOrderedPackGoalsTest, RegroupRequiresSameIdleObstructionAndBacksOffAfter
     EXPECT_FALSE(probe.Due(9600, 4, 5, 0, "member-state-or-health", true));
 }
 
+TEST(PveOrderedPackGoalsTest, SecondArchSightRepairRequiresClearedMasterAndTheSameLanding)
+{
+    std::array pos{370.951f, -48.4973f, 22.7549f};
+    EXPECT_TRUE(PveSecondForgeArch(6, pos));
+    EXPECT_FALSE(PveSecondForgeArch(5, pos));
+    EXPECT_FALSE(PveSecondForgeArch(1, pos));
+    EXPECT_FALSE(PveSecondForgeArch(6, {370, -54, 24}));
+    EXPECT_FALSE(PveSecondForgeArch(6, {388, -30, 24}));
+    EXPECT_FALSE(PveSecondForgeArch(6, {375, -30, 26.1f}));
+    EXPECT_FALSE(PveSecondForgeArch(6, {375, -30, 22.49f}));
+    EXPECT_FALSE(PveSecondForgeArch(6, {375, -30, std::numeric_limits<float>::quiet_NaN()}));
+}
+
 TEST(PveOrderedPackGoalsTest, FirstForgeSidestepClosesOnTankWithoutCuttingTheCorner)
 {
     std::array start{245.772f, -38.0487f, 24.6786f}, tank{259.631f, -50.8263f, 24.6786f};

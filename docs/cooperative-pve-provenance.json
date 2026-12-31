@@ -8555,6 +8555,24 @@
         "scripts/native_pve/tests/test_forge_attempts.py"
       ],
       "behavior": "Compare actual shield slam threat and live frostbolt budget against native spell ranks and charge. Correlate priest and tank packet streams to the same tank pull, including healing thresholds and the current cast."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Cleared second workshop and warder authorized bolt comparison",
+      "paths": [
+        "data/sql/base/db_world/spell_linked_spell.sql",
+        "src/server/game/Combat/ThreatManager.cpp",
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkForgeBudget.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveOrderedPackGoalsTest.cpp"
+      ],
+      "behavior": "Restrict the second arch repair to its observed region and next ordered objective. Use original Pain Suppression links and a fresh threat test before the actual raid mage bolt."
     }
   ],
   "external_modules_added": [],

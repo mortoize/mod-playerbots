@@ -3866,13 +3866,20 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
                    std::hypot(point[0] - origin[0], point[1] - origin[1], point[2] - origin[2]) <= 300;
         };
         std::array<float, 3> rally{tank->GetPositionX(), tank->GetPositionY(), tank->GetPositionZ()};
+        bool const secondArch =
+            repair && PveSecondForgeArch(routeGoal, rally) &&
+            std::all_of(players.begin(), players.end(),
+                        [&](Player* p) {
+                            return p && PveSecondForgeArch(routeGoal,
+                                                           {p->GetPositionX(), p->GetPositionY(), p->GetPositionZ()});
+                        });
         std::array<bool, 5> occluded{};
         if (repair)
         {
             uint32 phases = tank->GetPhaseMask();
             for (auto* p : players)
             {
-                if (!p || !p->IsStopped() || p->GetExactDist(tank) > (postForge ? 25.0f : 16.0f) ||
+                if (!p || !p->IsStopped() || p->GetExactDist(tank) > ((postForge || secondArch) ? 25.0f : 16.0f) ||
                     !p->InSamePhase(tank) || !p->IsAlive() || p->IsInCombat() || p->GetVictim() || p->GetTransport() ||
                     p->GetVehicle() || p->IsBeingTeleported() || p->IsFlying() || p->IsInFlight())
                     return fail("regroup-party");
@@ -3920,6 +3927,8 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
                 if (step && step->Length > 1 && step->Length <= 6 && inside(step->Start) && inside(step->Destination) &&
                     (!postForge || (inLastForge(step->Start) && inLastForge(step->Destination) &&
                                     std::all_of(step->Points.begin(), step->Points.end(), inLastForge))) &&
+                    (!secondArch || std::all_of(step->Points.begin(), step->Points.end(),
+                                                [&](auto const& pos) { return PveSecondForgeArch(routeGoal, pos); })) &&
                     std::all_of(step->Points.begin(), step->Points.end(), inside) &&
                     tank->GetExactDist(step->Destination[0], step->Destination[1], step->Destination[2]) + 0.25f <
                         farthest &&

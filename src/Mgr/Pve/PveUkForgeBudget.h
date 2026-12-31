@@ -35,6 +35,14 @@ struct PveForgePullWindow
 // Noncombat regroup has no boss, contact, spell or pull semantics. It must
 // never become a shared destination for the other four actors.
 inline constexpr std::uint16_t PveForgeRegroupGoal = 8;
+// A ranged member can back away across the second arch during the pull.
+// Only the cleared second workshop permits the longer sight repair here.
+inline bool PveSecondForgeArch(std::uint16_t goal, std::array<float, 3> const& point)
+{
+    return goal == 6 && point[0] >= 365 && point[0] <= 387 && point[1] >= -53 && point[1] <= -20 && point[2] >= 22.5f &&
+           point[2] <= 26;
+}
+
 // A five-yard worker exit leaves seven yards of the shared twelve-yard
 // path budget. Close the formation before trying to round the first corner.
 inline bool PveFirstForgeCorner(std::array<float, 3> tank, float gap, float tankToGoal, float memberToGoal)
@@ -44,8 +52,8 @@ inline bool PveFirstForgeCorner(std::array<float, 3> tank, float gap, float tank
            memberToGoal > tankToGoal;
 }
 
-// If the direct approach clips a worker margin, try two short planar
-// alternatives. Neither grants movement without a native path and clearance.
+// If the direct approach clips a worker margin, try short planar
+// alternatives. None grants movement without a native path and clearance.
 inline constexpr std::array<float, 6> PveForgeOffsets{-1.0f, -2.0f, -3.0f, 1.0f, 2.0f, 3.0f};
 inline std::optional<std::array<float, 3>> PveForgeSideStep(std::array<float, 3> start, std::array<float, 3> tank,
                                                             unsigned side)
