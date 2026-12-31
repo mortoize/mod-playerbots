@@ -163,7 +163,9 @@
 #include "SupportExecutionPolicy.h"
 #include "SupportHealHealthStage.h"
 #include "SupportHealingPercent.h"
+#include "SupportMageDamageDoneStage.h"
 #include "SupportMageDamagePercent.h"
+#include "SupportMageDamageTakenStage.h"
 #include "TargetValue.h"
 #include "TemporarySummon.h"
 #include "ThreatHelpers.h"
@@ -562,6 +564,7 @@ public:
         bool Processed;
         bool Triggered;
     };
+    static inline std::vector<ThrowLaunch> WarderSlams;
     static inline std::vector<ThrowLaunch> WarderBolts;
     static inline std::vector<ThrowLaunch> WarderLaunches;
     static inline std::vector<GuardOutcome> GuardOutcomes;
@@ -695,6 +698,11 @@ public:
             for (auto const& hit : *spell->GetUniqueTargetInfo())
                 WarderLaunches.push_back({spell->GetCaster()->GetGUID(), hit.targetGUID, hit.missCondition,
                                           hit.timeDelay, hit.processed, spell->IsTriggered()});
+        if (spell && spell->GetSpellInfo()->Id == 47488 && spell->GetCaster() &&
+            spell->GetCaster()->GetMapId() == 249 && WarderSlams.size() < 4)
+            for (auto const& hit : *spell->GetUniqueTargetInfo())
+                WarderSlams.push_back({spell->GetCaster()->GetGUID(), hit.targetGUID, hit.missCondition, hit.timeDelay,
+                                       hit.processed, spell->IsTriggered()});
         if (spell && spell->GetSpellInfo()->Id == 42842 && spell->GetCaster() &&
             spell->GetCaster()->GetMapId() == 249 && WarderBolts.size() < 4)
         {
@@ -1018,6 +1026,16 @@ public:
             catalogSpells.insert(QueenSpells.begin(), QueenSpells.end());
         if (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_WARDERS"))
             catalogSpells.insert({57755, 20203, 68969, 18958, 69308, 15284, 12097});
+        if (std::getenv("PLAYERBOTS_NATIVE_WARDER_ROTATION"))
+        {
+            auto ranks = WorldDatabase.Query("SELECT spell_id FROM spell_ranks WHERE first_spell_id IN (116,23922)");
+            ASSERT_TRUE(ranks);
+            ASSERT_EQ(ranks->GetRowCount(), 24u);
+            do
+                catalogSpells.insert(ranks->Fetch()[0].Get<std::uint32_t>());
+            while (ranks->NextRow());
+            catalogSpells.insert({2687, 29131});
+        }
         if (std::getenv("PLAYERBOTS_NATIVE_WARDER_PARTY"))
             catalogSpells.insert({48063, 42842});
         // Original paired SpellDifficulty rows, including both modes. Indexing
@@ -1688,7 +1706,8 @@ protected:
         }
     }
 
-    void CheckOriginalOnyxiaWarders(std::uint8_t difficulty, bool approach = false, bool raid = false)
+    void CheckOriginalOnyxiaWarders(std::uint8_t difficulty, bool approach = false, bool raid = false,
+                                    bool rotation = false)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_ONYXIA_WARDERS"))
             GTEST_SKIP() << "Requires the isolated original Onyxia warder data";
@@ -1842,7 +1861,7 @@ protected:
 
         if (approach)
         {
-            ASSERT_NO_FATAL_FAILURE(CheckOriginalWarderThrow(scene, difficulty, raid));
+            ASSERT_NO_FATAL_FAILURE(CheckOriginalWarderThrow(scene, difficulty, raid, rotation));
             return;
         }
 
@@ -2175,6 +2194,132 @@ protected:
         RecordProperty("native_warder_tank_attack_power", std::to_string(tank.GetTotalAttackPowerValue(BASE_ATTACK)));
     }
 
+    void CheckWarderSlamBudget(Creature& enemy, std::function<void()> const& advance)
+    {
+        auto* tank = _supportPlayers.front();
+        auto* mage = _supportPlayers.back();
+        auto* bolt = sSpellMgr->GetSpellInfo(42842);
+        auto* slam = sSpellMgr->GetSpellInfo(47488);
+        auto* heal = sSpellMgr->GetSpellInfo(48063);
+        ASSERT_TRUE(bolt && slam && heal);
+        ASSERT_EQ(enemy.GetSpawnId(), 12550u);
+        ASSERT_EQ(enemy.GetEntry(), 12129u);
+        ASSERT_EQ(bolt->GetFirstRankSpell()->Id, 116u);
+        ASSERT_EQ(slam->GetFirstRankSpell()->Id, 23922u);
+        auto const* extra = sSpellMgr->GetSpellThreatEntry(slam->Id);
+        ASSERT_TRUE(extra);
+        ASSERT_EQ(extra->flatMod, 770u);
+        ASSERT_FLOAT_EQ(extra->pctMod, 1.0f);
+        ASSERT_FALSE(sSpellMgr->GetSpellThreatEntry(bolt->Id));
+        ASSERT_GT(tank->GetShieldBlockValue(), 0u);
+        ASSERT_TRUE(mage->HasActiveSpell(bolt->Id));
+        ASSERT_TRUE(WarderBoltGeometry(*mage, enemy, 0, true));
+        auto& ledger = enemy.GetThreatMgr();
+        auto const initial = ledger.GetThreat(tank);
+        ASSERT_FLOAT_EQ(ledger.GetThreat(mage), 0.0f);
+        ASSERT_FALSE(HasWarderBoltBudget(*mage, enemy, bolt->Id));
+        RecordProperty("native_warder_slam_after_throw", std::to_string(initial));
+        RecordProperty("native_warder_slam_budget_after_throw", 0);
+
+        // TankWarriorStrategy.cpp uses Bloodrage and Shield Slam. Let the original patrol
+        // close to melee, with normal elapsed time for SpellHistory and the player GCD.
+        if (tank->GetPower(POWER_RAGE) < slam->ManaCost)
+        {
+            auto rage = tank->CastSpell(tank, 2687, TRIGGERED_NONE);
+            ASSERT_EQ(static_cast<unsigned>(rage), static_cast<unsigned>(SPELL_CAST_OK));
+        }
+        auto ready = [&]
+        {
+            return enemy.IsInCombatWith(tank) && enemy.GetVictim() == tank && ledger.GetLastVictim() == tank &&
+                   tank->IsWithinMeleeRange(&enemy) && tank->IsWithinLOSInMap(&enemy) &&
+                   tank->GetPower(POWER_RAGE) >= slam->ManaCost && !tank->GetSpellHistory()->HasGlobalCooldown(slam);
+        };
+        unsigned waited = 0;
+        for (; waited < 5500 && !ready() && tank->IsAlive() && !enemy.IsEvadingAttacks(); waited += 25)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+            advance();
+        }
+        RecordProperty("native_warder_slam_melee_ms", static_cast<int>(waited));
+        RecordProperty("native_warder_slam_tank_hp", static_cast<int>(tank->GetHealth()));
+        ASSERT_TRUE(ready()) << "rage=" << tank->GetPower(POWER_RAGE) << " distance=" << tank->GetExactDist(&enemy)
+                             << " evade=" << enemy.IsEvadingAttacks();
+        ASSERT_TRUE(tank->IsAlive());
+        ASSERT_TRUE(tank->HasInArc(float(M_PI), &enemy));
+        std::size_t healers = 0;
+        for (auto* p : _supportPlayers)
+            if (p->getClass() == CLASS_PRIEST)
+            {
+                ASSERT_TRUE(p->IsAlive() && OnyxiaWarder::ObserveSpellReach(*p, *tank, *heal, true));
+                ++healers;
+            }
+        ASSERT_EQ(healers, _supportPlayers.size() == 25 ? 6u : 3u);
+        auto const before = ledger.GetThreat(tank);
+        auto const health = enemy.GetHealth();
+        auto const rage = tank->GetPower(POWER_RAGE);
+        ASSERT_FALSE(HasWarderBoltBudget(*mage, enemy, bolt->Id));
+        ASSERT_FALSE(tank->GetSpellHistory()->HasCooldown(slam->Id));
+        auto& slams = NativeEncounterCastHook::WarderSlams;
+        slams.clear();
+        auto result = tank->CastSpell(&enemy, slam->Id, TRIGGERED_NONE);
+        RecordProperty("native_warder_slam_cast_result", static_cast<int>(result));
+        ASSERT_EQ(static_cast<unsigned>(result), static_cast<unsigned>(SPELL_CAST_OK));
+        for (unsigned tick = 0; tick < 10 && slams.empty(); ++tick)
+            advance();
+        ASSERT_EQ(slams.size(), 1u);
+        auto hit = slams.front();
+        ASSERT_EQ(hit.Caster, tank->GetGUID());
+        ASSERT_EQ(hit.Recipient, enemy.GetGUID());
+        ASSERT_FALSE(hit.Triggered);
+        ASSERT_TRUE(hit.Processed);
+        ASSERT_TRUE(tank->GetSpellHistory()->HasCooldown(PveHeroicThrow));
+        ASSERT_TRUE(tank->GetSpellHistory()->HasCooldown(slam->Id));
+        ASSERT_LE(enemy.GetHealth(), health);
+        auto damage = health - enemy.GetHealth();
+        ledger.Update(ThreatManager::THREAT_UPDATE_INTERVAL);
+        auto const after = ledger.GetThreat(tank);
+        auto const cost = tank->GetPower(POWER_RAGE);
+        auto const allowed = HasWarderBoltBudget(*mage, enemy, bolt->Id);
+        RecordProperty("native_warder_slam_before", std::to_string(before));
+        RecordProperty("native_warder_slam_after", std::to_string(after));
+        RecordProperty("native_warder_slam_roll", static_cast<int>(hit.Roll));
+        RecordProperty("native_warder_slam_damage", static_cast<int>(damage));
+        RecordProperty("native_warder_slam_rage_before", static_cast<int>(rage));
+        RecordProperty("native_warder_slam_rage_after", static_cast<int>(cost));
+        RecordProperty("native_warder_slam_budget_after", allowed ? 1 : 0);
+        ASSERT_TRUE(tank->IsAlive() && enemy.IsAlive() && !enemy.IsEvadingAttacks());
+        ASSERT_EQ(ledger.GetLastVictim(), tank);
+        ASSERT_EQ(enemy.GetVictim(), tank);
+        ASSERT_TRUE(enemy.IsInCombatWith(tank));
+        ASSERT_FLOAT_EQ(ledger.GetThreat(mage), 0.0f);
+        if (hit.Roll == SPELL_MISS_NONE)
+        {
+            ASSERT_GT(damage, 0u);
+            EXPECT_NEAR(after - before, static_cast<float>(damage) + extra->flatMod, 0.5f);
+        }
+        else
+        {
+            EXPECT_TRUE(hit.Roll == SPELL_MISS_MISS || hit.Roll == SPELL_MISS_DODGE || hit.Roll == SPELL_MISS_PARRY ||
+                        hit.Roll == SPELL_MISS_BLOCK || hit.Roll == SPELL_MISS_RESIST ||
+                        hit.Roll == SPELL_MISS_DEFLECT);
+            EXPECT_EQ(damage, 0u);
+            EXPECT_FLOAT_EQ(after, before);
+            EXPECT_FALSE(allowed);
+        }
+
+        // Independent, unmodified fixture oracle for the production two-roll limit.
+        auto done = ObserveSupportMageDamageDoneStage(*mage, enemy, *bolt, EFFECT_1);
+        ASSERT_TRUE(done);
+        auto taken = ObserveSupportMageDamageTakenStage(*mage, enemy, *bolt, *done);
+        ASSERT_TRUE(taken && taken->IsConsistent());
+        ASSERT_GT(taken->Maximum, 0u);
+        auto flat = bolt->HasAttribute(SPELL_ATTR0_CU_NO_INITIAL_THREAT) ? 0u : bolt->SpellLevel;
+        float limit = 2.0f * static_cast<float>(flat + taken->Maximum);
+        RecordProperty("native_warder_slam_budget_limit", std::to_string(limit));
+        EXPECT_LE(before, limit);
+        EXPECT_EQ(allowed, after > limit);
+    }
+
     void CheckWarderRaidBolt(Creature& enemy, std::function<void()> const& advance)
     {
         auto* tank = _supportPlayers.front();
@@ -2330,7 +2475,7 @@ protected:
         EXPECT_TRUE(tank->GetSpellHistory()->HasCooldown(PveHeroicThrow));
     }
 
-    void CheckOriginalWarderThrow(NativeUkPopulation& scene, std::uint8_t difficulty, bool raid)
+    void CheckOriginalWarderThrow(NativeUkPopulation& scene, std::uint8_t difficulty, bool raid, bool rotation)
     {
         auto const* landing = sObjectMgr->GetAreaTriggerTeleport(2848);
         ASSERT_TRUE(landing);
@@ -2384,6 +2529,16 @@ protected:
         std::vector<std::array<float, 3>> trail{{landing->target_X, landing->target_Y, landing->target_Z}};
         ASSERT_GT(tank->GetTotalAttackPowerValue(BASE_ATTACK), 0.0f);
         ASSERT_FALSE(ObservePveWarderThrow(*tank, *enemy).Available);
+        if (rotation)
+        {
+            ASSERT_TRUE(raid);
+            for (auto id : {2687u, 47488u})
+            {
+                if (!tank->HasActiveSpell(id))
+                    ASSERT_TRUE(tank->addSpell(id, SPEC_MASK_ALL, true));
+                ASSERT_TRUE(tank->HasActiveSpell(id));
+            }
+        }
         tank->learnSpell(PveHeroicThrow, false);
         ASSERT_TRUE(tank->HasActiveSpell(PveHeroicThrow));
         auto const* spell = sSpellMgr->GetSpellInfo(PveHeroicThrow);
@@ -2636,7 +2791,10 @@ protected:
                 EXPECT_FLOAT_EQ(ledger.GetThreat(_supportPlayers[i]), 0.0f);
             if (enemy->IsInCombat())
                 EXPECT_FALSE(ObservePveWarderExposure(*tank, *enemy, _supportPlayers, 2000));
-            ASSERT_NO_FATAL_FAILURE(CheckWarderRaidBolt(*enemy, advance));
+            if (rotation)
+                ASSERT_NO_FATAL_FAILURE(CheckWarderSlamBudget(*enemy, advance));
+            else
+                ASSERT_NO_FATAL_FAILURE(CheckWarderRaidBolt(*enemy, advance));
         }
         EXPECT_FALSE(_instance->GetCreature(0));
         EXPECT_EQ(_instance->GetBossState(0), TO_BE_DECIDED);
@@ -17657,6 +17815,20 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodHealerBelowNinety)
 TEST_F(PveNativeEncounterDatabaseTest, NativeQuietInstanceFoodHealerAtNinety)
 {
     CheckNativeAutomaticQuietRest(9, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTenOriginalWarderShieldSlamBudget)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_WARDER_ROTATION"))
+        GTEST_SKIP() << "Requires the isolated warrior rotation and original ranked spells";
+    CheckOriginalOnyxiaWarders(RAID_DIFFICULTY_10MAN_NORMAL, true, true, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTwentyFiveOriginalWarderShieldSlamBudget)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_WARDER_ROTATION"))
+        GTEST_SKIP() << "Requires the isolated warrior rotation and original ranked spells";
+    CheckOriginalOnyxiaWarders(RAID_DIFFICULTY_25MAN_NORMAL, true, true, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTenOriginalWarderRaidAndHeroicThrow)

@@ -1,8 +1,8 @@
-# Playerbots fejlesztési állapot — 2026-12-31 00:58 UTC
+# Playerbots fejlesztési állapot — 2026-12-31 01:04 UTC
 
 ## Legutóbbi ellenőrzött változat
 
-Azonos fordítással 1452 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba, nyolc Onyxia-próba, két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 24 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
+Azonos fordítással 1452 motorteszt, 20 natív LFG-teszt, 98 elkülönített MySQL-teszt, 52 célzott harci teszt, három külön útvonal- és képességpróba, tíz Onyxia-próba, két HoR-próba, négy Icehowl-próba, négy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 28 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 
 - Az Onyxia-csoportok szerepei 10 főnél 2 tank, 3 gyógyító és 5 sebző, 25 főnél 2 tank, 6 gyógyító és 17 sebző. Az eredeti csoportműveletek, az ötfős alcsoportok, a belépési feltételek, az elutasítás és a vezérlés visszavonása is szerepel a próbában. Külön tesztkarakter vizsgálta a külső útvonalat és a 112 szakaszos belső útvonalat üres pályán. A portálpróbában 10/10 és 25/25 bot jutott be.
 - A normál és heroic Keleseth, Dalronn idézései, a harapás kiosztása, a Soul Reaper célpontja, az MD és a Tricks, a Divine Guardian, a Mana Tide, a Guardian Spirit, a Pain Suppression és a Hand of Sacrifice konkrét esetei átmentek. A spórák, a tankváltások, a kinetikus bombák, a jégtömbök és a portálok döntési tesztjei további harci próbát igényelnek.
@@ -221,6 +221,12 @@ A 125895-ös munkás mellett feljegyzett ötfős helyzetben az első 4,24 yardos
 Az Onyxia előtti őrnél a tank hat eredeti tárggyal 9531 helyett 16 361 maximális életerőt és 226 helyett 16 225 páncélt kapott. Mindkét létszámnál túlélte a mérést. Tíz főnél a dobás célt tévesztett, 25 főnél 349-et sebzett. A szándékosan korai összehasonlító Frostbolt 901 és 941 fenyegetéssel mindkétszer átvette az őrt. A varázslatrangok hiányos tesztadata miatt ebből még nem állapítható meg, hogy a tiltást önmagában a fenyegetési határ okozta-e.
 
 A műhelyharcok naplója mostantól mágusonként tartalmazza a célzott lövések, a mana és az időzítés tervét. A kiértékelés a tank találatától a célpont haláláig vagy a tervezett időhatárig számol, a célpont fennmaradó életerejét meghaladó sebzést levonja.
+
+## A Shield Slam és a támadási engedély
+
+A 10 és 25 fős külön próbában betöltöttük a Frostbolt és a Shield Slam eredeti rangjait. A Heroic Throw után 523,5, a közelharc kezdetére 643,5 volt a tank fenyegetése. Mindkét értéknél tiltott a mágus lövése. A sikeres Shield Slam 869, illetve 885 sebzést és további 770 fenyegetést adott. A tank 2282,5 és 2298,5 értéke átlépte a két találatra számolt 1888-as küszöböt. Ekkor a képesség használata engedélyt kapott. Ebben a próbában a mágus még nem lőtt.
+
+A műhelyeknél mostantól a tank és a pap külön csomagnaplója ugyanazt az időalapot használja. Az elemzés csak azonos nyitás esetén rendeli össze a két nézőpontot. A teljes időszak gyógyításait külön mutatja a harcok alattiaktól, a két napló értékeit nem adja össze. A régebbi futásokból hiányzó papi nézőpont ismeretlen marad.
 
 ## Ötfős és raidcsapatok
 

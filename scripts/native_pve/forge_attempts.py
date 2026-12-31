@@ -106,8 +106,64 @@ def frostbolt_window(plan, packets, roles, enemies, deaths, hit_ms):
                 logged_effective=sum(totals) if totals else None)
 
 
-def match(rows, events, roles, tank):
-    """Match only complete quiet-bounded packs to one observed stationary tank opening."""
+def priest_tank_events(events, caster, tank):
+    # Unit::SendHealSpellLog and SendPeriodicAuraLog transmit post-absorb amounts.
+    # Do not add two views of the same heal or score Renew ticks as Flash Heal.
+    return [dict(ms=e['milliseconds'], spell=e['spell'], kind=e['kind'], effective=e['effective'],
+                 overheal=e['overheal'], absorbed=e['absorbed'])
+            for e in events if e['source'] == caster and e['target'] == tank
+            and e['kind'] in {'spell_heal', 'periodic_heal'}]
+
+
+def healing_window(rows, plan, priest_events, caster, tank, hit, death):
+    start = hit['milliseconds']
+    forecast = None
+    if 'healPlan' in plan:
+        actor, patient, spell, first, cadence, minimum, mana = map(int, plan['healPlan'].split(':'))
+        require(actor == caster and patient == tank and spell == 48071 and min(first, cadence) > 0,
+                'different direct heal plan')
+        forecast = dict(spell=spell, first_ms=first, cadence_ms=cadence, minimum=minimum, mana=mana)
+    samples, casts = [], []
+    for row in rows:
+        ms = int(row['ms'])
+        if row['event'] != 'player' or not start <= ms <= death or not row.get('info'):
+            continue
+        data = properties(row)
+        if int(row['guid']) == caster and int(data.get('cast', 0)):
+            casts.append(dict(ms=ms, spell=int(data['cast']), target=int(data['target'])))
+        if int(row['guid']) == tank and 'maxHp' in data:
+            hp, maximum = int(row['health']), int(data['maxHp'])
+            require(0 < hp <= maximum, 'invalid tank health sample')
+            # HealthTriggers.h uses strict upper bounds. These are sample bands,
+            # not evidence the AI selected the tank or evaluated a trigger.
+            samples.append(dict(hp_percent=100 * hp / maximum,
+                                medium=100 * hp < int(data['medium']) * maximum,
+                                almost=100 * hp < int(data['almost']) * maximum,
+                                shield=int(data['shield']), renew=int(data['renew'])))
+    bands = None
+    if samples:
+        bands = dict(count=len(samples), minimum_percent=min(s['hp_percent'] for s in samples),
+                     **{k: sum(s[k] for s in samples) for k in ('medium', 'almost', 'shield', 'renew')})
+    view = None
+    if priest_events is not None:
+        anchors = [e for e in priest_events if e['kind'] == 'spell_damage' and e['source'] == tank and
+                   e['target'] == hit['target'] and e['spell'] == 57755 and e['amount'] == hit['amount']
+                   and abs(e['milliseconds'] - start) <= 250]
+        if len(anchors) == 1 and anchors[0]['milliseconds'] <= death:
+            origin = anchors[0]['milliseconds']
+            heals = [e for e in priest_tank_events(priest_events, caster, tank) if origin <= e['ms'] <= death]
+            direct = [e for e in heals if e['kind'] == 'spell_heal' and e['spell'] == 48071
+                      and e['ms'] - origin <= int(plan['horizon'])]
+            view = dict(origin_ms=origin, tank_heals=heals, flash_hits=len(direct),
+                        flash_effective=sum(e['effective'] for e in direct) if direct else None)
+    return dict(forecast=forecast, tank_samples=bands, sampled_casts=casts, priest_view=view)
+
+
+def match(rows, events, roles, tank, priest_events=None):
+    caster, = [a for a in roles if roles[a] == 2]
+    if priest_events is not None:
+        require(priest_events and all(e['recipient'] == caster for e in priest_events), 'wrong priest recipient')
+    # Match only complete quiet-bounded packs to one observed stationary tank opening.
     require({int(row['guid']) for row in rows if row['event'] == 'player'} == roles.keys(), 'different roster')
     require(all(event['recipient'] == tank for event in events), 'different visibility recipient')
     result, omitted = [], []
@@ -192,6 +248,7 @@ def match(rows, events, roles, tank):
                            forecast_ms=int(plan['horizon']), hit_to_last_death_ms=death - hit['milliseconds'],
                            frostbolt_window=frostbolt_window(plan, packets, roles, enemies, deaths,
                                                              hit['milliseconds']),
+                           healing=healing_window(part, plan, priest_events, caster, tank, hit, death),
                            planned_heals=int(plan['heals']), actors=players))
     return dict(matched=result, unmatched=omitted,
                 unfinished_contacts=any(row['event'] == 'engaged' for row in rows[offset:]), limits=LIMITS)
@@ -240,7 +297,36 @@ def observe(run, report):
         rows = list(csv.DictReader(stream, delimiter=chr(9)))
         if prefix:
             require(rows and rows[-1]['event'] == 'pack-cleared', 'unsealed pack')
-        result = match(rows, events, roles, tank)
+        priest_capture = run / 'forge-priest-packets.tsv'
+        priest_events = None
+        if priest_capture.exists():
+            priest_meta = Path(str(priest_capture) + ('.prefix.json' if prefix else '.json'))
+            require(0 < priest_meta.stat().st_size <= 65536, 'invalid priest metadata')
+            meta_data = json.loads(priest_meta.read_text())
+            caster, = [a for a in roles if roles[a] == 2]
+            require(meta_data['recipient_guid'] == caster, 'different priest')
+            if prefix:
+                require(meta_data['format'] == 'pve-native-prefix-v1' and meta_data['route_bytes'] == route_size,
+                        'disjoint checkpoints')
+                length = meta_data['packet_bytes']
+            else:
+                require(meta_data['format'] == 'pve-native-packets-v1' and meta_data['complete_write'] is True
+                        and meta_data['truncated'] is False, 'incomplete priest stream')
+                length = priest_capture.stat().st_size
+            with checked_stream(priest_capture, length) as reader:
+                priest_events = read_packet_stream(reader)
+                reader.seek(0)
+                count = sum(len(bytes.fromhex(line.split(chr(9))[-1])) for line in reader
+                            if line.strip() and not line.startswith('#'))
+            require(len(priest_events) == meta_data['packets'] and count == meta_data['payload_bytes'],
+                    'priest packet count or byte mismatch')
+            paths += (priest_capture, priest_meta)
+        result = match(rows, events, roles, tank, priest_events)
+        caster, = [a for a in roles if roles[a] == 2]
+        result['whole_stream_tank_heals'] = dict(
+            tank_view=priest_tank_events(events, caster, tank),
+            priest_view=priest_tank_events(priest_events, caster, tank) if priest_events is not None else None,
+            limits='Independent streams. Includes unmatched and out-of-combat events. Do not sum views.')
     return dict(**result, prefix_only=prefix, packet_bytes=packet_size, route_bytes=route_size,
                 module=report['module_commit'], core=report['core'], binary=report['binary_sha256'],
                 sha256={path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in paths})

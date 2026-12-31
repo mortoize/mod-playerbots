@@ -70,6 +70,46 @@ class ForgeAttemptTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'different mage plan'):
             self.measure()
 
+    def test_priest_view_counts_flash_once(self):
+        self.rows[0]['info'] += ',healPlan=2:1:48071:1500:1500:2200:610'
+        self.rows[2]['info'] = 'maxHp=10000,medium=65,almost=85,shield=1,renew=0'
+        self.rows[3]['info'] = 'cast=48071,target=1'
+        cast = dict(milliseconds=2550, recipient=2, source=2, target=1, kind='spell_heal',
+                    spell=48071, effective=1700, overheal=500, absorbed=20)
+        self.events.append(dict(cast, recipient=1))
+        priest = [dict(self.events[0], recipient=2), cast, dict(cast, target=3),
+                  dict(cast, kind='periodic_heal', spell=48068), dict(cast, milliseconds=4100)]
+        result = match(self.rows, self.events, self.roles, 1, priest)['matched'][0]['healing']
+        self.assertEqual(result['forecast']['mana'], 610)
+        self.assertEqual(result['priest_view']['flash_effective'], 1700)
+        self.assertEqual(len(result['priest_view']['tank_heals']), 2)
+        self.assertEqual(result['tank_samples'], dict(count=1, minimum_percent=80, medium=0, almost=1,
+                                                     shield=1, renew=0))
+        self.assertEqual(result['sampled_casts'], [dict(ms=1400, spell=48071, target=1)])
+
+    def test_no_priest_view_without_unique_shared_hit(self):
+        self.assertIsNone(self.measure()[0]['healing']['priest_view'])
+        hit = dict(self.events[0], recipient=2)
+        for events in ([hit, hit], [dict(hit, target=22)], [dict(hit, milliseconds=1301)]):
+            result = match(self.rows, self.events, self.roles, 1, events)['matched'][0]
+            self.assertIsNone(result['healing']['priest_view'])
+
+    def test_reject_foreign_recipient_and_swapped_patient(self):
+        with self.assertRaisesRegex(ValueError, 'wrong priest recipient'):
+            match(self.rows, self.events, self.roles, 1, self.events)
+        self.rows[0]['info'] += ',healPlan=2:4:48071:1500:1500:2200:610'
+        with self.assertRaisesRegex(ValueError, 'different direct heal plan'):
+            self.measure()
+
+    def test_no_direct_credit_for_renew_or_missing_packets(self):
+        priest = [dict(self.events[0], recipient=2),
+                  dict(milliseconds=2900, recipient=2, source=2, target=1, kind='periodic_heal',
+                       spell=48068, effective=1200, overheal=0, absorbed=0)]
+        result = match(self.rows, self.events, self.roles, 1, priest)['matched'][0]['healing']
+        self.assertEqual(result['priest_view']['flash_hits'], 0)
+        self.assertIsNone(result['priest_view']['flash_effective'])
+        self.assertIsNone(result['tank_samples'])
+
     def test_exact_observed_effects_only(self):
         self.events += [dict(milliseconds=2000, recipient=1, source=3, target=99, spell=42842,
                              kind='spell_damage', amount=812, overkill=0),

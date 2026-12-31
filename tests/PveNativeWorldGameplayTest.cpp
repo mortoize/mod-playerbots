@@ -293,14 +293,22 @@ private:
 class NativeCombatPacketProbe : public ServerScript
 {
 public:
-    explicit NativeCombatPacketProbe(std::shared_ptr<NativeCombatPacketCapture> capture)
-        : ServerScript("pve_native_combat_packet_probe", {SERVERHOOK_ON_PACKET_SENT}), _capture(std::move(capture))
+    NativeCombatPacketProbe(std::shared_ptr<NativeCombatPacketCapture> capture,
+                            std::shared_ptr<NativeCombatPacketCapture> priest)
+        : ServerScript("pve_native_combat_packet_probe", {SERVERHOOK_ON_PACKET_SENT}),
+          _priest(std::move(priest)),
+          _capture(std::move(capture))
     {
     }
 
-    void OnPacketSent(WorldSession* session, WorldPacket const& packet) override { _capture->Observe(session, packet); }
+    void OnPacketSent(WorldSession* session, WorldPacket const& packet) override
+    {
+        _capture->Observe(session, packet);
+        _priest->Observe(session, packet);
+    }
 
 private:
+    std::shared_ptr<NativeCombatPacketCapture> _priest;
     std::shared_ptr<NativeCombatPacketCapture> _capture;
 };
 
@@ -469,7 +477,8 @@ protected:
         sScriptMgr->Initialize();
         _scripts = true;
         _combatCapture = std::make_shared<NativeCombatPacketCapture>();
-        new NativeCombatPacketProbe(_combatCapture);
+        _priestCapture = std::make_shared<NativeCombatPacketCapture>();
+        new NativeCombatPacketProbe(_combatCapture, _priestCapture);
         _corpseWorldportDelay = std::make_shared<NativeCorpseWorldportDelay>();
         new NativeCorpseWorldportDelayProbe(_corpseWorldportDelay);
         _waterCreations = std::make_shared<NativeWaterCreations>();
@@ -516,6 +525,8 @@ protected:
 
     void TearDown() override
     {
+        if (_priestCapture)
+            _priestCapture->End();
         if (_combatCapture)
             _combatCapture->End();
         if (_group)
@@ -2122,6 +2133,9 @@ protected:
         std::ofstream trace("/pve-runtime/forge-combat.tsv");
         ASSERT_TRUE(trace);
         trace << "ms\tevent\tguid\towner\tentry\tspawn\thealth\tmana\tcombat\tvictim\tx\ty\tz\tlink\tinfo\n";
+        auto* priest = ObjectAccessor::FindConnectedPlayer(_characters[1]);
+        ASSERT_TRUE(priest && priest->getClass() == CLASS_PRIEST);
+        ASSERT_TRUE(_priestCapture->Begin("/pve-runtime/forge-priest-packets.tsv", _characters[1], started));
         ASSERT_TRUE(_combatCapture->Begin("/pve-runtime/forge-combat-packets.tsv", _characters.front(), started));
         std::map<ObjectGuid, std::uint32_t> engaged;
         std::set<ObjectGuid> dead;
@@ -2192,6 +2206,18 @@ protected:
                         if (sample || !body->IsAlive())
                         {
                             record(body == player ? "player" : "guardian", *body);
+                            if (body == tank)
+                                trace << "maxHp=" << tank->GetMaxHealth()
+                                      << ",medium=" << sPlayerbotAIConfig.MediumHealth
+                                      << ",almost=" << sPlayerbotAIConfig.AlmostFullHealth
+                                      << ",shield=" << bool(tank->GetAuraOfRankedSpell(17, _characters[1]))
+                                      << ",renew=" << bool(tank->GetAuraOfRankedSpell(139, _characters[1]));
+                            if (body == player && guid == _characters[1])
+                            {
+                                auto* cast = player->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+                                trace << "cast=" << (cast ? cast->GetSpellInfo()->Id : 0)
+                                      << ",target=" << (cast ? cast->m_targets.GetUnitTargetGUID().GetRawValue() : 0);
+                            }
                             if (auto* pet = body->ToCreature())
                             {
                                 auto* cast = pet->GetCurrentSpell(CURRENT_GENERIC_SPELL);
@@ -2360,6 +2386,13 @@ protected:
                                   << ",reserve=" << forge.Budget.AfterReserve << ",spawns=";
                             for (auto spawn : forge.Spawns)
                                 trace << spawn << '/';
+                            if (forge.Healing)
+                            {
+                                auto const& heal = *forge.Healing;
+                                trace << ",healPlan=" << heal.Caster.Guid << ':' << heal.Recipient.Guid << ':'
+                                      << heal.Spell << ':' << heal.FirstHealAtMs << ':' << heal.CadenceMs << ':'
+                                      << heal.HealingPerCastMinimum << ':' << heal.ManaPerCast;
+                            }
                             if (forge.Damage)
                             {
                                 trace << ",enemyHp=" << forge.Damage->EnemyHealth << ",magePlan=";
@@ -2383,6 +2416,7 @@ protected:
                 lastClearCount = dead.size();
                 record("pack-cleared", *tank);
                 trace << ++packs << std::endl;
+                _priestCapture->Checkpoint(trace.tellp());
                 _combatCapture->Checkpoint(trace.tellp());
                 if (master)
                 {
@@ -2421,6 +2455,7 @@ protected:
                                  : master  ? 600
                                  : series  ? 480
                                            : 240));
+        _priestCapture->End();
         _combatCapture->End();
         trace.flush();
         RecordProperty("native_owned_forge_combat_status", !failure.empty()    ? std::string(failure)
@@ -4844,6 +4879,7 @@ protected:
     std::vector<ObjectGuid> _characters;
     ObjectGuid _group;
     uint32 _ukProbeInstance = 0;
+    std::shared_ptr<NativeCombatPacketCapture> _priestCapture;
     std::shared_ptr<NativeCombatPacketCapture> _combatCapture;
     std::shared_ptr<NativeCorpseWorldportDelay> _corpseWorldportDelay;
     std::shared_ptr<NativeWaterCreations> _waterCreations;

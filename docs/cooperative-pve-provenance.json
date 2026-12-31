@@ -8536,6 +8536,25 @@
         "scripts/native_pve/tests/test_forge_attempts.py"
       ],
       "behavior": "Use original equipment, skill and defense mechanics in the isolated warder comparison. Track health, aggro and evade across the cast. Compare each assigned UK mage budget with spell damage, excluding overkill and censored hits."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Warder shield slam and independent priest combat stream",
+      "paths": [
+        "data/sql/base/db_world/spell_ranks.sql",
+        "data/sql/base/db_world/spell_threat.sql",
+        "src/server/game/Combat/ThreatManager.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/forge_attempts.py",
+        "scripts/native_pve/tests/test_forge_attempts.py"
+      ],
+      "behavior": "Compare actual shield slam threat and live frostbolt budget against native spell ranks and charge. Correlate priest and tank packet streams to the same tank pull, including healing thresholds and the current cast."
     }
   ],
   "external_modules_added": [],
