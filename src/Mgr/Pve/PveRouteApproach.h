@@ -68,7 +68,22 @@ struct PveUkDrakeSpread
     PveEntranceMusterMember Move;
     std::uint64_t Helper = 0;
     std::array<float, 3> HandlerPosition{};
+    // A lateral move is clear. Only the original approach should remain blocked.
+    std::optional<PveGroundPathObservation> DeniedApproach = std::nullopt;
 };
+
+inline constexpr std::array<float, 3> PveUkKeeperOrigin{331.706f, 180.414f, 30.8269f};
+inline constexpr unsigned PveUkKeeperSites = 40;
+
+struct PveUkKeeperSite
+{
+    PveGroundPathObservation Incoming;
+    std::array<PveGroundPathObservation, 5> Paths;
+};
+
+// Geometry only. Tank, healer, three frost mages. Never dispatch Incoming.
+std::optional<PveUkKeeperSite> ObserveUkKeeperSite(std::array<Player*, 5> const& party, Creature& keeper,
+                                                  unsigned index, PveGroundPathObservation const* active = nullptr);
 
 // An observed, already rejected noncombat step. Ready describes only a clear current
 // tank corridor to the intended Keleseth and safe stationary group positions. No pull,

@@ -335,6 +335,21 @@ std::optional<PveGroundPathObservation> ObserveUkDrakeLane(Player& tank, Creatur
     return lane;
 }
 
+// World144: test a lateral launch without relocating the warrior. The caller
+// separately checks all real player paths, the native assistance scan and LOS.
+std::optional<PveGroundPathObservation> ObserveUkKeeperProjection(Player& tank, Creature& keeper,
+                                                                 std::array<float, 3> const& launch)
+{
+    if (!tank.IsInWorld() || !keeper.IsInWorld() || !tank.IsInMap(&keeper) || !tank.InSamePhase(&keeper) ||
+        tank.GetMapId() != 574 || tank.GetMap()->GetDifficulty() != DUNGEON_DIFFICULTY_NORMAL ||
+        keeper.GetSpawnId() != 1971385 || keeper.GetEntry() != 24082 || !keeper.IsAlive() || !keeper.IsStopped() ||
+        keeper.IsInCombat() || tank.IsInCombat() || !Acore::IsValidMapCoord(launch[0], launch[1], launch[2]) ||
+        tank.GetExactDist(launch[0], launch[1], launch[2]) > 16)
+        return {};
+    return ObserveGroundPathVariant(tank, {keeper.GetPositionX(), keeper.GetPositionY(), keeper.GetPositionZ()},
+                                    false, nullptr, false, false, &launch);
+}
+
 std::optional<PveGroundPathObservation> ObserveUkReturnProjection(Player& player, std::array<float, 3> const& landing,
                                                                   std::array<float, 3> const& launch)
 {

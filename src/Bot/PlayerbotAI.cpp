@@ -1247,6 +1247,10 @@ void PlayerbotAI::HandleTeleportAck()
             bot->StopMoving();
         }
 
+        // Publish the new instance before the post-transfer AI delay. The publisher
+        // rejects incomplete attachments and uses the same sequence as UpdateAI.
+        PlayerbotPve::PublishActivity(bot, this, ++_activitySequence);
+
         // simulate far teleport latency (cmangos-style)
         SetNextCheckDelay(urand(2000, 5000));
         return;

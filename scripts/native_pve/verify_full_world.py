@@ -656,6 +656,7 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
                           for suite in result['testsuites'] for test in suite['testsuite']
                           if 'native_mixed_party_proposal' in test]
                 report['native_mixed_party'] = probe
+                report['native_mixed_party_activity'] = verify_entry_activity(run, probe)
                 assert probe['client_connections'] == '0' and probe['native_mixed_party_category'] == '262'
                 assert probe['native_mixed_party_ai_free_healer'] == '1'
                 assert probe['native_mixed_party_registered_demand'] == '262'

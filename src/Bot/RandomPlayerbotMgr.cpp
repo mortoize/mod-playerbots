@@ -456,19 +456,10 @@ void RandomPlayerbotMgr::UpdateAIInternal(uint32 /*elapsed*/, bool /*minimal*/)
             sRandomPlayerbotMgr.CheckLfgQueue();
     }
 
-    if (sPlayerbotAIConfig.RandomBotAutologin && sPlayerbotAIConfig.RandomBotPrintStatsInterval &&
-        time(nullptr) > (printStatsTimer + sPlayerbotAIConfig.RandomBotPrintStatsInterval))
-    {
-        if (!printStatsTimer)
-        {
-            printStatsTimer = time(nullptr);
-        }
-        else
-        {
-            sRandomPlayerbotMgr.PrintStats();
-            // activatePrintStatsThread();
-        }
-    }
+    if (PlayerbotPve::ShouldPrintBotStats(sPlayerbotAIConfig.RandomBotAutologin,
+                                          sPlayerbotAIConfig.RandomBotPrintStatsInterval, time(nullptr), printStatsTimer))
+        sRandomPlayerbotMgr.PrintStats();
+
     uint32 updateBots = sPlayerbotAIConfig.RandomBotsPerInterval * onlineBotFocus / 100;
     uint32 maxNewBots =
         onlineBotCount < maxAllowedBotCount &&

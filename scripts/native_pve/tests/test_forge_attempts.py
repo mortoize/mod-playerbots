@@ -23,6 +23,22 @@ class HallTest(unittest.TestCase):
         hit = hall_strikes([self.row], unrelated + [self.strike], {7, 8}, 7)[0]['lethal_hit']
         self.assertEqual(hit, dict(actor=8, spell=42842, ms=160, elapsed_ms=50))
 
+    def test_native_death_does_not_invent_a_lethal_packet(self):
+        death = dict(self.row, event='drake-death', ms='165', info=self.row['info'] + ',hp=0')
+        found, = hall_strikes([self.row, death], [], {7, 8}, 7)
+        self.assertEqual(found['native_death_ms'], 165)
+        self.assertIsNone(found['lethal_hit'])
+        found, = hall_strikes([self.row, death], [self.strike], {7, 8}, 7)
+        self.assertEqual(found['lethal_hit']['ms'], 160)
+        for bad in (dict(death, ms='109'), dict(death, instance='3'), dict(death, actor='8'),
+                    dict(death, info=death['info'].replace('125949', '125948')),
+                    dict(death, info=death['info'].replace('hp=0', 'hp=1'))):
+            with self.assertRaises(ValueError):
+                hall_strikes([self.row, bad], [], {7, 8}, 7)
+        for rows in ([death], [self.row, death, death]):
+            with self.assertRaises(ValueError):
+                hall_strikes(rows, [], {7, 8}, 7)
+
     def test_ambiguous_evidence_is_rejected(self):
         for rows, events in [([self.row] * 2, []), ([self.row], [self.strike] * 2),
                              ([dict(self.row, actor='8')], []), ([dict(self.row, instance='0')], [])]:

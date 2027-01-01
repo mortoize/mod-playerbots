@@ -1,6 +1,28 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2027-01-01 11:38 UTC
+Frissítve 2027-01-01 12:27 UTC
+
+## A második sortűz és a raid szerepei
+
+Normál Utgarde Keepben az ötbotos keresőcsoport tényleges belépése után a teszt meghívta a botkezelő teljes statisztikáját. A naplóban mindkét szerepszámláló 1/1/3 lett. Az időzítés feltételeit külön egységteszt ellenőrzi.
+
+A 10 és 25 fős Onyxia-próbán eredeti felszerelésben a főtank 28 241 életponttal indult. A második Shield Slam után két Frostbolt is célba ért. A 25 fős mérésben a második Shield Slam hozta vissza az első mágus támadási lehetőségét. A 10 fős mérésben már előtte is támadhatott. A harcot a teszt indította és a tank képességeit is az kérte.
+
+A tervező azonos szerepkörben figyelembe veszi a Guardian Spirit és a Divine Guardian talenttel elérhető Divine Sacrifice eloszlását is. A fenyegetés átadásakor egy ideiglenesen megtámadott sebző már nem lép a tank helyére. Az ICC-próba vegyes módban kilenc botot és egy szimulált emberi tagot, a nagyobbik raidben 25 botot látott.
+
+Utgarde Keepben a gyógyító első varázslatának ideje is számít a nyitáshoz szükséges manánál. A tervező gyorsabb tartalék gyógyítót választhat. A 1971385-ös ellenfél megközelítéséhez a natív térképpróbán 16 lehetséges pozíció maradt. Ez önmagában még nem igazolja az útvonal teljesítését.
+
+25 jegyzőkönyvben 1894 különböző C++-teszt 1919 futása és 55 Python-teszt sikerült. A teljes automatikus indulás és végigjátszás továbbra is nyitott feladat.
+
+## A szerver által kiosztott RDF-szerepek
+
+A statisztika külön jelzi a szerver végleges RDF-szerepeit és a vezérlő saját feladatait. Egyik adat sem ad jogosultságot másik karakter irányítására. A belépés után a bot a rendes időközön kívül is közzéteszi a helyét. A naplózáshoz ugyanannak a friss munkamenetnek és példánynak kell szerepelnie a két mintában.
+
+A heroic Nexusban a négy bot egy tankként és három sebzőként jelent meg, saját vezérlői kiosztás nélkül. A gyógyító szerepét az emberi kapcsolatot szimuláló, AI nélküli pap kapta. A heroic Gundrakban öt botnál mindkét számláló 1/1/3 lett. A próbában közvetlenül hívtuk a statisztikát.
+
+Az Onyxia előtti őrnél a második Shield Slam mindkét méretben sikerült, a második sortűz előtt viszont érvénytelenné vált egy állapotellenőrzés. A pontos okot a korábbi napló nem rögzítette.
+
+Az utgarde-i futásban az első két sárkány és az első kísérő halálos találata szerepel a tank naplójában. A második sárkánynál 8862 ms telt el az első érintkezéstől. A 1971384-es idomárral is megkezdődött a harc, az utolsó találat hiányzik a fájlból. Ezután a csapat a 1971385-ös ellenfélnél rálátásra várt. 148 változatlan minta és 154 másodperc után leállítottuk a próbát. A 137-es kilépés sikertelen útvonalpróba.
 
 ## Belépés, mozgás és tartalék gyógyító
 

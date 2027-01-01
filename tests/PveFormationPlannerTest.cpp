@@ -1693,6 +1693,53 @@ TEST(PveFormationPlannerTest, BudgetedPreSlapWorkExcludesTheTriggerBoundaryAndUn
     EXPECT_EQ(work->UkManaWindow->PreSlapBoltBase, 0u);
 }
 
+TEST(PveFormationPlannerTest, UkSlowFirstHealUsesAnAccessibleEquivalentPeerOnlyForACompleteCycle)
+{
+    for (bool heroic : {false, true})
+    {
+        auto request = BuildPveRandomFormationRequest(RandomFormationCategory(heroic));
+        ASSERT_TRUE(request);
+        auto party = RandomPartyFixture(heroic);
+        for (auto& actor : party)
+            actor.Capacity = Readiness::Unknown;
+        auto backup = party[1];
+        party[1].Actor.Spells.front().CastStartDelay = 5000;
+        party[2].Actor.Spells.front().PowerWithoutDiscounts->CostUpperBound = 3000;
+        // Put both spare healers before the last mage in discovery priority.
+        party.back().Actor.Ticket.Actor.Guid = 9;
+        party.back().Applicant->Actor = party.back().Actor.Ticket.Actor;
+        for (auto guid : {6u, 7u})
+        {
+            backup.Actor.Ticket.Actor.Guid = guid;
+            backup.Applicant->Actor = backup.Actor.Ticket.Actor;
+            party.push_back(backup);
+        }
+        auto access = [](PveRandomDungeonSlot const&, PveFormationCandidate const& actor)
+        { return actor.Actor.Ticket.Actor.Guid == 6 ? Readiness::NotReady : Readiness::Ready; };
+        auto select = [&]() { return SelectPveRandomLevelCohort(*request, party, LevelWindows, 1000, false, access); };
+        auto selected = select();
+        ASSERT_EQ(selected.size(), 5u);
+        EXPECT_EQ(selected[1].Actor.Ticket.Actor.Guid, 7u);
+        auto work = MeasurePveRandomParty(request->Random->Category.Slots.front(), selected, 1000);
+        ASSERT_TRUE(work && work->UkManaWindow && work->UkManaWindow->FirstCycle);
+        EXPECT_TRUE(work->UkManaWindow->FirstCycle->Funded());
+        EXPECT_EQ(selected[1].Capacity, Readiness::Unknown);
+        EXPECT_FALSE(PlanPveFormation(*request, selected, 1000).Proposal);
+
+        party.back().Applicant->Team = TEAM_HORDE;
+        EXPECT_EQ(select().at(1).Actor.Ticket.Actor.Guid, 2u);
+        party.back().Applicant->Team = party[1].Applicant->Team;
+        party.back().Actor.Spells.front().Effects[0]->Minimum--;
+        EXPECT_EQ(select().at(1).Actor.Ticket.Actor.Guid, 2u);
+        party.back().Actor.Spells.front().Effects[0]->Minimum++;
+        party[4].Actor.Spells.front().CastStartDelay = 2000;
+        EXPECT_EQ(select().at(1).Actor.Ticket.Actor.Guid, 2u);
+        party[4].Actor.Spells.front().CastStartDelay = 0;
+        party[1].Actor.Spells.front().CastStartDelay = 4999;
+        EXPECT_EQ(select().at(1).Actor.Ticket.Actor.Guid, 2u);
+    }
+}
+
 TEST(PveFormationPlannerTest, UkCycleUpgradePreservesAccessRoleCadenceAndUnknownCapacity)
 {
     for (bool heroic : {false, true})
@@ -2903,6 +2950,74 @@ bool HasRaidMember(PveFormationDecision const& plan, std::uint64_t guid)
                        [&](auto const& member) { return member.Guid == guid; });
 }
 }  // namespace
+
+TEST(PveFormationPlannerTest, RaidGuardianPrefersActiveTalentAndPreservesTideAndRedirects)
+{
+    std::uint8_t cursor = 0;
+    for (unsigned mode = 0; mode < 4; ++mode)
+    {
+        auto request = NextPveRaidFormationRequest(631, 1, cursor);
+        ASSERT_TRUE(request);
+        request->Content = Readiness::Ready;
+        auto pool = LevelCandidates(*request);
+        auto healer = std::find_if(pool.begin(), pool.end(),
+                                   [](auto const& member) { return member.Actor.CandidateRole == Role::Healer; });
+        ASSERT_NE(healer, pool.end());
+        auto spare = *healer;
+        spare.Applicant.reset();
+        auto tide = healer->Actor.Ticket.Actor.Guid;
+        healer->Actor.Class = CLASS_SHAMAN;
+        healer->Actor.CombatStrategies = {"resto"};
+        healer->Actor.Spells.push_back({AbilityFamily::ManaTide, 16190, 16190, Readiness::Ready});
+        auto& actor = spare.Actor;
+        actor.Class = CLASS_PALADIN;
+        actor.CombatStrategies = {"holy"};
+        actor.Spells = {{AbilityFamily::DivineSacrifice, 64205, 64205, Readiness::Ready}};
+        actor.Ticket.Actor = {101, 102, 103, false};
+        pool.push_back(spare);
+        actor.Spells.push_back({AbilityFamily::DivineGuardian, 64205, 64205, Readiness::Ready});
+        for (auto guid : {102u, 103u, 104u})
+        {
+            actor.Ticket.Actor = {guid, guid + 1, guid + 2, false};
+            pool.push_back(spare);
+        }
+        pool[pool.size() - 3].Actor.Spells.push_back(actor.Spells.back());
+        AddRedirectReserve(pool, 201, AbilityFamily::Misdirection);
+        AddRedirectReserve(pool, 301, AbilityFamily::TricksOfTheTrade);
+        auto plan = PlanPveFormation(*request, pool, 1000);
+        ASSERT_TRUE(plan.Proposal);
+        EXPECT_TRUE(HasRaidMember(plan, tide));
+        EXPECT_TRUE(HasRaidMember(plan, 201));
+        EXPECT_TRUE(HasRaidMember(plan, 301));
+        EXPECT_FALSE(HasRaidMember(plan, 101));
+        EXPECT_FALSE(HasRaidMember(plan, 102));
+        EXPECT_TRUE(HasRaidMember(plan, 103));
+        EXPECT_EQ(HasRaidMember(plan, 104), request->Roles.size() == 25);
+        for (auto const& member : plan.Composition.Assignments)
+            if (member.Guid == 103 || member.Guid == 104)
+                EXPECT_EQ(member.AssignedRole, Role::Healer);
+        auto applicants = RaidApplicants(pool, request->Difficulty);
+        PveRaidEntryWindow window{631, request->Difficulty, static_cast<std::uint32_t>(request->Roles.size()), 2};
+        auto entry = [&]() { return PlanPveRaidEntry(*request, pool, window, applicants, 1000, false); };
+        auto admitted = entry();
+        ASSERT_TRUE(admitted.Proposal);
+        EXPECT_TRUE(HasRaidMember(admitted, 103));
+        for (auto& applicant : applicants)
+            if (applicant.Actor.Guid == 103 || applicant.Actor.Guid == 104)
+                applicant.EntranceTrigger = 91;
+        auto elsewhere = entry();
+        ASSERT_TRUE(elsewhere.Proposal);
+        EXPECT_FALSE(HasRaidMember(elsewhere, 103));
+        EXPECT_FALSE(HasRaidMember(elsewhere, 104));
+        for (auto& candidate : pool)
+            if (candidate.Actor.Ticket.Actor.Guid == 103 || candidate.Actor.Ticket.Actor.Guid == 104)
+                candidate.Capacity = Readiness::Unknown;
+        auto blocked = PlanPveFormation(*request, pool, 1000);
+        ASSERT_TRUE(blocked.Proposal);
+        EXPECT_FALSE(HasRaidMember(blocked, 103));
+        EXPECT_FALSE(HasRaidMember(blocked, 104));
+    }
+}
 
 TEST(PveFormationPlannerTest, PrefersBothRaidRedirectsBeforeBackupsWithoutRebindingSpecialistSlots)
 {

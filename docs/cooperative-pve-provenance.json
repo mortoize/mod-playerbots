@@ -9806,6 +9806,128 @@
         "tests/PveNativeWorldGameplayTest.cpp"
       ],
       "behavior": "Run the same world-thread template and spell observation for random formation and the native test. Record original pair HP and unmitigated damage margin separately from supplied capacity."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Native LFG roles independent of run ownership",
+      "paths": [
+        "src/server/game/Groups/Group.h",
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/Handlers/MovementHandler.cpp"
+      ],
+      "destinations": [
+        "src/Bot/Debug/BotActivityStore.h",
+        "src/Bot/Debug/BotActivityLocation.h",
+        "src/Bot/Debug/BotActivityRuntime.cpp",
+        "src/Bot/PlayerbotAI.cpp",
+        "tests/BotActivityStatsTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Read final native group slots for headless dungeon actors only. Match fresh map and instance samples, exclude human roles, keep separate from AI assignments. Refresh location after native worldport ACK."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Original Onyxia warder second threat cycle",
+      "paths": [
+        "src/server/game/Combat/ThreatManager.cpp",
+        "src/server/game/Spells/SpellHistory.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Creature/Creature.cpp"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Observe a second ordinary Shield Slam and separate threat budgets for two mages against the original patrol. Keep original spell misses, threat, resource use and cooldowns. Inputs supplied in the controlled test only."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Retain tank destination during temporary aggro loss",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Groups/Group.h",
+        "src/server/game/DungeonFinding/LFG.h"
+      ],
+      "destinations": [
+        "src/Mgr/Support/AutomaticThreatSupport.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Apply existing recipient and assigned-tank checks to ordinary headless MD and Tricks when fighting a creature. Simulate a temporary human damage victim, preserve the original human tank and manual cast."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Utgarde Keep western handler approach and evidence",
+      "paths": [
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp",
+        "src/server/game/Maps/Map.cpp",
+        "src/server/game/Combat/CombatManager.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRouteApproach.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/forge_attempts.py"
+      ],
+      "behavior": "Use native route and line-of-sight queries after the eastern handler has fallen. Retest the original obstruction and each actor's route. Keep packet evidence separate from zero-health corpse observations."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Role-preserving raid cooldown and dungeon first-heal choices",
+      "paths": [
+        "src/server/game/Entities/Player/Player.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Groups/Group.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveFormationPlanner.cpp",
+        "tests/PveFormationPlannerTest.cpp"
+      ],
+      "behavior": "Use the module's canonical KnownSupportSpell observations for 64205 with active 53530. Place a raid mitigation specialist in an equivalent generic slot only. For UK compare measured first-heal timing and mage mana without granting readiness."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Controlled ICC and RDF statistics sampling",
+      "paths": [
+        "src/server/game/Groups/Group.cpp",
+        "src/server/game/Maps/Map.cpp"
+      ],
+      "destinations": [
+        "src/Bot/Debug/BotActivityRuntime.h",
+        "src/Bot/RandomPlayerbotMgr.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "tests/BotActivityStatsTest.cpp",
+        "scripts/native_pve/entry_activity.py"
+      ],
+      "behavior": "Use original registered ICC raid group slots and the real full random-bot statistics callback in the RDF test. Exercise the interval with a local clock without starting autologin."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Supply original stamina equipment for the second warder cycle",
+      "paths": [
+        "data/sql/base/db_world/item_template.sql",
+        "src/server/game/Entities/Player/Player.cpp"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Supply the original item rows 43582–43585, 50356, 50364, 50466, 50682, 50691 and 51847 in the isolated encounter data. Validate slots through CanEquipNewItem and EquipNewItem before combat. No direct in-combat health changes or AI entitlement."
     }
   ],
   "external_modules_added": [],

@@ -758,6 +758,8 @@ TEST_F(AutomaticThreatSupportNativeTest, ASecondHunterCannotPullTheSameEnemyBack
     EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(backup, 34477, former));
     ASSERT_TRUE(_enemy->Attack(_players.front(), true));
     EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(backup, 34477, former));
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(backup, 34477, _players.front()));
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(backup, 34477, backup.GetBot()));
     EXPECT_EQ(backup.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(34477)), 0u);
 }
 

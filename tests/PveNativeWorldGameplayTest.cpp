@@ -1244,6 +1244,9 @@ protected:
         auto const& detail = details.at(location);
         auto const& roles = assignments.at(location);
         ASSERT_EQ(detail.BotOnly, 5u);
+        ASSERT_EQ(detail.LfgTanks, 1u);
+        ASSERT_EQ(detail.LfgHealers, 1u);
+        ASSERT_EQ(detail.LfgDamage, 3u);
         ASSERT_FALSE(detail.Mixed || detail.Unclassified);
         ASSERT_EQ(roles.Tanks, 1u);
         ASSERT_EQ(roles.Healers, 1u);
@@ -1253,10 +1256,15 @@ protected:
         RecordProperty("native_five_entry_activity_wait_ms", std::to_string(now - started));
         RecordProperty("native_five_entry_activity_zone", std::to_string(location.ZoneId));
         RecordProperty("native_five_entry_activity_area", std::to_string(location.AreaId));
-        // Invoke the same reporter used by RandomPlayerbotMgr::PrintStats. Neither
-        // timer firing nor the caller's unrelated RPG counter resets are under test.
+        // Use the ordinary statistics path with a local timer. Never enable the
+        // autologin service in this isolated five-character world.
+        std::time_t last = 0;
+        ASSERT_FALSE(ShouldPrintBotStats(true, 60, 1000, last));
+        ASSERT_EQ(last, 1000);
+        ASSERT_FALSE(ShouldPrintBotStats(true, 60, 1060, last));
+        ASSERT_TRUE(ShouldPrintBotStats(true, 60, 1061, last));
         LOG_INFO("playerbots", "Native RDF activity begin group={}", run.GroupGuid);
-        PrintActivityStats();
+        sRandomPlayerbotMgr.PrintStats();
         LOG_INFO("playerbots", "Native RDF activity end group={}", run.GroupGuid);
     }
 
@@ -2358,6 +2366,39 @@ protected:
             ASSERT_EQ(p->GetMap()->GetDifficulty(), DUNGEON_DIFFICULTY_HEROIC);
             ++entered;
         }
+        // The temporary human registry must not cross a world tick. The four headless
+        // sessions published their own map samples on ACK. Let the independent world
+        // sampler become due without dispatching AI or updating the simulated client.
+        std::this_thread::sleep_for(std::chrono::milliseconds(ActivitySampleInterval + 1));
+        UpdateWorldActivity();
+        auto samples = BotActivityStore::Instance().Snapshot();
+        ASSERT_EQ(samples.size(), 4u);
+        auto now = MonotonicNow();
+        for (auto const& sample : samples)
+        {
+            ASSERT_NE(sample.Identity.Guid, healer->GetGUID().GetRawValue());
+            ASSERT_TRUE(sample.Local && sample.World);
+            ASSERT_EQ(sample.World->GroupGuid, _group.GetRawValue());
+            ASSERT_EQ(sample.World->GroupHumans, 1u);
+            ASSERT_EQ(sample.World->GroupBots, 4u);
+            ASSERT_FALSE(sample.World->GroupUnknown || sample.World->Queued);
+            ASSERT_EQ(sample.Local->Location.MapId, map);
+            ASSERT_EQ(sample.Local->Location.InstanceId, instance);
+        }
+        auto details = DescribeBotLocations(samples, now);
+        ASSERT_EQ(details.size(), 1u);
+        auto const& [location, detail] = *details.begin();
+        ASSERT_EQ(detail.Mixed, 4u);
+        ASSERT_EQ(detail.LfgTanks, 1u);
+        ASSERT_EQ(detail.LfgHealers, 0u);
+        ASSERT_EQ(detail.LfgDamage, 3u);
+        RecordProperty("native_mixed_party_group", std::to_string(_group.GetRawValue()));
+        RecordProperty("native_mixed_party_zone", std::to_string(location.ZoneId));
+        RecordProperty("native_mixed_party_area", std::to_string(location.AreaId));
+        LOG_INFO("playerbots", "Native RDF activity begin group={}", _group.GetRawValue());
+        PrintActivityStats();
+        LOG_INFO("playerbots", "Native RDF activity end group={}", _group.GetRawValue());
+
         unsigned returned = 0;
         for (auto* p : players)
         {
@@ -3432,6 +3473,30 @@ protected:
                           << ",entry=" << source->GetEntry() << ",hp=" << tank->GetHealth();
                     TraceUkPriestShield(trace, *tank, _characters[1]);
                     trace << std::endl;
+                }
+                // A vanished combat reference can also mean evade, loss of threat or grid removal.
+                // Keep native death and packet evidence independent. Flush both views at this boundary
+                // even if the remaining route stalls before the next fight.
+                bool ended = false;
+                for (auto raw : previousDrakes)
+                {
+                    if (activeDrakes.contains(raw))
+                        continue;
+                    ended = true;
+                    auto* source = map->GetCreature(ObjectGuid(raw));
+                    if (!source || source->GetGUID().GetRawValue() != raw || source->FindMap() != map ||
+                        source->IsAlive() || source->GetHealth() || !source->GetCreatureData() ||
+                        source->GetCreatureData() != sObjectMgr->GetCreatureData(source->GetSpawnId()))
+                        continue;
+                    row("drake-death", *tank);
+                    trace << "source=" << raw << ",spawn=" << source->GetSpawnId() << ",entry=" << source->GetEntry()
+                          << ",hp=" << source->GetHealth() << std::endl;
+                }
+                if (ended)
+                {
+                    trace.flush();
+                    _priestCapture->Checkpoint(trace.tellp());
+                    _combatCapture->Checkpoint(trace.tellp());
                 }
                 previousDrakes.swap(activeDrakes);
 

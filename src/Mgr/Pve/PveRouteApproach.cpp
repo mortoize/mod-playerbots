@@ -670,7 +670,7 @@ std::optional<PveEntranceMusterObservation> ObservePveOpeningContact(
 namespace
 {
 bool ForgeMemberReady(Player& player, PveRunMapMember const& member, PveRunMemberReadiness const& actual,
-                      PveReadinessSnapshot const& snapshot)
+                      PveReadinessSnapshot const& snapshot, bool retainedKeeperMove = false)
 {
     auto const& expected = member.Actor;
     if (expected.Ticket.Actor != actual.Actor || actual.AssignedRole != member.Role ||
@@ -680,7 +680,7 @@ bool ForgeMemberReady(Player& player, PveRunMapMember const& member, PveRunMembe
         player.IsInFlight() || player.IsFlying() || player.isSwimming() || player.IsMounted() ||
         player.GetTransport() || player.GetVehicle() || player.GetCharmerGUID() || !player.IsStandState() ||
         player.IsNonMeleeSpellCast(false) || player.GetTradeData() ||
-        (member.Role != Role::Tank && !player.IsStopped()) ||
+        (member.Role != Role::Tank && !player.IsStopped() && !retainedKeeperMove) ||
         EvaluatePveRoleEquipmentConstraints(snapshot, member.Role) != Readiness::Ready)
         return false;
     auto height = player.GetCollisionHeight();
@@ -2760,6 +2760,211 @@ std::optional<PveUkDrakeSpread> ObserveDrakeTankStage(Map& map, PveStagedRunFram
         handler};
 }
 
+}  // namespace
+
+std::optional<PveGroundPathObservation> ObserveUkKeeperProjection(Player& tank, Creature& keeper,
+                                                                 std::array<float, 3> const& launch);
+
+std::optional<PveUkKeeperSite> ObserveUkKeeperSite(std::array<Player*, 5> const& party, Creature& keeper,
+                                                  unsigned index, PveGroundPathObservation const* active)
+{
+    using Point = std::array<float, 3>;
+    if (index >= PveUkKeeperSites || keeper.GetSpawnId() != 1971385 ||
+        std::any_of(party.begin(), party.end(), [](auto* player) { return !player; }))
+        return {};
+    auto& tank = *party[0];
+    auto distance = [](Point const& a, Point const& b)
+    { return std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); };
+    auto here = [](Unit& unit)
+    { return Point{unit.GetPositionX(), unit.GetPositionY(), unit.GetPositionZ()}; };
+    auto los = [&](Player& member, Point const& a, Unit& unit, Point const& b)
+    {
+        return tank.GetMap()->isInLineOfSight(a[0], a[1], a[2] + member.GetCollisionHeight(), b[0], b[1],
+                                               b[2] + unit.GetCollisionHeight(),
+                                               member.GetPhaseMask() & unit.GetPhaseMask(), LINEOFSIGHT_ALL_CHECKS,
+                                               VMAP::ModelIgnoreFlags::Nothing);
+    };
+    constexpr std::array<float, 4> offsets{0, -3, 3, 6};
+    Point hint = PveUkKeeperOrigin;
+    hint[0] += (index % 2 ? 1 : -1) * (3.0f + 2.0f * ((index % 10) / 2));
+    hint[1] += offsets[index / 10];
+    if (active && (active->Destination[0] != hint[0] || active->Destination[1] != hint[1]))
+        return {};
+    auto dest = ObserveUkSpreadFloor(tank, hint);
+    if (!dest || (active && active->Destination != *dest) || !los(tank, *dest, keeper, here(keeper)))
+        return {};
+    auto lane = ObserveUkKeeperProjection(tank, keeper, *dest);
+    if (!lane || lane->Length > 40)
+        return {};
+    PveGroundPathObservation line;
+    line.Start = here(keeper);
+    line.Points = {line.Start, *dest};
+    for (auto const& point : lane->Points)
+        if (!UkFirstFloorPoint(point) || std::abs(point[2] - (*dest)[2]) > 1 || DistanceToPath(point, line) > 1)
+            return {};
+
+    PveUkKeeperSite site;
+    site.Incoming = std::move(*lane);
+    bool retained = false;
+    for (unsigned i = 0; i < party.size(); ++i)
+    {
+        auto& player = *party[i];
+        auto pos = here(player);
+        auto& path = site.Paths[i];
+        bool running = active && active->Actor == player.GetGUID().GetRawValue();
+        bool arrived = i != 1 && !running && distance(pos, *dest) <= 1;
+        if (!player.IsInMap(&keeper) || !player.InSamePhase(&keeper) || !player.IsAlive() || player.IsInCombat() ||
+            (!running && !player.IsStopped()) || (running && i == 1) ||
+            (!arrived && distance(running ? active->Start : pos, PveUkKeeperOrigin) > 1.25f))
+            return {};
+        if (i == 1 || arrived)
+        {
+            path.Start = path.Destination = pos;
+            path.Points = {pos};
+        }
+        else
+        {
+            auto step = running ? std::optional{*active} : ObservePveGroundPath(player, *dest);
+            if (!step || step->Actor != player.GetGUID().GetRawValue() || step->Instance != player.GetInstanceId() ||
+                step->Phase != player.GetPhaseMask() || step->Map != 574 || step->Points.size() < 2 ||
+                step->Points.size() > 32 || step->Length > 16 || !PveUkSpreadLegFits(step->Length, player.GetSpeed(MOVE_RUN)) ||
+                distance(step->Points.back(), *dest) > 0.5f || DistanceToPath(pos, *step) > 1)
+                return {};
+            path = std::move(*step);
+            retained |= running;
+        }
+        for (auto const& p : path.Points)
+        {
+            if (!UkFirstFloorPoint(p))
+                return {};
+            for (auto* peer : party)
+                if (peer != &player && (distance(here(*peer), p) > 30 || !los(player, p, *peer, here(*peer)) ||
+                                        !los(*peer, here(*peer), player, p)))
+                    return {};
+        }
+        if (i == 1)
+            continue;
+        auto const* spell = sSpellMgr->GetSpellInfo(i ? 42842u : PveHeroicThrow);
+        auto range = spell ? ObserveSupportSpellMaximumRange(player, keeper, *spell) : std::nullopt;
+        auto covers = [&](Point const& p)
+        {
+            return range && PveUkBoltRange(distance(path.Destination, p), *range, player.GetCombatReach(),
+                                            keeper.GetCombatReach()) &&
+                   los(player, path.Destination, keeper, p);
+        };
+        if (!covers(here(keeper)) || (arrived && !player.IsWithinLOSInMap(&keeper)) ||
+            (i && !std::all_of(site.Incoming.Points.begin(), site.Incoming.Points.end(), covers)))
+            return {};
+    }
+    if (active && !retained)
+        return {};
+    return site;
+}
+
+namespace
+{
+// World144 owned-prince.tsv 336954 ms. The surviving handler is behind
+// cover for all four attackers. Move one mage at a time, warrior last.
+// The original failed approach is never used as a movement command.
+std::optional<PveUkDrakeSpread> ObserveKeeperStage(Map& map, PveStagedRunFrame const& frame,
+                                                  PveRouteCapture const& capture, std::span<Player* const> party,
+                                                  Player& tank, Creature& keeper, PveUkDrakeContact const& contact,
+                                                  std::span<PveUkDrakePresence const> scene,
+                                                  PveGroundPathObservation const& rejected,
+                                                  PveUkDrakeSpread const* moving)
+{
+    auto const& report = *capture.Report;
+    if (keeper.GetSpawnId() != 1971385 || keeper.GetEntry() != 24082 || keeper.GetFormation() ||
+        keeper.GetHealth() != keeper.GetMaxHealth() || !IsPveUkIdleHallSource(tank, keeper) ||
+        contact.Blockers.size() != 1 || contact.Blockers.front() != contact.Blocker ||
+        contact.Blocker != keeper.GetGUID().GetRawValue() || !FirstDrakePairDown(map, tank) ||
+        !contact.RosterAuthority || !contact.RosterAuthority->load(std::memory_order_acquire) ||
+        report.Cohesion != Readiness::Ready || tank.getClass() != CLASS_WARRIOR ||
+        (!moving && (!contact.Pull || contact.Pull->Reason != "drake-path-los")) ||
+        rejected.Actor != contact.Actor || rejected.Map != 574 || rejected.Instance != frame.Instance)
+        return {};
+    for (auto id : {125949u, 1971384u})
+        if (std::none_of(scene.begin(), scene.end(), [&](auto const& row)
+                         {
+                             return row.Source.Spawn == id && row.Respawn &&
+                                    row.Respawn->RespawnAtSeconds > row.Respawn->NativeNowSeconds + 10;
+                         }))
+            return {};
+    std::array source{keeper.GetPositionX(), keeper.GetPositionY(), keeper.GetPositionZ()};
+    std::array here{tank.GetPositionX(), tank.GetPositionY(), tank.GetPositionZ()};
+    if (moving && (!moving->DeniedApproach || moving->Blocker != contact.Blocker || moving->Source != source ||
+                   moving->Helper || moving->HandlerPosition != std::array<float, 3>{} ||
+                   moving->Tank != (moving->Move.Actor == contact.Tank ? moving->Move.Path.Start : here)))
+        return {};
+
+    std::array<Player*, 5> ordered{&tank};
+    std::array<PveActorIdentity, 5> actors{contact.Tank};
+    unsigned slot = 2;
+    for (unsigned i = 0; i < party.size(); ++i)
+    {
+        auto& player = *party[i];
+        auto const& member = frame.Members[i];
+        auto const& actor = member.Actor.Ticket.Actor;
+        auto* ai = sPlayerbotsMgr.GetLifecycleAI(&player);
+        bool running = moving && moving->Move.Actor == actor;
+        if (!ai || ai->GetMaster() || ai->GetSupportState().IsPaused() || ai->GetSupportState().Intent() ||
+            ai->GetSupportState().DueIntent() || WaitForAttackStrategy::ShouldWait(ai) || actor.Human ||
+            player.GetPetGUID() || !player.m_Controlled.empty() || !player.GetMaxHealth() ||
+            !ForgeMemberReady(player, member, report.Members[i], capture.Members[i], running) ||
+            std::uint64_t{player.GetHealth()} * 100 <
+                std::uint64_t{player.GetMaxHealth()} * (member.Role == Role::Damage ? 80 : 90) ||
+            keeper.CanStartAttack(&player))
+            return {};
+        if (&player == &tank)
+            continue;
+        if (member.Role == Role::Healer && !ordered[1] && PveUkDirectHealRoot(player.getClass()))
+            ordered[1] = &player;
+        else if (member.Role == Role::Damage && player.getClass() == CLASS_MAGE && slot < ordered.size() &&
+                 player.HasActiveSpell(42842))
+        {
+            ordered[slot] = &player;
+            actors[slot++] = actor;
+        }
+        else
+            return {};
+    }
+    auto const* info = sSpellMgr->GetSpellInfo(PveHeroicThrow);
+    if (!ordered[1] || slot != ordered.size() || !info || !tank.HasActiveSpell(PveHeroicThrow) ||
+        !tank.GetSpellHistory()->IsReady(info) || tank.GetSpellHistory()->HasGlobalCooldown(info))
+        return {};
+    for (unsigned index = 0; index < PveUkKeeperSites; ++index)
+    {
+        auto site = ObserveUkKeeperSite(ordered, keeper, index, moving ? &moving->Move.Path : nullptr);
+        if (!site || !Clear(tank, site->Incoming, frame.Group, nullptr, contact.Blockers, false, false, false,
+                            0, nullptr, false, &keeper))
+            continue;
+        unsigned next = 5;
+        bool clear = true;
+        for (auto i : {2u, 3u, 4u, 0u, 1u})
+        {
+            auto const& path = site->Paths[i];
+            if (!ClearDrakeStaging(*ordered[i], path, frame.Group) ||
+                !Clear(*ordered[i], path, frame.Group, nullptr, contact.Blockers))
+            {
+                clear = false;
+                break;
+            }
+            if (next == 5 && path.Length > 0)
+                next = i;
+        }
+        if (!clear || next == 5)
+            continue;
+        if (!frame.IsCurrent(MonotonicNow()) || !contact.RosterAuthority->load(std::memory_order_acquire) ||
+            (moving && moving->Move.Actor != actors[next]))
+            return {};
+        if (moving)
+            return *moving;
+        return PveUkDrakeSpread{contact.Blocker, source, here, {actors[next], std::move(site->Paths[next])},
+                                0, {}, rejected};
+    }
+    return {};
+}
+
 std::optional<PveUkDrakeContact> ObserveDrakeContact(Map& map, PveStagedRunFrame const& frame,
                                                      PveRouteCapture const& capture, std::span<Player* const> party,
                                                      Player& tank, PveRouteApproachDiagnostic const& stop,
@@ -2948,7 +3153,13 @@ std::optional<PveUkDrakeContact> ObserveDrakeContact(Map& map, PveStagedRunFrame
     }
     if (!staging.Confirmed(result.Source.Spawn))
         return std::nullopt;
-    if (moving && moving->Move.Actor == result.Tank)
+    if (moving && result.Source.Spawn == 1971385)
+    {
+        result.Spread = ObserveKeeperStage(map, frame, capture, party, tank, *caller, result, scene, rejected, moving);
+        if (!result.Spread)
+            return std::nullopt;
+    }
+    else if (moving && moving->Move.Actor == result.Tank)
     {
         result.Spread = ObserveDrakeTankStage(map, frame, capture, party, tank, *caller, result, scene, moving);
         if (!result.Spread)
@@ -3029,11 +3240,14 @@ std::optional<PveUkDrakeContact> ObserveDrakeContact(Map& map, PveStagedRunFrame
     else if (result.Source.Entry == 24082 || result.Source.Entry == 24083)
     {
         result.Pull = ObserveDrakePull(map, frame, capture, party, tank, result, phase, HallHandlerAlive(scene));
-        result.Spread = ObserveDrakeTankStage(map, frame, capture, party, tank, *caller, result, scene, nullptr);
+        if (result.Source.Spawn == 1971385)
+            result.Spread = ObserveKeeperStage(map, frame, capture, party, tank, *caller, result, scene, rejected, nullptr);
+        else
+            result.Spread = ObserveDrakeTankStage(map, frame, capture, party, tank, *caller, result, scene, nullptr);
         if (!result.Spread)
             result.Throw = ObserveDrakeThrow(map, frame, capture, party, tank, *caller, result, scene);
         else if (result.Pull)
-            result.Pull->Admission = "drake-tank-staging";
+            result.Pull->Admission = result.Spread->DeniedApproach ? "keeper-staging" : "drake-tank-staging";
     }
     result.PrinceClearance = Readiness::NotReady;
     if (!result.Blockers.empty())
@@ -4391,6 +4605,24 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
                 }
     if (!tank)
         return fail("tank-missing");
+    if (moving && moving->DeniedApproach)
+    {
+        auto const& denied = *moving->DeniedApproach;
+        PveRouteApproachDiagnostic stop;
+        auto* blocker = map.GetCreature(ObjectGuid(moving->Blocker));
+        auto actor = std::find_if(players.begin(), players.end(),
+                                  [&](auto* p) { return p && p->GetGUID().GetRawValue() == denied.Actor; });
+        if (!capture || routeGoal != 1 || repair || !blocker || blocker->GetSpawnId() != 1971385 ||
+            actor == players.end() || denied.Phase != (*actor)->GetPhaseMask() ||
+            Clear(**actor, denied, frame.Group, &stop) || stop.Blocker != moving->Blocker ||
+            stop.Reason != "native-aggro-clearance")
+            return fail("keeper-stage-changed");
+        stop.Goal = 1;
+        if (diagnostic)
+            *diagnostic = stop;
+        capture->Drake = ObserveDrakeContact(map, frame, *capture, players, *tank, stop, denied, moving);
+        return std::nullopt;
+    }
     if (moving && moving->Move.Actor.Guid == tank->GetGUID().GetRawValue())
     {
         // The ordinary route advances with the tank. During this noncombat

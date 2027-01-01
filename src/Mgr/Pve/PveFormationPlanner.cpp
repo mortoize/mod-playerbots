@@ -78,8 +78,14 @@ std::set<CapabilityKey> FormationCapabilities(PveReadinessSnapshot const& actor)
 
 // CaptureSpell publishes one canonical row per support family. Only prefer a verified active spell,
 // never infer readiness from class, a requested query root or a different actor's cooldown.
-AbilityFamily RaidRedirect(PveReadinessSnapshot const& actor)
+AbilityFamily RaidSupportFamily(PveReadinessSnapshot const& actor)
 {
+    // KnownSupportSpell checks the active 53530 talent before publishing the Guardian row.
+    // 64205 alone can only attest to the party sacrifice. It is not a second cooldown.
+    if (actor.Class == CLASS_PALADIN &&
+        HasCanonicalFormationSpell(actor, AbilityFamily::DivineGuardian) &&
+        HasCanonicalFormationSpell(actor, AbilityFamily::DivineSacrifice))
+        return AbilityFamily::DivineGuardian;
     auto family = actor.Class == CLASS_HUNTER  ? AbilityFamily::Misdirection
                   : actor.Class == CLASS_ROGUE ? AbilityFamily::TricksOfTheTrade
                                                : AbilityFamily::Unknown;
@@ -88,13 +94,14 @@ AbilityFamily RaidRedirect(PveReadinessSnapshot const& actor)
     return HasCanonicalFormationSpell(actor, family) ? family : AbilityFamily::Unknown;
 }
 
-// PlanRoles has already solved the hard constraints. Only replace a generic damage assignment
-// with an unused active damage loadout from the same admission pool. Never change slot or subgroup.
-// Two primary choices, plus one backup per family in 25. No extra matching search or required spell.
-void PreferRaidRedirects(std::span<PveFormationCandidate const> candidates, PveFormationRequest const& request,
-                         Milliseconds now, std::vector<RoleAssignment>& assignments)
+// PlanRoles has solved the hard constraints, including Tide subgroup placement.
+// Exchange only generic slots for the same role. Tanks stay fixed. Prefer a primary
+// per family before a second source in 25. This gives no authority to cast.
+void PreferRaidSupport(std::span<PveFormationCandidate const> candidates, PveFormationRequest const& request,
+                       std::span<RoleRequirement const> roles, Milliseconds now,
+                       std::vector<RoleAssignment>& assignments)
 {
-    if (candidates.size() <= assignments.size() || assignments.size() != request.Roles.size())
+    if (candidates.size() <= assignments.size() || assignments.size() != roles.size())
         return;
 
     std::map<std::uint64_t, PveFormationCandidate const*> byGuid;
@@ -108,7 +115,7 @@ void PreferRaidRedirects(std::span<PveFormationCandidate const> candidates, PveF
     for (std::size_t i = 0; i < assignments.size(); ++i)
     {
         auto const& placed = assignments[i];
-        auto const& slot = request.Roles[i];
+        auto const& slot = roles[i];
         auto member = byGuid.find(placed.Guid);
         if (member == byGuid.end() || placed.Slot != slot.Slot || placed.AssignedRole != slot.AssignedRole ||
             placed.NeedsActivation || placed.Loadout != member->second->Actor.ActiveSpec ||
@@ -118,10 +125,10 @@ void PreferRaidRedirects(std::span<PveFormationCandidate const> candidates, PveF
         auto capabilities = FormationCapabilities(actor);
         for (auto const& key : capabilities)
             ++coverage[key];
-        auto family = RaidRedirect(actor);
+        auto family = RaidSupportFamily(actor);
         if (family != AbilityFamily::Unknown)
             ++represented[family];
-        if (slot.AssignedRole == Role::Damage && slot.Required.empty())
+        if ((slot.AssignedRole == Role::Damage || slot.AssignedRole == Role::Healer) && slot.Required.empty())
             interchangeable.emplace(placed.Guid, std::move(capabilities));
     }
 
@@ -129,7 +136,7 @@ void PreferRaidRedirects(std::span<PveFormationCandidate const> candidates, PveF
     for (auto const& [guid, candidate] : byGuid)
     {
         auto const& actor = candidate->Actor;
-        auto family = RaidRedirect(actor);
+        auto family = RaidSupportFamily(actor);
         if (family != AbilityFamily::Unknown && !selected.contains(guid) && candidate->Capacity == Readiness::Ready &&
             actor.FormationAvailability == Readiness::Ready && Observation(actor, request, now) == Readiness::Ready)
             reserves[family].push_back(&actor);
@@ -137,25 +144,32 @@ void PreferRaidRedirects(std::span<PveFormationCandidate const> candidates, PveF
 
     auto desired = assignments.size() == 25 ? 2u : 1u;
     for (unsigned round = 1; round <= desired; ++round)
-        for (auto family : {AbilityFamily::Misdirection, AbilityFamily::TricksOfTheTrade})
+        for (auto family : {AbilityFamily::Misdirection, AbilityFamily::TricksOfTheTrade, AbilityFamily::DivineGuardian})
         {
             auto& available = reserves[family];
             if (represented[family] >= round || available.empty())
                 continue;
-            // Prefer a non-redirect slot. A surplus of one redirect must not crowd out the other.
+            // A surplus specialist must not crowd out another family.
+            auto replacement = available.end();
             auto outgoing = interchangeable.rend();
             AbilityFamily removed = AbilityFamily::Unknown;
             for (auto it = interchangeable.rbegin(); it != interchangeable.rend(); ++it)
             {
-                auto other = RaidRedirect(byGuid.at(it->first)->Actor);
+                auto const& actor = byGuid.at(it->first)->Actor;
+                auto other = RaidSupportFamily(actor);
                 if (other != AbilityFamily::Unknown && (other == family || represented.at(other) <= round))
                     continue;
                 if (std::any_of(it->second.begin(), it->second.end(),
                                 [&](auto const& key) { return coverage.at(key) <= 1; }))
                     continue;
+                auto match = std::find_if(available.begin(), available.end(), [&](auto* incoming)
+                                          { return incoming->CandidateRole == actor.CandidateRole; });
+                if (match == available.end())
+                    continue;
                 if (outgoing == interchangeable.rend() || other == AbilityFamily::Unknown)
                 {
                     outgoing = it;
+                    replacement = match;
                     removed = other;
                 }
                 if (other == AbilityFamily::Unknown)
@@ -165,7 +179,7 @@ void PreferRaidRedirects(std::span<PveFormationCandidate const> candidates, PveF
                 continue;
             if (removed != AbilityFamily::Unknown)
                 --represented.at(removed);
-            auto* incoming = available.front();
+            auto* incoming = *replacement;
             auto slot = std::find_if(assignments.begin(), assignments.end(),
                                      [&](auto const& placed) { return placed.Guid == outgoing->first; });
             if (slot == assignments.end())
@@ -177,7 +191,7 @@ void PreferRaidRedirects(std::span<PveFormationCandidate const> candidates, PveF
             slot->Guid = incoming->Ticket.Actor.Guid;
             slot->Loadout = incoming->ActiveSpec;
             interchangeable.erase(outgoing->first);
-            available.erase(available.begin());
+            available.erase(replacement);
             ++represented[family];
         }
 }
@@ -517,8 +531,9 @@ namespace
 template <class Iterator, class Accessible>
 std::optional<bool> PreferFundedUkCycle(std::array<PveFormationCandidate const*, 5>& party,
                                         PveUkCastFloor const& heal,
-                                        std::map<std::uint64_t, PveUkCastFloor> const& floors, Iterator begin,
-                                        Iterator end, Accessible accessible)
+                                        std::map<std::uint64_t, PveUkCastFloor> const& floors,
+                                        std::map<std::uint64_t, PveUkCastFloor> const& healFloors, Iterator nextHealer,
+                                        Iterator begin, Iterator end, Accessible accessible)
 {
     std::array<PveUkCastFloor, 3> damage;
     for (std::size_t i = 0; i < damage.size(); ++i)
@@ -531,8 +546,34 @@ std::optional<bool> PreferFundedUkCycle(std::array<PveFormationCandidate const*,
     auto cycle = MeasurePveUkFirstCycle(damage, heal);
     if (!cycle)
         return std::nullopt;
-    if (!cycle->HealManaFits || cycle->Funded())
-        return cycle->Funded();
+    if (cycle->Funded())
+        return true;
+
+    // A delayed first heal can extend the shared horizon by another bolt. Only
+    // consider a comparable healer when the original trio can all fund that cycle.
+    if (party[1]->Capacity == Readiness::Unknown)
+    {
+        for (; nextHealer != end; ++nextHealer)
+        {
+            auto it = healFloors.find((*nextHealer)->Actor.Ticket.Actor.Guid);
+            if (it == healFloors.end())
+                continue;
+            auto const& other = it->second;
+            if (other.Learned != heal.Learned || other.BaseMinimum != heal.BaseMinimum ||
+                other.IntervalMs > heal.IntervalMs || other.FirstCompletionMs > heal.FirstCompletionMs ||
+                other.Cost > heal.Cost || !other.Fits(1) ||
+                (heal.Fits(1) && other.Available - other.Reserve < heal.Available - heal.Reserve))
+                continue;
+            auto alternative = MeasurePveUkFirstCycle(damage, other);
+            if (alternative && alternative->Funded() && accessible(*nextHealer))
+            {
+                party[1] = *nextHealer;
+                return true;
+            }
+        }
+    }
+    if (!cycle->HealManaFits)
+        return false;
 
     auto repaired = party;
     auto funded = cycle->BoltManaFits;
@@ -590,6 +631,7 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
     bool requiresUk = std::any_of(slots.begin(), slots.end(),
                                   [](auto const& slot) { return slot.MapId == 574 && slot.ProfileVersion == 1; });
     std::map<std::uint64_t, PveUkCastFloor> damageFloors;
+    std::map<std::uint64_t, PveUkCastFloor> healFloors;
     std::set<std::uint64_t> measured;
     std::vector<PveFormationCandidate const*> eligible;
     std::set<std::uint64_t> seen;
@@ -632,6 +674,8 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
                 continue;
             if (floor && actor.CandidateRole == Role::Damage)
                 damageFloors.emplace(actor.Ticket.Actor.Guid, *floor);
+            if (floor && actor.CandidateRole == Role::Healer)
+                healFloors.emplace(actor.Ticket.Actor.Guid, *floor);
             if (floor && floor->Fits(actor.CandidateRole == Role::Damage ? 2 : 1))
                 measured.insert(actor.Ticket.Actor.Guid);
         }
@@ -805,8 +849,9 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
                     if (heal)
                     {
                         auto next = std::find(eligible.begin(), current + 1, party[4]) + 1;
+                        auto spare = std::find(eligible.begin(), current + 1, party[1]) + 1;
                         cycleFunded = PreferFundedUkCycle(
-                            party, *heal, damageFloors, next, eligible.end(), [&](auto* other)
+                            party, *heal, damageFloors, healFloors, spare, next, eligible.end(), [&](auto* other)
                             {
                                 return (allowCrossFaction || other->Applicant->Team == team) && matches(*other) &&
                                        (!access || access(slot, *other) == Readiness::Ready);
@@ -965,7 +1010,7 @@ PveFormationDecision PlanPveFormation(PveFormationRequest const& request,
     if (composition.State != Readiness::Ready)
         return {std::move(composition), std::nullopt};
     if (request.Raid)
-        PreferRaidRedirects(candidates, request, now, composition.Assignments);
+        PreferRaidSupport(candidates, request, roles, now, composition.Assignments);
     PveRunProposal proposal;
     proposal.ProfileId = request.ProfileId;
     proposal.Reservation.Run.Profile = request.Profile;

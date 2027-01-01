@@ -31,6 +31,22 @@ Use a fresh actor database for each run. These modes are mutually exclusive.
   common destination, five arrivals, five returns, AI restoration and logout.
   No external client connects. The two-actor demand test below only checks queue input.
 
+## Activity after admission
+
+The bot-only entry probe waits for fresh location and world samples after arrival.
+It checks the statistics interval with a local clock and calls the manager's actual
+`PrintStats` in the isolated process. Autologin stays disabled. The mixed probe
+instead invokes `PrintActivityStats` while the temporary human priest has no AI.
+It does not run an ordinary world tick during that interval.
+
+The runner requires one bounded report in `logs/Playerbots.log` and records its
+SHA-256 and line numbers. `lfgTanks`, `lfgHealers` and `lfgDamage` reflect final
+headless LFG slots in that dungeon instance. The owner assignment fields require
+an independent current run record. For a human healer and four bots the LFG values
+are 1/0/3 and four owner assignments are unknown. Neither set grants control.
+Raid locations have no LFG slot counts. These checks do not measure actual elapsed
+time between successive production reports.
+
 ## Mixed heroic queue input
 
 Use `--fresh-actor-databases --mixed-heroic-demand` with the standard prepared fixture and
@@ -47,7 +63,11 @@ This measures queue submission only. It supplies neither a match nor an instance
 
 For `--controller-rdf-owned-prince`, `hall_observations` correlates each drake or handler
 contact with a positive overkill packet from a party member in the tank view. It checks the
-source GUID, recipient, time and instance identity. Missing lethal hits stay unknown. A truncated
+source GUID, recipient, time and instance identity. On loss of a combat reference,
+the fixture flushes both packet streams and checks whether the original creature
+is still present, dead and at zero health. A matching `native_death_ms` is the time
+of observation, independent of any killing blow. A missing creature, evade or lost
+contact alone cannot prove death. Missing lethal hits stay unknown. A truncated
 final line is ignored. The SHA-256 values cover the entire input files. Contact-to-hit elapsed
 time includes projectile travel. Even a complete set of observed kills leaves the native test
 verdict and the original encounter objective unchanged.

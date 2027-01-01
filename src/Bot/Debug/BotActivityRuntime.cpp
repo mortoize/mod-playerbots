@@ -100,6 +100,30 @@ void UpdateWorldActivity()
         {
             record.GroupGuid = group->GetGUID().GetRawValue();
             record.RaidGroup = group->isRaidGroup();
+            // The final LFG slot is descriptive only. Never infer control from role flags.
+            if (origin == SessionOrigin::Headless && state == lfg::LFG_STATE_DUNGEON &&
+                group->isLFGGroup() && !record.RaidGroup && player->IsInWorld() && !player->IsBeingTeleported())
+            {
+                record.LfgMap = player->GetMapId();
+                record.LfgInstance = player->GetInstanceId();
+                for (auto const& slot : group->GetMemberSlots())
+                    if (slot.guid == guid)
+                    {
+                        switch (slot.roles & ~lfg::PLAYER_ROLE_LEADER)
+                        {
+                            case lfg::PLAYER_ROLE_TANK:
+                                record.LfgRole = ActivityLfgRole::Tank;
+                                break;
+                            case lfg::PLAYER_ROLE_HEALER:
+                                record.LfgRole = ActivityLfgRole::Healer;
+                                break;
+                            case lfg::PLAYER_ROLE_DAMAGE:
+                                record.LfgRole = ActivityLfgRole::Damage;
+                                break;
+                        }
+                        break;
+                    }
+            }
             auto [entry, inserted] = counts.try_emplace(record.GroupGuid);
             if (inserted)
             {
@@ -191,12 +215,13 @@ void PrintActivityStats()
                  "PvE place: map={} instance={} difficulty={} zone={} area={} kind={} bots={} "
                  "mapName='{}' areaName='{}' mode={} maxPlayers={} combat={} recovery={} inMixed={} inBotOnly={} "
                  "unclassified={} assignedTanks={} assignedHealers={} assignedDamage={} assignedOther={} "
-                 "assignmentUnknown={}",
+                 "assignmentUnknown={} lfgTanks={} lfgHealers={} lfgDamage={}",
                  location.MapId, location.InstanceId, location.Difficulty, location.ZoneId, location.AreaId,
                  static_cast<std::uint8_t>(location.Kind), bots, name(map ? map->name[0] : nullptr),
                  name(area ? area->area_name[0] : nullptr), ActivityMode(location.Kind, location.Difficulty), capacity,
                  detail.Combat, detail.Recovery, detail.Mixed, detail.BotOnly, detail.Unclassified, roles.Tanks,
-                 roles.Healers, roles.Damage, roles.Other, roles.Unknown);
+                 roles.Healers, roles.Damage, roles.Other, roles.Unknown, detail.LfgTanks, detail.LfgHealers,
+                 detail.LfgDamage);
     }
     if (otherBots)
         LOG_INFO("playerbots", "PvE place: otherBuckets={} bots={}", summary.Locations.size() - maximumLocations,

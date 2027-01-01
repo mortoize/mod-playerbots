@@ -144,6 +144,11 @@ bool AllowsAutomaticThreatTarget(PlayerbotAI& ai, Player& target, GroupContextKe
     // a second automatic redirect must respect the same enemy's actual assigned tank.
     // Keep recovery available when a healer or damage dealer has drawn aggro.
     auto* enemy = CurrentEnemy(ai);
+    // When a damage dealer draws aggro CurrentTank is deliberately empty. The
+    // automatic class action may redirect to a designated tank, never the victim
+    // merely because no tank currently holds this enemy. Preserve pre-pull buffs.
+    if (enemy && (&target == actor || !AssignedTank(target, *member)))
+        return false;
     auto* tank = enemy ? CurrentTank(*actor, *enemy, *roster) : nullptr;
     return (!tank || tank == &target) && roster->Authority->load(std::memory_order_acquire);
 }

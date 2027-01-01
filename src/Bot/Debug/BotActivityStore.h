@@ -95,6 +95,14 @@ struct BotActivityRecord
     bool InCombat = false;
 };
 
+enum class ActivityLfgRole : std::uint8_t
+{
+    None,
+    Tank,
+    Healer,
+    Damage
+};
+
 struct BotWorldActivity
 {
     BotIdentity Identity;
@@ -106,6 +114,9 @@ struct BotWorldActivity
     std::uint32_t GroupUnknown = 0;
     bool RaidGroup = false;
     bool Queued = false;
+    ActivityLfgRole LfgRole = ActivityLfgRole::None;
+    std::uint32_t LfgMap = 0;
+    std::uint32_t LfgInstance = 0;
 };
 
 struct BotActivityEntry

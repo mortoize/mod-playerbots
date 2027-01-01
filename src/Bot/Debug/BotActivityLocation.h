@@ -63,6 +63,9 @@ struct ActivityLocationDetails
     std::size_t Mixed = 0;
     std::size_t BotOnly = 0;
     std::size_t Unclassified = 0;
+    std::size_t LfgTanks = 0;
+    std::size_t LfgHealers = 0;
+    std::size_t LfgDamage = 0;
 };
 
 // Numbers here are bots, not unique groups. Use the same frozen samples
@@ -82,8 +85,20 @@ inline std::map<ActivityLocation, ActivityLocationDetails> DescribeBotLocations(
         row.Recovery += !local.Alive || local.Ghost || local.State == Activity::Recovery;
         if (!entry.World || entry.World->Identity != entry.Identity ||
             !IsFresh(entry.World->SampledAt, now, ActivityMaximumAge) || !entry.World->GroupGuid)
+        {
             ++row.Unclassified;
-        else if (entry.World->GroupHumans)
+            continue;
+        }
+        auto const& world = *entry.World;
+        if (local.Location.Kind == Place::Dungeon && world.LfgInstance && world.LfgInstance == local.Location.InstanceId &&
+            world.LfgMap == local.Location.MapId && !world.RaidGroup && !world.Queued &&
+            world.Kind != BotKind::Self && world.Kind != BotKind::Unknown)
+        {
+            row.LfgTanks += world.LfgRole == ActivityLfgRole::Tank;
+            row.LfgHealers += world.LfgRole == ActivityLfgRole::Healer;
+            row.LfgDamage += world.LfgRole == ActivityLfgRole::Damage;
+        }
+        if (entry.World->GroupHumans)
             ++row.Mixed;
         else if (!entry.World->GroupUnknown && entry.World->GroupBots)
             ++row.BotOnly;
@@ -122,6 +137,8 @@ std::map<ActivityLocation, ActivityAssignments> DescribeActivityAssignments(
         ++row.Unknown;
         if (!entry.Identity.IsValid() || !loc.InstanceId || !entry.World || entry.World->Identity != entry.Identity ||
             !entry.World->GroupGuid || !IsFresh(entry.World->SampledAt, now, ActivityMaximumAge))
+            continue;
+        if (entry.World->Kind == BotKind::Self || entry.World->Kind == BotKind::Unknown)
             continue;
         PveActorIdentity actor{entry.Identity.Guid, entry.Identity.SessionEpoch, entry.Identity.AiEpoch, false};
         auto owner = readOwner(entry.World->GroupGuid, actor, now);

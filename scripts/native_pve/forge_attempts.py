@@ -59,19 +59,29 @@ def hall_strikes(rows, events, roles, tank):
     """Correlate positive overkill with an exact UK hall contact in the tank view."""
     contacts = {}
     instance = None
+    identities = {}
     for row in rows:
-        if row['event'] != 'drake-contact':
+        if row['event'] not in ('drake-contact', 'drake-death'):
             continue
         data = properties(row)
         guid, spawn, entry = (int(data[key]) for key in ('source', 'spawn', 'entry'))
         require((entry == 24082 and 1971381 <= spawn <= 1971385) or
                 (entry == 24083 and spawn in {125948, 125949, 125950, 125951, 125953}),
                 'unknown hall contact')
-        require(guid > 0 and guid not in contacts and int(row['actor']) == tank and
+        require(guid > 0 and int(row['actor']) == tank and
                 int(row['instance']) > 0 and instance in (None, row['instance']) and
                 int(row['spawn']) == 126025 and int(row['entry']) == 23953 and int(row['ms']) >= 0,
                 'ambiguous hall contact')
         instance = row['instance']
+        if row['event'] == 'drake-death':
+            contact = contacts.get(guid)
+            require(contact is not None and identities[guid] == (spawn, entry) and
+                    'native_death_ms' not in contact and int(row['ms']) >= contact['contact_ms'] and
+                    data.get('hp') == '0', 'unmatched native death')
+            contact['native_death_ms'] = int(row['ms'])
+            continue
+        require(guid not in contacts, 'duplicate hall contact')
+        identities[guid] = (spawn, entry)
         contacts[guid] = dict(spawn=spawn, contact_ms=int(row['ms']), lethal_hit=None)
     for event in events:
         contact = contacts.get(event.get('target'))
@@ -98,7 +108,7 @@ def observe_hall(run):
     rows = csv.DictReader(lines('owned-prince.tsv'), delimiter='\t')
     events = read_packet_stream(lines('owned-prince-packets.tsv'))
     return dict(contacts=hall_strikes(rows, events, roles, tank), sha256=hashes,
-                limits='Tank view of positive overkill only. Missing hits are unknown. No run completion inference.')
+                limits='Native zero-health death observations and tank-view positive overkill are independent. Missing observations are unknown. No run completion inference.')
 
 
 def mage_forecast(plan, mages, targets):

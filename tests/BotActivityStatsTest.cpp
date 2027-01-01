@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include "BotActivityLocation.h"
+#include "BotActivityRuntime.h"
 #include "BotActivityStore.h"
 
 using namespace PlayerbotPve;
@@ -305,4 +306,64 @@ TEST(BotActivityStatsTest, CurrentInstanceAssignmentsAreNotInferredFromClassOrGr
     EXPECT_EQ(row.Unknown, 4u);
     EXPECT_EQ(row.Tanks + row.Healers + row.Damage + row.Other, 0u);
     EXPECT_TRUE(DescribeActivityAssignments(entries, 20000, read).empty());
+}
+
+TEST(BotActivityStatsTest, NativeLfgSlotsRequireMatchingFreshHeadlessPartyAndNeverConferOwnership)
+{
+    ActivityLocation loc{Place::Dungeon, 574, 7, 206, 206, 1};
+    BotIdentity id{12, 3, 10};
+    auto local = MakeSample(id);
+    local.Location = loc;
+    BotWorldActivity world{id, 10000, BotKind::Random, 35, 4, 1};
+    world.LfgMap = loc.MapId;
+    world.LfgInstance = loc.InstanceId;
+    world.LfgRole = ActivityLfgRole::Tank;
+    auto roles = [&](BotWorldActivity const& sample)
+    {
+        return DescribeBotLocations({{id, local, sample}}, 10000).at(loc).LfgTanks;
+    };
+    EXPECT_EQ(roles(world), 1u);
+    auto missing = [](auto, auto, auto) { return std::optional<PveOwnedRunFrame>{}; };
+    EXPECT_EQ(DescribeActivityAssignments({{id, local, world}}, 10000, missing).at(loc).Unknown, 1u);
+    for (auto kind : {BotKind::Self, BotKind::Unknown})
+    {
+        auto client = world;
+        client.Kind = kind;
+        EXPECT_EQ(roles(client), 0u);
+        auto denied = [&](auto a, auto b, auto c)
+        {
+            ADD_FAILURE() << "Unconfirmed bot identity queried the ownership store";
+            return missing(a, b, c);
+        };
+        EXPECT_EQ(DescribeActivityAssignments({{id, local, client}}, 10000, denied).at(loc).Unknown, 1u);
+    }
+    auto invalid = world;
+    invalid.LfgInstance++;
+    EXPECT_EQ(roles(invalid), 0u);
+    invalid = world;
+    invalid.Identity.AiEpoch++;
+    EXPECT_EQ(roles(invalid), 0u);
+    invalid = world;
+    invalid.Queued = true;
+    EXPECT_EQ(roles(invalid), 0u);
+    invalid = world;
+    invalid.SampledAt = 1;
+    EXPECT_EQ(roles(invalid), 0u);
+}
+
+TEST(BotActivityStatsTest, ManagerStatsIntervalRequiresAutologinAndElapsedSeconds)
+{
+    std::time_t last = 0;
+    EXPECT_FALSE(ShouldPrintBotStats(false, 60, 1000, last));
+    EXPECT_FALSE(ShouldPrintBotStats(true, 0, 1000, last));
+    EXPECT_EQ(last, 0);
+    EXPECT_FALSE(ShouldPrintBotStats(true, 60, 1000, last));
+    EXPECT_EQ(last, 1000);
+    EXPECT_FALSE(ShouldPrintBotStats(true, 60, 999, last));
+    EXPECT_FALSE(ShouldPrintBotStats(true, 60, 1060, last));
+    EXPECT_TRUE(ShouldPrintBotStats(true, 60, 1061, last));
+    last = 1061;  // PrintStats also updates the timestamp on manual requests.
+    EXPECT_FALSE(ShouldPrintBotStats(true, 60, 1062, last));
+    EXPECT_FALSE(ShouldPrintBotStats(true, 60, 1121, last));
+    EXPECT_TRUE(ShouldPrintBotStats(true, 60, 1122, last));
 }
