@@ -1,6 +1,12 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2027-01-01 07:09 UTC
+Frissítve 2027-01-01 07:17 UTC
+
+## 107. változat
+
+Az új raid összeállításánál a hiányzó Misdirection vagy Tricks of the Trade kedvéért a tervező lecserélhet egy többletben lévő másik átirányítót, ha nem veszíti el ezzel valamelyik ismert képesség utolsó forrását. A 25 fős csapatban családonként egy tartalék a cél. A Mana Tide kiosztásához egyetlen egyértelmű, megtanult 16190-es varázslat kell a sámánnál. Ezek a feltételek a kiválasztást segítik, az aktuális használhatóságot a harci vezérlés ellenőrzi.
+
+Mind a 20 tesztcsoport átment, 1874 futással és 1853 különböző C++-teszttel. A 45 Python-teszt tartalmazza a tesztcsapat azonosítását újrahasznált adatbázis esetén és a sárkány becsült, illetve engedélyezett támadásának elkülönítését.
 
 ## 105. változat
 

@@ -1021,7 +1021,7 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
             # and checksums without manufacturing a Google Test result.
             report['last_party_sample'] = route_progress(run)
             report['route_artifacts'] = {path.name: sha(path)
-                                         for prefix in ('forge-combat', 'owned-prince')
+                                         for prefix in ('owned-opening', 'forge-combat', 'owned-prince')
                                          for path in run.glob(prefix + '*.tsv*') if path.is_file()}
         save()
     raise SystemExit(0 if report['status'] == 'passed' else 1)

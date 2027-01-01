@@ -44,12 +44,30 @@ Readiness Observation(PveReadinessSnapshot const& actor, PveFormationRequest con
     return behavior == Readiness::Ready ? EvaluatePveRoleEquipmentConstraints(actor, actor.CandidateRole) : behavior;
 }
 
+// Only for single-rank support spells. A duplicate observation is ambiguous even if one row is ready.
+bool HasCanonicalFormationSpell(PveReadinessSnapshot const& actor, AbilityFamily family)
+{
+    auto spell = FindSupportAbility(family)->CanonicalSpell;
+    bool seen = false;
+    for (auto const& row : actor.Spells)
+        if (row.Family == family)
+        {
+            if (seen || row.Knowledge != Readiness::Ready || row.RequestedSpell != spell || row.LearnedSpell != spell)
+                return false;
+            seen = true;
+        }
+    return seen;
+}
+
 std::set<CapabilityKey> FormationCapabilities(PveReadinessSnapshot const& actor)
 {
     std::set<CapabilityKey> capabilities;
     for (auto const& spell : actor.Spells)
         if (spell.Knowledge == Readiness::Ready && spell.LearnedSpell)
         {
+            if (spell.Family == AbilityFamily::ManaTide &&
+                (actor.Class != CLASS_SHAMAN || !HasCanonicalFormationSpell(actor, spell.Family)))
+                continue;
             if (spell.Family != AbilityFamily::Unknown)
                 capabilities.insert({CapabilityKind::SupportAbility, static_cast<std::uint32_t>(spell.Family)});
             else if (spell.RequestedSpell)
@@ -67,16 +85,7 @@ AbilityFamily RaidRedirect(PveReadinessSnapshot const& actor)
                                                : AbilityFamily::Unknown;
     if (family == AbilityFamily::Unknown || actor.CandidateRole != Role::Damage)
         return AbilityFamily::Unknown;
-    auto spell = FindSupportAbility(family)->CanonicalSpell;
-    bool seen = false;
-    for (auto const& row : actor.Spells)
-        if (row.Family == family)
-        {
-            if (seen || row.Knowledge != Readiness::Ready || row.RequestedSpell != spell || row.LearnedSpell != spell)
-                return AbilityFamily::Unknown;
-            seen = true;
-        }
-    return seen ? family : AbilityFamily::Unknown;
+    return HasCanonicalFormationSpell(actor, family) ? family : AbilityFamily::Unknown;
 }
 
 // PlanRoles has already solved the hard constraints. Only replace a generic damage assignment
@@ -112,7 +121,7 @@ void PreferRaidRedirects(std::span<PveFormationCandidate const> candidates, PveF
         auto family = RaidRedirect(actor);
         if (family != AbilityFamily::Unknown)
             ++represented[family];
-        else if (slot.AssignedRole == Role::Damage && slot.Required.empty())
+        if (slot.AssignedRole == Role::Damage && slot.Required.empty())
             interchangeable.emplace(placed.Guid, std::move(capabilities));
     }
 
@@ -133,14 +142,29 @@ void PreferRaidRedirects(std::span<PveFormationCandidate const> candidates, PveF
             auto& available = reserves[family];
             if (represented[family] >= round || available.empty())
                 continue;
-            auto outgoing = std::find_if(interchangeable.rbegin(), interchangeable.rend(),
-                                         [&](auto const& entry)
-                                         {
-                                             return std::all_of(entry.second.begin(), entry.second.end(),
-                                                                [&](auto const& key) { return coverage.at(key) > 1; });
-                                         });
+            // Prefer a non-redirect slot. A surplus of one redirect must not crowd out the other.
+            auto outgoing = interchangeable.rend();
+            AbilityFamily removed = AbilityFamily::Unknown;
+            for (auto it = interchangeable.rbegin(); it != interchangeable.rend(); ++it)
+            {
+                auto other = RaidRedirect(byGuid.at(it->first)->Actor);
+                if (other != AbilityFamily::Unknown && (other == family || represented.at(other) <= round))
+                    continue;
+                if (std::any_of(it->second.begin(), it->second.end(),
+                                [&](auto const& key) { return coverage.at(key) <= 1; }))
+                    continue;
+                if (outgoing == interchangeable.rend() || other == AbilityFamily::Unknown)
+                {
+                    outgoing = it;
+                    removed = other;
+                }
+                if (other == AbilityFamily::Unknown)
+                    break;
+            }
             if (outgoing == interchangeable.rend())
-                return;
+                continue;
+            if (removed != AbilityFamily::Unknown)
+                --represented.at(removed);
             auto* incoming = available.front();
             auto slot = std::find_if(assignments.begin(), assignments.end(),
                                      [&](auto const& placed) { return placed.Guid == outgoing->first; });

@@ -2767,6 +2767,22 @@ TEST(PveFormationPlannerTest, RaidTidePlacementUsesReadyReservesAndCoversDistinc
                       expected);
             EXPECT_TRUE(RaidRequiredSpells(result.Proposal->Roles).empty());
         };
+        // A pulse, wrong query, duplicate row or a different class must not claim a healer subgroup.
+        auto& reserve = candidates.back().Actor;
+        reserve.Spells.back().LearnedSpell = 39610;
+        check(1);
+        reserve.Spells.back().LearnedSpell = 16190;
+        reserve.Spells.back().RequestedSpell = 39610;
+        check(1);
+        reserve.Spells.back().RequestedSpell = 16190;
+        reserve.Spells.push_back(reserve.Spells.back());
+        check(1);
+        reserve.Spells.pop_back();
+        reserve.Class = CLASS_PRIEST;
+        reserve.CombatStrategies = {"holy"};
+        check(1);
+        reserve.Class = CLASS_SHAMAN;
+        reserve.CombatStrategies = {"resto"};
         check(2);
         candidates.back().Capacity = Readiness::Unknown;
         check(1);
@@ -2860,6 +2876,38 @@ TEST(PveFormationPlannerTest, PrefersBothRaidRedirectsBeforeBackupsWithoutRebind
                 EXPECT_TRUE(role.Required.empty());
         }
     }
+}
+
+TEST(PveFormationPlannerTest, SurplusRaidRedirectsYieldToMissingFamilyButKeepUniqueSupport)
+{
+    for (auto count : {10u, 25u})
+        for (auto family : {AbilityFamily::Misdirection, AbilityFamily::TricksOfTheTrade})
+        {
+            auto request = Request(count);
+            auto pool = LevelCandidates(request);
+            auto missing = family == AbilityFamily::Misdirection ? AbilityFamily::TricksOfTheTrade
+                                                                  : AbilityFamily::Misdirection;
+            for (unsigned i = 0; i < count; ++i)
+                if (pool[i].Actor.CandidateRole == Role::Damage)
+                {
+                    AddRedirectReserve(pool, pool[i].Actor.Ticket.Actor.Guid, family);
+                    pool[i] = pool.back();
+                    pool.pop_back();
+                }
+            ASSERT_EQ(pool.back().Actor.CandidateRole, Role::Damage);
+            auto interrupt = family == AbilityFamily::Misdirection ? 34490u : 1766u;
+            pool.back().Actor.Spells.push_back({AbilityFamily::Unknown, interrupt, interrupt, Readiness::Ready});
+            AddRedirectReserve(pool, 101, missing);
+            AddRedirectReserve(pool, 102, missing);
+            AddRedirectReserve(pool, 103, missing);
+            std::reverse(pool.begin(), pool.end());
+            auto plan = PlanPveFormation(request, pool, 1000);
+            ASSERT_TRUE(plan.Proposal);
+            EXPECT_TRUE(HasRaidMember(plan, count));
+            EXPECT_TRUE(HasRaidMember(plan, 101));
+            EXPECT_EQ(HasRaidMember(plan, 102), count == 25);
+            EXPECT_FALSE(HasRaidMember(plan, 103));
+        }
 }
 
 TEST(PveFormationPlannerTest, KeepsNaxxControllersAndRejectsAnUnformableHardAssignmentDespiteRedirectReserves)
