@@ -27,6 +27,7 @@
 #include "PveReadinessRuntime.h"
 #include "RandomPlayerbotMgr.h"
 #include "ScriptMgr.h"
+#include "SocialMgr.h"
 #include "SupportExecutionPolicy.h"
 #include "World.h"
 #include "WorldPacket.h"
@@ -45,6 +46,16 @@ struct HumanQueueSource
 };
 std::map<std::uint32_t, std::map<ObjectGuid, HumanQueueSource>> RandomQueueSources;
 static_assert(PLAYER_ROLE_LEADER == 1 && PLAYER_ROLE_TANK == 2 && PLAYER_ROLE_HEALER == 4 && PLAYER_ROLE_DAMAGE == 8);
+
+// LFGQueue::CheckCompatibility checks both ignore lists for every pair from different queue entries.
+bool CanMatchQueueMember(Player& bot, Player& member)
+{
+    auto const* applicant = bot.GetSocial();
+    auto const* participant = member.GetSocial();
+    return applicant && participant && applicant->GetPlayerGUID() == bot.GetGUID() &&
+           participant->GetPlayerGUID() == member.GetGUID() && !applicant->HasIgnore(member.GetGUID()) &&
+           !participant->HasIgnore(bot.GetGUID());
+}
 
 bool CurrentHumanRequest(Player& member, std::uint32_t category)
 {
@@ -91,7 +102,7 @@ bool CanFillPveRandomDemand(Player& bot, std::uint32_t category, std::uint8_t ro
         if (!group)
         {
             roles[0] = sLFGMgr->GetRoles(guid);
-            if (PveLfgRoleFits(std::span{roles}.first(1), role))
+            if (PveLfgRoleFits(std::span{roles}.first(1), role) && CanMatchQueueMember(bot, *member))
                 return true;
             continue;
         }
@@ -106,7 +117,7 @@ bool CanFillPveRandomDemand(Player& bot, std::uint32_t category, std::uint8_t ro
                 !participant->GetSession() || participant->GetSession()->IsLoggingOut() ||
                 participant->IsDuringRemoveFromWorld() || participant->IsBeingTeleported() ||
                 sLFGMgr->GetState(slot.guid) != LFG_STATE_QUEUED ||
-                !sLFGMgr->GetSelectedDungeons(slot.guid).contains(category))
+                !sLFGMgr->GetSelectedDungeons(slot.guid).contains(category) || !CanMatchQueueMember(bot, *participant))
                 break;
             roles[n++] = sLFGMgr->GetRoles(slot.guid);
         }

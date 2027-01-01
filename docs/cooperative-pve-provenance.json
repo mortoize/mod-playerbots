@@ -9456,6 +9456,22 @@
         "src/Mgr/Pve/PveRunMapRuntime.cpp"
       ],
       "behavior": "The current ordered master uses basic melee. Reuse the normal physical/fire aura window only for proven sources. The first patrol joined during World120, so probe a throw at it before the other weaponsmiths."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Human random RDF queue ignore compatibility",
+      "paths": [
+        "src/server/game/DungeonFinding/LFGQueue.cpp",
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/Entities/Player/SocialMgr.h"
+      ],
+      "destinations": [
+        "src/Ai/Base/Actions/LfgActions.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp"
+      ],
+      "behavior": "Mirror the cross-entry ignore rejection in CheckCompatibility before committing a bot to the queue. Validate both current social owners and allow an independent compatible request."
     }
   ],
   "external_modules_added": [],

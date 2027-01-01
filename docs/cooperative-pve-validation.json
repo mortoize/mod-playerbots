@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2027-01-01T09:26:06.112335+00:00",
+  "at": "2027-01-01T09:40:43.124284+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -67147,6 +67147,59 @@
     "limits": [
       "Marrowgar assignment policy tests only. Second drake ground endpoint rejected. No UK world acceptance for the patrol fix. World trial separate. No full dungeon or raid completion verified."
     ],
-    "full_feature_complete": false
+    "full_feature_complete": false,
+    "world_runs": [
+      {
+        "mode": "heroic",
+        "receipt": "native-full-world-integration-20270101T092112941005/receipt.json",
+        "receipt_sha256": "b7f78857f36001490e8aa5387cc5f00b96173d59f9b39120b6442b1bf774206b",
+        "binary_sha256": "b7c2cb4e7f3a7382d7bc4ac0bdcccfd71ce792510faff94e666ca6c27162f00f",
+        "test_sha256": "ca62ee26b6a079bd4dbed0d1849a7763afa124a2ae8ca57c26e90cd91a5a941c",
+        "exit_code": 0,
+        "owned_services_stopped": true,
+        "observations": {
+          "automatic_release": 1,
+          "random_activities_disabled": 1,
+          "party_wait_ms": 122261,
+          "transfer_stall_ms": 0,
+          "heroic": 1,
+          "map": 576,
+          "trigger": 4983,
+          "automatic": 1,
+          "ground_moved": 1,
+          "original_instance": 1,
+          "supplied_release": 0,
+          "other_party_support_paused": 1,
+          "owned_controller": 0,
+          "other_party_action_delayed": 1,
+          "supplied_portal_placement": 0,
+          "supplied_issuer": 0,
+          "controlled_ram_hold": 0
+        },
+        "limits": "Five supplied headless characters, supplied entry and fatal fall. Other party responses delayed. No controller ownership or full clear."
+      }
+    ]
+  },
+  "native_random_ignore128": {
+    "at": "2027-01-01T09:40:43.124284+00:00",
+    "controls": [
+      "native_random_ignore_late_and_alternate",
+      "native_random_nonleader_ignore_both_directions"
+    ],
+    "receipt": "source-native-encounter-debug-20270101T093852402624/validation/receipt.json",
+    "receipt_sha256": "01ba9a30a1da4c85f0479ab2d5f7408f9e4d14cf57d193431ca1f7f3a2f0c912",
+    "binary_sha256": "f568c977d5934a81f9f814ce50440ba72783fe4bdfadedbe8cd95c6565b016ae",
+    "tests": {
+      "tests": 20,
+      "failures": 0,
+      "disabled": 0,
+      "errors": 0,
+      "time": "6.11s"
+    },
+    "scope": [
+      "src/Ai/Base/Actions/LfgActions.cpp",
+      "tests/PveNativeLfgDatabaseTest.cpp"
+    ],
+    "limits": "Focused native random queue checks on a working tree with additional UK observations. No autonomous dungeon completion."
   }
 }

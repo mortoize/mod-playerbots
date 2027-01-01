@@ -1,6 +1,14 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2027-01-01 09:26 UTC
+Frissítve 2027-01-01 09:40 UTC
+
+## Emberi RDF-kérés és tiltólista
+
+A 128. változat húsz natív LFG-tesztje átment. Jelentkezés előtt a bot ellenőrzi mindkét fél tiltólistáját. A csoport minden tagja számít, a hiányzó vagy másik karakterhez tartozó lista nem enged jelentkezést erre a kérésre. A teszt közben érkező tiltást, másik megfelelő játékost és nem vezető csoporttag kétirányú tiltását is vizsgálja. Ez az emberi kérésre adott jelentkezést ellenőrzi, a teljesen önálló szervezést külön kell igazolni.
+
+## A heroic Nexus szerverpróbája
+
+A 124. változatban a bot a halál után 122 261 ms elteltével már a külső térképen volt szellemként. Gyalog érte el a 4983-as portált. A szerver a 576-os térkép eredeti, heroic nehézségű 1-es példányába helyezte vissza élve. A normál próbához hasonlóan a csoportot, a belépést és a halált a teszt biztosította, a társak reakcióját késleltette. Ez egyetlen bot önálló visszajutását igazolja, a teljes csoport halála utáni helyreállás külön vizsgálat.
 
 ## Marrowgar, Mana Tide és a műhely első járőre
 

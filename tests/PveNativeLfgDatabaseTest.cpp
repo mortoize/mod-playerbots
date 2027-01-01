@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <set>
 #include <thread>
 
@@ -296,6 +297,9 @@ protected:
                 }
                 sMapMgr->UnloadAll();
             }
+            else
+                for (auto* player : _players)
+                    player->SetSocialForTest(nullptr);
             // Map refs must be gone before the last native unbind may release its instance save.
             // These are fixture-created actors/containers only, never a global manager reset.
             for (auto guid : _ownedBindingStorage)
@@ -416,6 +420,13 @@ protected:
             ASSERT_TRUE(_originMap->AddPlayerToMap(player));
             ASSERT_TRUE(player->IsInGrid());
             SupportExecutionPolicy::Refresh(*ai);
+        }
+        else
+        {
+            // Bare test sessions have no native login. Keep their social records local to this fixture.
+            auto& social = _fixtureSocial[player->GetGUID()];
+            social.SetPlayerGUID(player->GetGUID());
+            player->SetSocialForTest(&social);
         }
     }
 
@@ -605,6 +616,7 @@ protected:
     std::uint32_t _oldOptions = 0, _category = 0;
     std::vector<std::uint32_t> _oldDemand;
     std::vector<ObjectGuid> _ownedBindingStorage;
+    std::map<ObjectGuid, PlayerSocial> _fixtureSocial;
     std::vector<TestPlayer*> _players;
     std::vector<std::unique_ptr<PlayerbotAI>> _ais;
     Group* _group = nullptr;  // GroupMgr owns native destruction.
@@ -645,15 +657,46 @@ TEST_F(PveNativeLfgDatabaseTest, ASingleBotAndAnExplicitHumanInputUseTheActualNa
     EXPECT_EQ(sLFGMgr->GetState(_players.back()->GetGUID()), lfg::LFG_STATE_QUEUED);
     EXPECT_EQ(sLFGMgr->GetRoles(_players.back()->GetGUID()), lfg::PLAYER_ROLE_HEALER);
     ObservePveRandomDemand(*_players.back(), _category);
-    ASSERT_TRUE(CanFillPveRandomDemand(*_players.front(), _category, lfg::PLAYER_ROLE_DAMAGE));
-    EXPECT_FALSE(CanFillPveRandomDemand(*_players.front(), _category, lfg::PLAYER_ROLE_HEALER));
+    auto* human = _players.back();
+    auto* bot = _players.front();
+    ASSERT_TRUE(CanFillPveRandomDemand(*bot, _category, lfg::PLAYER_ROLE_DAMAGE));
+    EXPECT_FALSE(CanFillPveRandomDemand(*bot, _category, lfg::PLAYER_ROLE_HEALER));
+    auto* social = human->GetSocial();
+    ASSERT_TRUE(social && bot->GetSocial());
+    human->SetSocialForTest(nullptr);
+    EXPECT_FALSE(CanFillPveRandomDemand(*bot, _category, lfg::PLAYER_ROLE_DAMAGE));
+    human->SetSocialForTest(bot->GetSocial());
+    EXPECT_FALSE(CanFillPveRandomDemand(*bot, _category, lfg::PLAYER_ROLE_DAMAGE));
+    human->SetSocialForTest(social);
+    ASSERT_TRUE(LfgJoinAction(_ais.front().get()).Execute(Event()));
+    social->SetSocialEntryForTest(bot->GetGUID(), SOCIAL_FLAG_IGNORED, "");
+    ASSERT_TRUE(lfg::LFGMgr::HasIgnore(human->GetGUID(), bot->GetGUID()));
+    PlayerbotWorldThreadProcessor::instance().Update(50);
+    ASSERT_EQ(sLFGMgr->GetState(bot->GetGUID()), lfg::LFG_STATE_NONE);
+    EXPECT_EQ(sLFGMgr->GetState(human->GetGUID()), lfg::LFG_STATE_QUEUED);
+    ASSERT_FALSE(CanFillPveRandomDemand(*bot, _category, lfg::PLAYER_ROLE_DAMAGE));
+
+    // The first human still ignores this bot. A second human can independently supply compatible demand.
+    ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_HEALER, true));
+    auto* other = _players.back();
+    WorldPackets::LFG::LFGJoin alternate{WorldPacket(CMSG_LFG_JOIN)};
+    alternate.Roles = lfg::PLAYER_ROLE_HEALER;
+    alternate.Slots.push_back(_category);
+    other->GetSession()->HandleLfgJoinOpcode(alternate);
+    ASSERT_EQ(sLFGMgr->GetState(other->GetGUID()), lfg::LFG_STATE_QUEUED);
+    ObservePveRandomDemand(*other, _category);
+    ASSERT_TRUE(CanFillPveRandomDemand(*bot, _category, lfg::PLAYER_ROLE_DAMAGE));
     ASSERT_TRUE(LfgJoinAction(_ais.front().get()).Execute(Event()));
     PlayerbotWorldThreadProcessor::instance().Update(50);
     EXPECT_EQ(sLFGMgr->GetState(_players.front()->GetGUID()), lfg::LFG_STATE_QUEUED);
     EXPECT_EQ(sLFGMgr->GetRoles(_players.front()->GetGUID()), lfg::PLAYER_ROLE_DAMAGE);
     EXPECT_EQ(sLFGMgr->GetSelectedDungeons(_players.front()->GetGUID()), lfg::LfgDungeonSet({_category}));
-    EXPECT_FALSE(_players.front()->GetGroup());
-    EXPECT_FALSE(_players.back()->GetGroup());
+    EXPECT_FALSE(bot->GetGroup());
+    EXPECT_FALSE(other->GetGroup());
+    EXPECT_FALSE(human->GetGroup());
+    EXPECT_EQ(sLFGMgr->GetState(human->GetGUID()), lfg::LFG_STATE_QUEUED);
+    EXPECT_TRUE(lfg::LFGMgr::HasIgnore(human->GetGUID(), bot->GetGUID()));
+    RecordProperty("native_random_ignore_late_and_alternate", 1);
 }
 
 TEST_F(PveNativeLfgDatabaseTest, DepartedHumanDoesNotLeaveAStaleRandomSlotForASoloBot)
@@ -754,7 +797,22 @@ TEST_F(PveNativeLfgDatabaseTest, AHumanLedPartialGroupKeepsHumanInputNativeWhile
     EXPECT_EQ(sLFGMgr->GetState(duplicate->GetGUID()), lfg::LFG_STATE_NONE);
     ASSERT_NO_FATAL_FAILURE(AddActor(lfg::PLAYER_ROLE_TANK));
     auto* tank = _players.back();
+    auto* healer = _players[1];
     ASSERT_TRUE(CanFillPveRandomDemand(*tank, _category, lfg::PLAYER_ROLE_TANK));
+    ASSERT_TRUE(tank->GetSocial() && healer->GetSocial());
+    tank->GetSocial()->SetSocialEntryForTest(healer->GetGUID(), SOCIAL_FLAG_IGNORED, "");
+    ASSERT_TRUE(lfg::LFGMgr::HasIgnore(healer->GetGUID(), tank->GetGUID()));
+    EXPECT_FALSE(CanFillPveRandomDemand(*tank, _category, lfg::PLAYER_ROLE_TANK));
+    ASSERT_TRUE(LfgJoinAction(_ais.back().get()).Execute(Event()));
+    PlayerbotWorldThreadProcessor::instance().Update(50);
+    EXPECT_EQ(sLFGMgr->GetState(tank->GetGUID()), lfg::LFG_STATE_NONE);
+    EXPECT_EQ(sLFGMgr->GetState(_group->GetGUID()), lfg::LFG_STATE_QUEUED);
+    tank->GetSocial()->SetSocialEntryForTest(healer->GetGUID(), 0, "");
+    healer->GetSocial()->SetSocialEntryForTest(tank->GetGUID(), SOCIAL_FLAG_IGNORED, "");
+    EXPECT_FALSE(CanFillPveRandomDemand(*tank, _category, lfg::PLAYER_ROLE_TANK));
+    healer->GetSocial()->SetSocialEntryForTest(tank->GetGUID(), 0, "");
+    ASSERT_TRUE(CanFillPveRandomDemand(*tank, _category, lfg::PLAYER_ROLE_TANK));
+    RecordProperty("native_random_nonleader_ignore_both_directions", 1);
     ASSERT_TRUE(LfgJoinAction(_ais.back().get()).Execute(Event()));
     PlayerbotWorldThreadProcessor::instance().Update(50);
     EXPECT_EQ(sLFGMgr->GetState(tank->GetGUID()), lfg::LFG_STATE_QUEUED);
