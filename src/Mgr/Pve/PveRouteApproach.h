@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_PVE_ROUTE_APPROACH_H
 #define PLAYERBOTS_PVE_ROUTE_APPROACH_H
 
+#include <optional>
 #include <span>
 
 #include "PveEntranceMuster.h"
@@ -35,6 +36,8 @@ inline bool IsUkReturnCombatant(PveOwnedRunFrame const* owner, std::span<std::ui
 
 bool ClearUkDrakeReturn(Player& tank, PveGroundPathObservation const& path, PveOwnedRunFrame const& owner,
                         std::uint64_t drake, std::uint64_t handler);
+// No value means the native damage/threat projection is unavailable.
+std::optional<bool> ObserveWarderBoltBudget(Player& actor, Creature& enemy, std::uint32_t spell);
 bool HasWarderBoltBudget(Player& actor, Creature& enemy, std::uint32_t spell);
 
 struct PveOpeningApproachObservation

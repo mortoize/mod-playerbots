@@ -659,8 +659,8 @@ void UpdatePveEntranceMuster(Map& map)
             bool const retry = !observation && progress.Destination && !progress.ForgeTarget &&
                                frame.ProfileId == 574 && frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL &&
                                (IsPveForgeGoal(progress.Goal) || progress.Goal == 1) && board->Actors.empty();
-            // On an interrupted formation step there is no single blocked actor. Re-evaluate the whole
-            // party without the old destination, accepting only a fresh single-member regroup.
+            // Re-evaluate without the old destination. Lost sight permits only
+            // a single-member regroup. A ground path failure has a separate idle gate.
             bool const lostSight = retry && capture.Report && capture.Report->Cohesion == Readiness::NotReady &&
                                    (capture.Report->OrderedPacks.Goal == progress.Goal ||
                                     ((progress.Goal == 6 || progress.Goal == 1) &&
@@ -678,6 +678,23 @@ void UpdatePveEntranceMuster(Map& map)
                     progress.Goal = 0;
                     progress.Destination.reset();
                     progress.RegroupProbe = {};
+                    observation = std::move(regroup);
+                }
+                // A short remaining spline to a shared stair waypoint can become
+                // invalid after some actors arrive. Require a fully observed new
+                // step for the same party, including clearance for stationary actors.
+                else if (retry && !lostSight && progress.Goal == 1 && stop.Reason == "ground-path" &&
+                         !stop.Blocker && regroup && regroup->RouteGoal == 1 && !regroup->OpeningPull &&
+                         !regroup->PullSpell && !regroup->Members.empty() &&
+                         regroup->Members.front().Path.Destination != *progress.Destination &&
+                         std::all_of(regroup->Members.begin(), regroup->Members.end(),
+                                     [](auto const& member) { return member.Path.Length <= 10.0f; }))
+                {
+                    LOG_DEBUG("playerbots", "PvE UK hall replanned idle stair instance={} actor={} ground={}",
+                              map.GetInstanceId(), stop.Actor, stop.Ground.Reason);
+                    progress.Destination.reset();
+                    progress.RegroupProbe = {};
+                    progress.Stop.reset();
                     observation = std::move(regroup);
                 }
             }
@@ -700,8 +717,8 @@ void UpdatePveEntranceMuster(Map& map)
                 progress.Destination = observation->Members.front().Path.Destination;
                 progress.Goal = observation->RouteGoal;
             }
-            auto blocked =
-                !observation && IsPveForgeGoal(stop.Goal) && stop.Reason == "native-aggro-clearance" && stop.Blocker;
+            auto blocked = !observation && IsPveForgeGoal(stop.Goal) && stop.Blocker &&
+                           (stop.Reason == "native-aggro-clearance" || stop.Reason == "first-patrol-stage");
             auto current = MonotonicNow();
             if (!capture.Report || capture.Report->OpeningPack.State != PveObjectiveState::Satisfied ||
                 capture.Report->OrderedPacks.State != PveObjectiveState::Pending ||
@@ -937,12 +954,13 @@ void UpdatePveEntranceMuster(Map& map)
                 }
                 LOG_DEBUG("playerbots",
                           "PvE UK hall instance={} blocker={} entry={} spawn={} route={} observation={} forecast={} "
-                          "admission={} ms={} knocks={} wall={} lanes={}",
+                          "admission={} ms={} knocks={} wall={} lanes={} actor={} ground={}",
                           map.GetInstanceId(), hall ? blocker : stop.Blocker, hall ? hall->Source.Entry : 0,
                           hall ? hall->Source.Spawn : 0, stop.Reason, hall ? hall->Reason : "no-contact",
                           pull ? pull->Reason : "none", pull ? pull->Admission : "not-assessed",
                           pull && pull->Damage ? pull->Damage->HorizonMs : 0, pull ? pull->Knocks : 0,
-                          pull ? pull->Wall.Reason : "not-probed", pull ? pull->Wall.Lanes : 0);
+                          pull ? pull->Wall.Reason : "not-probed", pull ? pull->Wall.Lanes : 0, stop.Actor,
+                          stop.Ground.Reason);
             }
             if (!observation)
                 rememberFailure(capture);

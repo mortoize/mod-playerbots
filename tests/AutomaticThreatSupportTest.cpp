@@ -754,6 +754,10 @@ TEST_F(AutomaticThreatSupportNativeTest, ASecondHunterCannotPullTheSameEnemyBack
     ASSERT_NE(tasks.front().Token.Actor.Guid, backup.GetBot()->GetGUID().GetRawValue());
     EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(backup, 34477, current));
     EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(backup, 34477, former));
+    current->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+    ASSERT_EQ(_enemy->GetVictim(), current);
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(backup, 34477, former));
+    current->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
     ASSERT_TRUE(_enemy->Attack(former, true));
     EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(backup, 34477, former));
     ASSERT_TRUE(_enemy->Attack(_players.front(), true));
@@ -1096,7 +1100,10 @@ TEST_F(AutomaticTricksSupportNativeTest, OrdinaryTricksHonorsHumanSwapOnlyUnderG
     EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 57934, current));
     current->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
     EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 57934, current));
+    ASSERT_EQ(_enemy->GetVictim(), current);
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 57934, former));
     current->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 57934, current));
     sPlayerbotAIConfig.GroupSupportEnabled = false;
     EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 57934, former));
     EXPECT_EQ(ai.GetBot()->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(57934)), 0u);

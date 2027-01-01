@@ -9991,6 +9991,138 @@
         "scripts/native_pve/verify_full_world.py"
       ],
       "behavior": "Use native dungeon locks and an extra mage to verify that an eligible substitute remains in the world while a five-player group enters."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Warder Frostbolt under the assigned main tank's live threat",
+      "paths": [
+        "src/server/game/Combat/ThreatManager.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/GroupSupportAi.h",
+        "src/Mgr/Support/GroupSupportAi.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Apply the existing critical BoltBudget to the caster's own ledger. Validate the main tank and other current player sessions, including simulated HumanClient origin. Recheck before starting a cast."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Refresh an invalid shared stair waypoint before Keleseth",
+      "paths": [
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp",
+        "src/server/game/Maps/Map.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "src/Mgr/Pve/PveUkForgeBudget.h",
+        "tests/PveOrderedPackGoalsTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Replay five measured World148 positions against both Keleseth pauses. Require stable idle failure on the same actor and goal and full fresh route validation. No combat or arrival grant."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Shadow-only resistance deadlines for normal UK forge and first drake pair",
+      "paths": [
+        "src/server/game/Spells/Auras/SpellAuraDefines.h",
+        "src/server/game/Spells/Auras/SpellAuraEffects.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRunMapRuntime.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Local Spell.dbc confirms 976, 10957, 10958, 25433, 48169, 27683, 39374 and 48170 apply only exclusive shadow resistance. Match actual effect shape at runtime. Keep ordinary party deadlines and invalid durations."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Warder assisted targeting and native tap ownership",
+      "paths": [
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/Groups/GroupMgr.cpp",
+        "src/server/game/Combat/ThreatManager.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "src/Mgr/Support/GroupSupportAi.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Match the sole combat reference of the assigned tank and native group identity. Preserve explicit caster selection. Register the native test group for loot attribution."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "5583e39e4f8abe386e84e24b89c84d160d8fceeb",
+      "license": "GPL-2.0-or-later",
+      "kind": "Warder Engine priority and first-cast eligibility",
+      "paths": [
+        "src/Bot/Engine/Engine.cpp",
+        "src/Ai/Class/Warrior/Strategy/TankWarriorStrategy.cpp",
+        "src/Ai/Base/Trigger/GenericTriggers.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/GroupSupportAi.cpp",
+        "src/Ai/Base/Trigger/GenericTriggers.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Compare the existing warrior fallback with registered actions in successive Engine decisions. Preserve invalid target cleanup except for a currently valid targetless group cast."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Keleseth tomb cast continuation",
+      "paths": [
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/boss_keleseth.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkPrince.h",
+        "src/Ai/Dungeon/UK/UKActions.cpp",
+        "src/Ai/Dungeon/UK/UKStrategy.cpp",
+        "tests/PveDungeonGoalsTest.cpp"
+      ],
+      "behavior": "Match the actual aura caster and prisoner summoned through 42672 and 42714. Continue only the existing rescue target, yielding to support, imminent danger and casting restrictions."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "5583e39e4f8abe386e84e24b89c84d160d8fceeb",
+      "license": "GPL-2.0-or-later",
+      "kind": "Assist and cast across the AI combat transition",
+      "paths": [
+        "src/Ai/Base/Strategy/DpsAssistStrategy.cpp",
+        "src/Ai/Base/Actions/AttackAction.cpp",
+        "src/Ai/Base/Strategy/CombatStrategy.cpp",
+        "src/Bot/PlayerbotAI.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/GroupSupportAi.cpp",
+        "src/Mgr/Pve/PveRunActionGuard.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Follow selection and combat transition in the existing DPS assist. Compete against reach spell only when the bolt is legal."
+    },
+    {
+      "repository": "mortoize/mod-playerbots",
+      "commit": "5583e39e4f8abe386e84e24b89c84d160d8fceeb",
+      "license": "GPL-2.0-or-later",
+      "kind": "Tank change during redirect",
+      "paths": [
+        "src/Mgr/Support/AutomaticThreatSupport.cpp",
+        "tests/AutomaticThreatSupportTest.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/AutomaticThreatSupport.cpp",
+        "tests/AutomaticThreatSupportTest.cpp"
+      ],
+      "behavior": "Distinguish a stale in-group victim identity from a verified damage dealer or healer before redirecting."
     }
   ],
   "external_modules_added": [],

@@ -1116,6 +1116,26 @@ TEST(PveDungeonGoalsTest, PrincePatrolIncludesSpawnMidLegAndLoopClosure)
     EXPECT_FALSE(PveUkPrincePatrolDistance({193.0f, std::numeric_limits<float>::quiet_NaN(), 40.0f}));
 }
 
+TEST(PveDungeonGoalsTest, PrinceRescueBoltOnlyContinuesTheExactExistingSwitch)
+{
+    constexpr auto tomb = 0xF130000000000001ull;
+    EXPECT_TRUE(PveUkTombBoltContinuation(tomb, tomb, tomb, tomb, false, false, 100, 65));
+    EXPECT_FALSE(PveUkTombBoltContinuation(0, 0, 0, 0, false, false, 100, 65));
+    EXPECT_FALSE(PveUkTombBoltContinuation(tomb, 1, tomb, tomb, false, false, 100, 65));
+    EXPECT_FALSE(PveUkTombBoltContinuation(tomb, tomb, 1, tomb, false, false, 100, 65));
+    EXPECT_FALSE(PveUkTombBoltContinuation(tomb, tomb, tomb, 1, false, false, 100, 65));
+}
+
+TEST(PveDungeonGoalsTest, PrinceRescueBoltYieldsToCastingSupportAndIceBarrier)
+{
+    EXPECT_TRUE(PveUkTombBoltContinuation(7, 7, 7, 7, false, false, 66, 65));
+    EXPECT_FALSE(PveUkTombBoltContinuation(7, 7, 7, 7, true, false, 100, 65));
+    EXPECT_FALSE(PveUkTombBoltContinuation(7, 7, 7, 7, false, true, 100, 65));
+    EXPECT_FALSE(PveUkTombBoltContinuation(7, 7, 7, 7, false, false, 65, 65));
+    EXPECT_FALSE(PveUkTombBoltContinuation(7, 7, 7, 7, false, false, 25, 65));
+    EXPECT_FALSE(PveUkTombBoltContinuation(7, 7, 7, 7, false, false, std::numeric_limits<float>::quiet_NaN(), 65));
+}
+
 TEST(PveDungeonGoalsTest, PrinceRescueForecastCountsAdditionalTombsDuringLostDamage)
 {
     auto fast = PlanPveUkPrinceWindow(27999, 2000, 2000, 1800);

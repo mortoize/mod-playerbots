@@ -22,6 +22,7 @@ public:
 
     Unit* Get() override;
     void Set(Unit* unit) override;
+    bool HasSelection() const { return !selection.IsEmpty(); }
 
 private:
     ObjectGuid selection;

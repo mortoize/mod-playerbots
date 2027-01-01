@@ -43,6 +43,15 @@ inline std::optional<float> PveUkPrincePatrolDistance(std::array<float, 3> const
     return std::isfinite(best) ? std::optional{best} : std::nullopt;
 }
 
+// Follow the existing rescue switch only. A changed target, a competing
+// support job or either native Ice Barrier trigger returns to normal rotation.
+inline bool PveUkTombBoltContinuation(std::uint64_t tomb, std::uint64_t current, std::uint64_t victim,
+                                       std::uint64_t selected, bool busy, bool attacked, float health, float medium)
+{
+    return tomb && current == tomb && victim == tomb && selected == tomb && !busy && !attacked &&
+           std::isfinite(health) && health <= 100 && medium >= 0 && health > medium;
+}
+
 // Paired boss_keleseth.cpp, spell_frost_tomb_aura and normal Spell.dbc.
 // Do not credit killing 23970: lethal damage starts a 12 + 3s resurrection cycle.
 struct PveUkPrinceWindow

@@ -19,6 +19,9 @@
 
 namespace PlayerbotPve
 {
+// Only for an empty combat target. Never suppress dropping a selected enemy.
+bool HasTargetlessWarderAction(PlayerbotAI& ai);
+
 class AssignedSupportCastAction : public Action
 {
 public:
@@ -57,6 +60,7 @@ class GroupSupportActionContext : public NamedObjectContext<Action>
 public:
     GroupSupportActionContext()
     {
+        creators["warder frostbolt"] = &WarderBolt;
         creators["warder shield slam"] = &WarderSlam;
         creators["warder tank heal"] = &WarderHeal;
         creators["assigned support cast"] = &Assigned;
@@ -73,6 +77,7 @@ public:
 
 private:
     static Action* WarderSlam(PlayerbotAI* ai);
+    static Action* WarderBolt(PlayerbotAI* ai);
     static Action* WarderHeal(PlayerbotAI* ai);
     static Action* Assigned(PlayerbotAI* ai) { return new AssignedSupportCastAction(ai); }
     static Action* Command(PlayerbotAI* ai) { return new PveCommandAction(ai); }
@@ -91,6 +96,7 @@ class GroupSupportTriggerContext : public NamedObjectContext<Trigger>
 public:
     GroupSupportTriggerContext()
     {
+        creators["warder frostbolt"] = &WarderBolt;
         creators["warder shield slam"] = &WarderSlam;
         creators["warder tank heal"] = &WarderHeal;
         creators["assigned support due"] = &Due;
@@ -106,6 +112,7 @@ public:
 
 private:
     static Trigger* WarderSlam(PlayerbotAI* ai);
+    static Trigger* WarderBolt(PlayerbotAI* ai);
     static Trigger* WarderHeal(PlayerbotAI* ai);
     static Trigger* Due(PlayerbotAI* ai) { return new AssignedSupportDueTrigger(ai); }
     static Trigger* Muster(PlayerbotAI* ai) { return new PveEntranceMusterTrigger(ai); }

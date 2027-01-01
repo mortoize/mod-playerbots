@@ -281,6 +281,55 @@ class ForgeAttemptTest(unittest.TestCase):
         self.assertEqual(ambiguous['opening_damage_events'], 2)
         self.assertNotIn('hit_minus_first_contact_ms', ambiguous)
 
+    def off_tank_case(self):
+        rows = [dict(ms=950, event='player', guid=a, combat=0, health=8000) for a in self.roles]
+        rows += [dict(ms=950, event='route', guid=1, combat=0, info='frame=1,progress=1,task=0,authorized=0'),
+                 dict(self.rows[1], combat=1, link=4, victim=4, health=9000, info='0'),
+                 dict(ms=1060, event='recipient', guid=4, combat=1, link=99, health=8000),
+                 dict(self.rows[1], event='source', victim=4, combat=1, health=9000,
+                      info='lastVictim=4,taunted=0,threat1=0,threat2=0,threat3=0,threat4=0,threat5=0'),
+                 dict(ms=1060, event='route', guid=1, combat=0, info='frame=0,progress=0')]
+        rows += self.rows[-2:]
+        tank = [dict(milliseconds=1700, recipient=1, source=99, target=4, spell=0, kind='melee_damage', amount=0),
+                dict(milliseconds=2110, recipient=1, source=5, target=99, spell=0, kind='melee_damage', amount=164)]
+        return rows, tank, [dict(e, recipient=2, milliseconds=e['milliseconds'] - 1) for e in tank]
+
+    def test_off_tank_contact_is_a_separate_observation_without_a_throw_forecast(self):
+        rows, tank, priest = self.off_tank_case()
+        result = match(rows, tank, self.roles, 1, priest)
+        self.assertFalse(result['matched'])
+        self.assertEqual(len(result['unmatched']), 1)
+        contact, = result['off_tank_without_observed_throw']['observations']
+        self.assertEqual((contact['victim'], contact['role'], contact['first_contact_ms']), (4, 3, 1060))
+        self.assertEqual(contact['npc_swing']['amount'], 0)
+        self.assertEqual(contact['party_hit']['source'], 5)
+        self.assertEqual(contact['party_hit']['priest_ms'], 2109)
+        self.assertEqual(contact['contact_to_death_ms'], 2940)
+        self.assertIsNone(contact['contact_to_tank_sample_ms'])
+        rows.insert(-2, dict(rows[8], ms=2400, victim=1))
+        contact, = match(rows, tank, self.roles, 1, priest)['off_tank_without_observed_throw']['observations']
+        self.assertEqual(contact['contact_to_tank_sample_ms'], 1340)
+
+    def test_incomplete_or_contradictory_evidence_does_not_infer_an_opener(self):
+        rows, tank, priest = self.off_tank_case()
+        def unknown(sample, view):
+            self.assertFalse(match(sample, tank, self.roles, 1, view)['off_tank_without_observed_throw']['observations'])
+        go = dict(milliseconds=900, recipient=2, source=1, target=99, spell=57755,
+                  kind='spell_go', hit_guids=[], misses=[dict(target=99, reason=1)])
+        for view in (None, priest[1:], priest[:1], [go] + priest, [dict(go, kind='spell_start')] + priest,
+                     [dict(priest[0], target=5), priest[1]], [priest[0], dict(priest[1], milliseconds=2136)],
+                     [priest[0], dict(priest[1], amount=165)], priest + priest,
+                     [dict(priest[1], milliseconds=1090)] + priest):
+            unknown(rows, view)
+        for index, changes in ((0, dict(combat=1)), (5, dict(ms=300)), (6, dict(info='0.1')), (6, dict(info='')),
+                               (7, dict(link=98)), (8, dict(victim=1)), (9, dict(combat=1)),
+                               (8, dict(info=rows[8]['info'].replace('threat1=0', 'threat1=1'))),
+                               (8, dict(info=rows[8]['info'].replace(',threat1=0', '')))):
+            unknown(rows[:index] + [dict(rows[index], **changes)] + rows[index + 1:], priest)
+        unknown([self.rows[0]] + rows, priest)
+        unknown(rows[:7] + rows[8:], priest)
+        unknown(rows[:6] + [rows[6]] + rows[6:], priest)
+
     def test_explicit_throw_miss_is_observed_but_never_a_damage_sample(self):
         go = dict(milliseconds=1050, recipient=2, source=1, target=99, spell=57755,
                   kind='spell_go', hit_guids=[], misses=[dict(target=99, reason=1)])

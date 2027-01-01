@@ -8,6 +8,7 @@
 #define PLAYERBOTS_PVE_UK_FORGE_BUDGET_H
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 #include <span>
@@ -18,6 +19,18 @@
 
 namespace PlayerbotPve
 {
+// World150 crossed the last two successful waiting positions while the patrol
+// briefly left the corridor. Only hold a new forward step, never authorize a pull.
+inline bool PveFirstForgePatrolStage(std::uint16_t goal, std::array<float, 3> tank, std::array<float, 3> next)
+{
+    auto corridor = [](auto point)
+    {
+        return point[1] >= -65 && point[1] <= -55 && point[2] >= 24 && point[2] <= 25;
+    };
+    return goal == 4 && corridor(tank) && corridor(next) && tank[0] >= 229 && tank[0] <= 235.5f &&
+           next[0] > 235.5f && next[0] - tank[0] <= 8;
+}
+
 // Only optional burst and its Fireball fallback. Leave the budgeted
 // Frostbolt, survival tools and tank recovery available. The 70% cutoff
 // mirrors AutomaticPowerInfusion, not an upper bound on crit damage.
@@ -165,19 +178,23 @@ struct PveForgeRegroupProbe
     std::uint64_t Obstacle = 0;
     Milliseconds Since = 0;
     Milliseconds Last = 0;
+    std::uint16_t Goal = 0;
 
     bool Due(Milliseconds now, std::uint16_t goal, std::uint64_t actor, std::uint64_t blocker, std::string_view reason,
              bool idle)
     {
-        if (!now || !idle || !IsPveForgeGoal(goal) || !actor ||
+        // The normal stair may need a fresh step after part of the party
+        // reached a waypoint. Never retry a blocked pull this way.
+        bool hallPath = goal == 1 && reason == "ground-path" && !blocker;
+        if (!now || !idle || (!IsPveForgeGoal(goal) && !hallPath) || !actor ||
             !(reason == "ground-path" || (reason == "native-aggro-clearance" && blocker)))
         {
             *this = {};
             return false;
         }
-        if (!Since || now < Since || now < Last || actor != Actor || blocker != Obstacle)
+        if (!Since || now < Since || now < Last || actor != Actor || blocker != Obstacle || goal != Goal)
         {
-            *this = {actor, blocker, now, 0};
+            *this = {actor, blocker, now, 0, goal};
             return false;
         }
         if (now - Since < 3000 || (Last && now - Last < 2000))
@@ -192,7 +209,8 @@ struct PveForgeRegroupProbe
 inline bool CanResumePveForgeWatch(PveRunMapReadiness const& report, std::uint16_t goal, std::string_view reason,
                                    std::uint64_t blocker)
 {
-    return blocker && reason == "native-aggro-clearance" && IsPveForgeGoal(goal) &&
+    return blocker && IsPveForgeGoal(goal) &&
+           (reason == "native-aggro-clearance" || (goal == 4 && reason == "first-patrol-stage")) &&
            report.Cohesion == Readiness::Ready && report.OpeningPack.State == PveObjectiveState::Satisfied &&
            report.OrderedPacks.State == PveObjectiveState::Pending && report.OrderedPacks.Goal == goal &&
            !report.OrderedPacks.InProgress && report.Encounter.State == PveObjectiveState::Pending &&

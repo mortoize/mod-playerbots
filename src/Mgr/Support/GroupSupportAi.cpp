@@ -8,6 +8,7 @@
 
 #include "AiObjectContext.h"
 #include "Creature.h"
+#include "CurrentTargetValue.h"
 #include "Group.h"
 #include "GroupRosterStore.h"
 #include "GroupSupportMgr.h"
@@ -23,6 +24,9 @@
 #include "PlayerbotTextMgr.h"
 #include "PveCommand.h"
 #include "PveOnyxiaWarderContact.h"
+#include "PveOnyxiaWarderPolicy.h"
+#include "PveRouteApproach.h"
+#include "PveRunActionGuard.h"
 #include "Spell.h"
 #include "SpellHistory.h"
 #include "SpellMgr.h"
@@ -32,6 +36,8 @@
 #include "ThreatManager.h"
 #include "Util.h"
 #include "WorldSession.h"
+
+#include <cmath>
 
 namespace PlayerbotPve
 {
@@ -152,6 +158,157 @@ public:
             return false;
         auto* target = GetTarget();
         return target && botAI->CastSpell(WarderShieldSlam, target);
+    }
+};
+
+// Paired core ThreatManager.cpp tracks each victim separately. Check every participant
+// against the live main tank, but charge the pending critical hit only to this mage.
+constexpr uint32 WarderFrostbolt = 42842;
+
+Creature* WarderBoltTarget(PlayerbotAI& ai)
+{
+    auto* mage = ai.GetBot();
+    if (!mage || mage->getClass() != CLASS_MAGE || !mage->IsInWorld() || mage->GetMapId() != 249 ||
+        !sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled || !mage->GetInstanceId() ||
+        !mage->IsAlive() || !mage->GetGroup() || !mage->GetSession() || mage->GetSession()->IsLoggingOut() ||
+        mage->GetSession()->GetSessionOrigin() != SessionOrigin::Headless || mage->IsDuringRemoveFromWorld() ||
+        mage->IsBeingTeleported() || mage->GetCombatManager().HasPvPCombat() || ai.GetMaster() ||
+        !ai.HasStrategy("frost", BOT_STATE_COMBAT) || !ai.HasStrategy("group support", BOT_STATE_COMBAT) ||
+        ai.HasStrategy("passive", BOT_STATE_COMBAT) || ai.HasStrategy("stay", BOT_STATE_COMBAT) ||
+        ai.HasStrategy("passive", BOT_STATE_NON_COMBAT) || ai.HasStrategy("stay", BOT_STATE_NON_COMBAT) ||
+        mage->GetVehicle() || mage->GetCharmerGUID() || mage->IsInFlight() || mage->isMoving() ||
+        !mage->IsStandState() || mage->IsNonMeleeSpellCast(true, false, false, false, false) ||
+        mage->IsCrowdControlled() || mage->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_SILENCED) ||
+        !mage->HasActiveSpell(WarderFrostbolt) || mage->GetThreatMgr().HasRedirects() ||
+        mage->HasAuraType(SPELL_AURA_MOD_TOTAL_THREAT))
+        return nullptr;
+    auto* value = ai.GetAiObjectContext()->GetValue<Unit*>("current target");
+    auto* current = value ? value->Get() : nullptr;
+    auto* warder = current ? current->ToCreature() : nullptr;
+    if (!current)
+    {
+        // An unresolved prior selection still belongs to the caller. Never overwrite it.
+        auto* selection = dynamic_cast<CurrentTargetValue*>(value);
+        if (!selection || selection->HasSelection())
+            return nullptr;
+        warder = FindOwnedOnyxiaWarderAssist(ai);
+    }
+    auto mode = mage->GetMap()->GetSpawnMode();
+    if (!warder || mode > 1 || warder->FindMap() != mage->FindMap() || !warder->InSamePhase(mage) ||
+        !warder->IsInWorld() || warder->IsDuringRemoveFromWorld() || warder->GetEntry() != 12129 ||
+        warder->GetSpawnId() < 12550 || warder->GetSpawnId() > 12553 || !warder->GetCreatureTemplate() ||
+        warder->GetCreatureTemplate()->Entry != (mode ? 36572u : 12129u) || warder->GetCharmerOrOwnerGUID() ||
+        !warder->IsAlive() || warder->IsEvadingAttacks() || warder->HasAuraType(SPELL_AURA_MOD_TAUNT) ||
+        (mage->GetVictim() && mage->GetVictim() != warder))
+        return nullptr;
+    auto guid = mage->GetGUID();
+    auto& state = ai.GetSupportState();
+    if (state.IsPaused() || state.DueIntent() || !state.Reservations() ||
+        (state.Intent() && state.Intent()->Origin != ExecutionOrigin::Automatic) ||
+        PlayerbotAdmin::IsBlocked(guid) || PlayerbotAdmin::IsHeld(guid) || PlayerbotAdmin::IsSaving(guid))
+        return nullptr;
+    for (auto const& task : state.Reservations()->Snapshot(guid.GetRawValue()))
+        if (!IsTerminal(task.State))
+            return nullptr;
+
+    auto& ledger = warder->GetThreatMgr();
+    auto* victim = ledger.GetLastVictim();
+    auto* tank = victim ? victim->ToPlayer() : nullptr;
+    if (!tank || tank == mage || warder->GetVictim() != tank || !warder->IsInCombatWith(tank) ||
+        ledger.GetFixateTarget() || tank->HasAuraType(SPELL_AURA_MOD_TOTAL_THREAT))
+        return nullptr;
+    for (Player* actor : {mage, tank})
+        for (auto const& entry : actor->GetThreatMgr().GetThreatenedByMeList())
+            if (!entry.second || entry.second->GetOwner() != warder)
+                return nullptr;
+
+    auto& store = GroupRosterStore::Instance();
+    auto roster = store.Snapshot(mage->GetGroup()->GetGUID().GetRawValue(), MonotonicNow());
+    if (!roster || !roster->Raid || roster->RaidDifficulty != mode || roster->Members.size() > (mode ? 25u : 10u) ||
+        state.Reservations()->Context().WorldRosterRevision != roster->Revision ||
+        ledger.GetThreatListSize() > roster->Members.size())
+        return nullptr;
+    auto const lead = ledger.GetThreat(tank);
+    if (!std::isfinite(lead) || lead <= 0)
+        return nullptr;
+    constexpr auto mask = lfg::PLAYER_ROLE_TANK | lfg::PLAYER_ROLE_HEALER | lfg::PLAYER_ROLE_DAMAGE;
+    bool main = false;
+    bool assigned = false;
+    for (auto const& member : roster->Members)
+    {
+        if (member.Flags & MEMBER_FLAG_MAINTANK)
+        {
+            if (main || member.Guid != tank->GetGUID().GetRawValue() || (member.Roles & mask) != lfg::PLAYER_ROLE_TANK)
+                return nullptr;
+            main = true;
+        }
+        if (member.Guid == guid.GetRawValue())
+            assigned = member.Kind == RosterMemberKind::Bot && (member.Roles & mask) == lfg::PLAYER_ROLE_DAMAGE &&
+                       member.SessionEpoch == mage->GetSession()->GetSessionEpoch();
+    }
+    if (!main || !assigned)
+        return nullptr;
+    for (auto const* ref : ledger.GetUnsortedThreatList())
+    {
+        auto* peer = ref && ref->GetVictim() ? ref->GetVictim()->ToPlayer() : nullptr;
+        if (!peer || !ref->IsOnline() || !peer->IsInWorld() || !peer->IsAlive() || !peer->GetSession() ||
+            peer->GetGroup() != mage->GetGroup() || peer->FindMap() != mage->FindMap() || !peer->InSamePhase(mage) ||
+            peer->GetCharmerGUID() || peer->IsBeingTeleported() || peer->GetSession()->IsLoggingOut())
+            return nullptr;
+        bool known = false;
+        for (auto const& member : roster->Members)
+            if (member.Guid == peer->GetGUID().GetRawValue())
+            {
+                auto origin = peer->GetSession()->GetSessionOrigin();
+                known = member.SessionEpoch == peer->GetSession()->GetSessionEpoch() &&
+                        ((member.Kind == RosterMemberKind::Human && origin == SessionOrigin::HumanClient) ||
+                         (member.Kind == RosterMemberKind::Bot && origin == SessionOrigin::Headless));
+                break;
+            }
+        auto const threat = ledger.GetThreat(peer);
+        if (!known || !std::isfinite(threat) || threat < 0 || (peer != tank && threat >= lead))
+            return nullptr;
+    }
+    auto const* info = sSpellMgr->GetSpellInfo(WarderFrostbolt);
+    auto* history = mage->GetSpellHistory();
+    if (!info || info->PowerType != POWER_MANA || !history || !history->IsReady(info) ||
+        history->HasGlobalCooldown(info) || !mage->IsValidAttackTarget(warder, info) ||
+        !OnyxiaWarder::ObserveSpellReach(*mage, *warder, *info, false))
+        return nullptr;
+    auto cost = ForecastSupportPower(*mage, *info);
+    return cost && cost->IsAffordable() && HasWarderBoltBudget(*mage, *warder, WarderFrostbolt) &&
+                   store.IsCurrent(roster->GroupGuid, roster->Revision, MonotonicNow(), roster->Authority)
+               ? warder
+               : nullptr;
+}
+
+class WarderBoltTrigger : public Trigger
+{
+public:
+    explicit WarderBoltTrigger(PlayerbotAI* ai) : Trigger(ai, "warder frostbolt", 0) {}
+    bool IsActive() override { return WarderBoltTarget(*botAI) != nullptr; }
+};
+
+class WarderBoltAction : public Action
+{
+public:
+    explicit WarderBoltAction(PlayerbotAI* ai) : Action(ai, "warder frostbolt") {}
+    uint32 GetSupportSpellId() override { return WarderFrostbolt; }
+    Unit* GetTarget() override { return WarderBoltTarget(*botAI); }
+    bool isUseful() override { return GetTarget() != nullptr; }
+    bool isPossible() override
+    {
+        auto* target = GetTarget();
+        return target && SupportExecutionPolicy::AllowAction(*botAI, *this) &&
+               SupportExecutionPolicy::AllowSpell(*botAI, WarderFrostbolt, target) &&
+               botAI->CanCastSpell(WarderFrostbolt, target);
+    }
+    bool Execute(Event) override
+    {
+        if (!isPossible())
+            return false;
+        auto* target = GetTarget();
+        return target && botAI->CastSpell(WarderFrostbolt, target);
     }
 };
 
@@ -283,8 +440,21 @@ public:
 };
 }  // namespace
 
+bool HasTargetlessWarderAction(PlayerbotAI& ai)
+{
+    auto* player = ai.GetBot();
+    if (!player || !player->IsInWorld() || player->GetMapId() != 249 || !player->GetGroup() ||
+        !ai.HasStrategy("group support", BOT_STATE_COMBAT))
+        return false;
+    if (player->getClass() == CLASS_PRIEST)
+        return WarderHealTarget(ai) != nullptr;
+    return player->getClass() == CLASS_MAGE && WarderBoltTarget(ai) != nullptr;
+}
+
 Action* GroupSupportActionContext::WarderSlam(PlayerbotAI* ai) { return new WarderSlamAction(ai); }
+Action* GroupSupportActionContext::WarderBolt(PlayerbotAI* ai) { return new WarderBoltAction(ai); }
 Trigger* GroupSupportTriggerContext::WarderSlam(PlayerbotAI* ai) { return new WarderSlamTrigger(ai); }
+Trigger* GroupSupportTriggerContext::WarderBolt(PlayerbotAI* ai) { return new WarderBoltTrigger(ai); }
 Action* GroupSupportActionContext::WarderHeal(PlayerbotAI* ai) { return new WarderHealAction(ai); }
 Trigger* GroupSupportTriggerContext::WarderHeal(PlayerbotAI* ai) { return new WarderHealTrigger(ai); }
 
@@ -301,7 +471,13 @@ Event AssignedSupportDueTrigger::Check()
 void GroupSupportStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     triggers.push_back(new TriggerNode("assigned support due", {NextAction("assigned support cast", ACTION_RAID)}));
-    triggers.push_back(new TriggerNode("warder shield slam", {NextAction("warder shield slam", ACTION_HIGH + 2)}));
+    // Devastate starts at HIGH + 2. Its Sunder Armor and melee alternatives
+    // gain 0.003 each. Keep the assigned tank's affordable slam above that
+    // chain while leaving defensive stance, shouts and emergency tasks ahead.
+    triggers.push_back(new TriggerNode("warder shield slam", {NextAction("warder shield slam", ACTION_HIGH + 3)}));
+    // CombatStrategy also queues reach spell at HIGH. A ready, range-checked
+    // bolt must win that tie without preempting emergency actions.
+    triggers.push_back(new TriggerNode("warder frostbolt", {NextAction("warder frostbolt", ACTION_HIGH + 1)}));
     triggers.push_back(new TriggerNode("warder tank heal", {NextAction("warder tank heal", ACTION_RAID - 1.0f)}));
     triggers.push_back(new TriggerNode("pve entry muster", {NextAction("pve entry muster", 4.0f)}));
     // Verified quiet cohort steps follow provisioning and precede optional party buff cycles.

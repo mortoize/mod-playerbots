@@ -52,6 +52,17 @@
 
 namespace PlayerbotPve
 {
+namespace
+{
+// Paired Spell.dbc ranks of Shadow Protection and Prayer of Shadow Protection.
+// This only selects candidates. Check the actual aura effects before ignoring a deadline.
+constexpr bool IsUkShadowProtection(std::uint32_t spell)
+{
+    return spell == 976 || spell == 10957 || spell == 10958 || spell == 25433 || spell == 48169 ||
+           spell == 27683 || spell == 39374 || spell == 48170;
+}
+}  // namespace
+
 PveUkAuraWindow ObservePveUkAuraWindow(std::span<Player* const> players, PveUkAuraScope scope)
 {
     if (players.size() != 5)
@@ -101,7 +112,7 @@ PveUkAuraWindow ObservePveUkAuraWindow(std::span<Player* const> players, PveUkAu
             // is physical (43931/49722/38621/54983) or fire (50653).
             // ObservePveUkForgeTankWindow likewise budgets only physical and fire
             // for normal metalworkers, weaponsmiths and Forge Masters.
-            if (scope == PveUkAuraScope::NormalForgeOrFirstDrakePair && spell == 48169)
+            if (scope == PveUkAuraScope::NormalForgeOrFirstDrakePair && IsUkShadowProtection(spell))
             {
                 auto const* info = aura->GetSpellInfo();
                 if (info && info->Id == spell && info->Effects[0].IsEffect(SPELL_EFFECT_APPLY_AURA) &&
@@ -730,9 +741,10 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
     {
         auto const window = ObservePveUkAuraWindow(players, PveUkAuraScope::Party);
         if (frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL)
-            result.NormalForgeOrFirstDrakeWindow = window.Spell == 6346 || window.Spell == 48169 || window.Spell == 43039
-                                               ? ObservePveUkAuraWindow(players, PveUkAuraScope::NormalForgeOrFirstDrakePair)
-                                               : window;
+            result.NormalForgeOrFirstDrakeWindow =
+                window.Spell == 6346 || IsUkShadowProtection(window.Spell) || window.Spell == 43039
+                    ? ObservePveUkAuraWindow(players, PveUkAuraScope::NormalForgeOrFirstDrakePair)
+                    : window;
         result.PartyAuraLifetimeMs = window.LifetimeMs;
         result.LimitingAuraSpell = window.Spell;
         result.LimitingAuraActor = window.Actor;

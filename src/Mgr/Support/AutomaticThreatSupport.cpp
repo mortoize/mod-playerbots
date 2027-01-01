@@ -150,6 +150,18 @@ bool AllowsAutomaticThreatTarget(PlayerbotAI& ai, Player& target, GroupContextKe
     if (enemy && (&target == actor || !AssignedTank(target, *member)))
         return false;
     auto* tank = enemy ? CurrentTank(*actor, *enemy, *roster) : nullptr;
+    // CurrentTank also returns null during a session handoff. Do not mistake a stale
+    // swapped tank for a damage dealer and pull the enemy back to the former tank.
+    if (enemy && !tank && enemy->GetVictim())
+    {
+        auto* victim = enemy->GetVictim()->ToPlayer();
+        if (victim && victim->GetGroup() == actor->GetGroup())
+        {
+            auto const* row = CurrentMember(*victim, *roster);
+            if (!row || !CurrentRecipient(*victim, *row) || AssignedTank(*victim, *row))
+                return false;
+        }
+    }
     return (!tank || tank == &target) && roster->Authority->load(std::memory_order_acquire);
 }
 

@@ -13,6 +13,7 @@
 #include "Corpse.h"
 #include "CreatureAI.h"
 #include "GenericBuffUtils.h"
+#include "GroupSupportAi.h"
 #include "ItemVisitors.h"
 #include "LastSpellCastValue.h"
 #include "ObjectGuid.h"
@@ -169,7 +170,11 @@ bool InvalidTargetTrigger::IsActive()
 {
     // Drop an actual invalid enemy once, but do not repeatedly leave combat because a healer
     // has no offensive target while it is still participating in native combat.
-    if (!AI_VALUE(Unit*, "current target") && PlayerbotCombat::CanHealWithoutAttackTarget(*botAI))
+    // On the first group cast a healer or owned assistant may have no
+    // personal combat reference yet. Keep only a currently eligible decision.
+    if (!AI_VALUE(Unit*, "current target") &&
+        (PlayerbotCombat::CanHealWithoutAttackTarget(*botAI) ||
+         (bot && bot->IsInWorld() && bot->GetMapId() == 249 && PlayerbotPve::HasTargetlessWarderAction(*botAI))))
         return false;
     return AI_VALUE2(bool, "invalid target", "current target");
 }

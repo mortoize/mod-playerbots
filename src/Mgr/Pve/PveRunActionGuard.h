@@ -10,6 +10,7 @@
 #include <cstdint>
 
 class Action;
+class Creature;
 class Player;
 class PlayerbotAI;
 class Unit;
@@ -29,6 +30,8 @@ bool PreservePvePolymorph(Player& observer, Unit const& target, std::uint32_t ch
 bool StopPvePolymorphAttack(Unit& actor);
 // Narrow additional veto for the Onyxia off-tank. No pull or profile authorization.
 bool IsOwnedOnyxiaGuardCombat(PlayerbotAI& ai, Unit const& target, std::uint64_t mainTank, std::uint64_t victim);
+// Resolve only a running owned raid's engaged main-tank Warder. Does not select, move or attack.
+Creature* FindOwnedOnyxiaWarderAssist(PlayerbotAI& ai);
 bool AllowPveGuardianAttack(PlayerbotAI& ai, Unit const* target);
 bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action);
 bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target);

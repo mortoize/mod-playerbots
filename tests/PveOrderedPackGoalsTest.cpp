@@ -44,6 +44,21 @@ void SetMask(PveOrderedPackSnapshot& snapshot, std::size_t forge, std::uint32_t 
 }
 }  // namespace
 
+TEST(PveOrderedPackGoalsTest, WaitForFirstSmithBeforeAdvancingBeyondTheThrowWindow)
+{
+    using Point = std::array<float, 3>;
+    Point const next{238.6f, -60, 24.6786f};
+    Point const tank{232.823f, -61.1739f, 24.6786f};
+    EXPECT_TRUE(PveFirstForgePatrolStage(4, tank, next));
+    EXPECT_TRUE(PveFirstForgePatrolStage(4, {231.758f, -59.9488f, 24.6786f}, next));
+    EXPECT_TRUE(PveFirstForgePatrolStage(4, {233.933f, -60.4669f, 24.6786f}, next));
+    EXPECT_FALSE(PveFirstForgePatrolStage(5, tank, next));
+    EXPECT_FALSE(PveFirstForgePatrolStage(4, tank, {234, -60, 24.6786f}));
+    EXPECT_FALSE(PveFirstForgePatrolStage(4, tank, {244.489f, -58.3622f, 24.6786f}));
+    EXPECT_FALSE(PveFirstForgePatrolStage(4, tank, {238, -60, std::numeric_limits<float>::quiet_NaN()}));
+    EXPECT_FALSE(PveFirstForgePatrolStage(4, {244.489f, -58.3622f, 24.6786f}, next));
+}
+
 TEST(PveOrderedPackGoalsTest, ReturningSmithCanCallAWorkerBeforeReachingTheTank)
 {
     using Point = std::array<float, 3>;
@@ -125,6 +140,23 @@ TEST(PveOrderedPackGoalsTest, RegroupRequiresSameIdleObstructionAndBacksOffAfter
     EXPECT_FALSE(probe.Due(3600, 4, 5, 0, "ground-path", true));
     EXPECT_TRUE(probe.Due(6600, 4, 5, 0, "ground-path", true));
     EXPECT_FALSE(probe.Due(9600, 4, 5, 0, "member-state-or-health", true));
+}
+
+TEST(PveOrderedPackGoalsTest, HallRetriesOnlyTheSameIdleGroundFailureWithoutAnyEnemy)
+{
+    PveForgeRegroupProbe probe;
+    EXPECT_FALSE(probe.Due(10, 4, 2, 0, "ground-path", true));
+    EXPECT_FALSE(probe.Due(3010, 1, 2, 0, "ground-path", true));
+    EXPECT_FALSE(probe.Due(6010, 1, 3, 0, "ground-path", true));
+    EXPECT_FALSE(probe.Due(9010, 1, 3, 0, "ground-path", false));
+    EXPECT_FALSE(probe.Due(10000, 1, 3, 0, "ground-path", true));
+    EXPECT_FALSE(probe.Due(12999, 1, 3, 0, "ground-path", true));
+    EXPECT_TRUE(probe.Due(13000, 1, 3, 0, "ground-path", true));
+    EXPECT_FALSE(probe.Due(14999, 1, 3, 0, "ground-path", true));
+    EXPECT_FALSE(probe.Due(15000, 1, 3, 81, "native-aggro-clearance", true));
+    EXPECT_FALSE(probe.Due(18000, 1, 3, 81, "ground-path", true));
+    EXPECT_FALSE(probe.Due(21000, 1, 3, 0, "ground-path", true));
+    EXPECT_FALSE(probe.Due(24000, 2, 3, 0, "ground-path", true));
 }
 
 TEST(PveOrderedPackGoalsTest, SecondArchSightRepairRequiresClearedMasterAndTheSameLanding)
@@ -796,6 +828,11 @@ TEST(PveOrderedPackGoalsTest, APartyAtTheNextBlockerMayRebuildObservationAfterCo
     report.Encounter = {PveObjectiveState::Pending, 1, false};
     auto reason = "native-aggro-clearance";
     EXPECT_TRUE(CanResumePveForgeWatch(report, 4, reason, 120));
+    EXPECT_TRUE(CanResumePveForgeWatch(report, 4, "first-patrol-stage", 120));
+    EXPECT_FALSE(CanResumePveForgeWatch(report, 4, "first-patrol-stage", 0));
+    report.OrderedPacks.Goal = 5;
+    EXPECT_FALSE(CanResumePveForgeWatch(report, 5, "first-patrol-stage", 120));
+    report.OrderedPacks.Goal = 4;
     EXPECT_FALSE(CanResumePveForgeWatch(report, 5, reason, 120));
     EXPECT_FALSE(CanResumePveForgeWatch(report, 4, reason, 0));
     EXPECT_FALSE(CanResumePveForgeWatch(report, 4, "ground", 120));

@@ -302,6 +302,100 @@ def victim_samples(rows, enemies, roles, tank, begin, end):
     return result
 
 
+def off_tank_contact(part, events, priest, roles, tank, enemies, start, first, death):
+    """Single native link, zero observed threat and two agreeing packet views.
+    Return no classification when any required observation is missing or ambiguous.
+    """
+    if not priest or len(enemies) != 1:
+        return None
+    enemy, = enemies
+    at = [r for r in part if int(r['ms']) == first]
+    links = [r for r in at if r['event'] == 'engaged']
+    recipients = [r for r in at if r['event'] == 'recipient']
+    sources = [r for r in at if r['event'] == 'source']
+    if not len(links) == len(recipients) == len(sources) == 1:
+        return None
+    link, recipient, source = links[0], recipients[0], sources[0]
+    victim = int(link.get('link', 0))
+    if (victim not in roles or victim == tank or int(recipient['guid']) != victim or
+            int(recipient.get('link', 0)) != enemy or int(source['guid']) != enemy or
+            int(source['spawn']) != enemies[enemy] or int(source['entry']) != int(link['entry']) or
+            any(int(r.get('combat', 0)) != 1 or int(r.get('health', 0)) <= 0 for r in (link, recipient, source)) or
+            int(source['health']) != int(link['health']) or link.get('info') != '0' or
+            any(int(r.get('victim', 0)) != victim for r in (link, source))):
+        return None
+    routes = [(int(r['ms']), r) for r in part if r['event'] == 'route' and int(r['guid']) == tank]
+    prior = [ms for ms, _ in routes if start < ms < first]
+    if not prior or first - max(prior) > 500:
+        return None
+    before = max(prior)
+    for ms in (before, first):
+        samples = [r for stamp, r in routes if stamp == ms]
+        if len(samples) != 1 or int(samples[0].get('combat', -1)) != 0:
+            return None
+        plan = properties(samples[0])
+        if (ms == before and not all(plan.get(k) == v for k, v in
+                [('frame', '1'), ('progress', '1'), ('authorized', '0'), ('task', '0')])):
+            return None
+    if any((properties(r).get('step') == 'heroic-throw' or properties(r).get('authorized') == '1')
+           for ms, r in routes if first - 1000 <= ms <= first):
+        return None
+    idle = [r for r in part if r['event'] == 'player' and int(r['ms']) == before]
+    if (len(idle) != len(roles) or {int(r['guid']) for r in idle} != roles.keys() or
+            any(int(r.get('health', 0)) <= 0 or int(r.get('combat', -1)) != 0 for r in idle)):
+        return None
+    if not source.get('info'):
+        return None
+    samples = victim_samples(part, enemies, roles, tank, first, death)[str(enemy)]
+    ledger = samples['changes'][0]['ledger']
+    if (not ledger or ledger['taunted'] or ledger['last_victim'] != victim or
+            not all(str(a) in ledger['threat'] for a in roles) or any(ledger['threat'].values())):
+        return None
+
+    def sequence(stream):
+        window = [e for e in stream if start < e['milliseconds'] <= death]
+        if any(e.get('spell') == 57755 for e in window):
+            return None
+        combat = [e for e in window if e['kind'] in DAMAGE and enemy in (e['source'], e['target'])]
+        if not combat:
+            return None
+        swing = min(combat, key=lambda e: e['milliseconds'])
+        ms = swing['milliseconds']
+        if (swing['kind'] != 'melee_damage' or swing['source'] != enemy or swing['target'] != victim or
+                not first <= ms <= first + 2000 or sum(e['milliseconds'] == ms for e in combat) != 1 or
+                any(e['milliseconds'] <= ms and (e.get('target') == enemy or enemy in e.get('hit_guids', []))
+                    for e in window)):
+            return None
+        outgoing = [e for e in combat if e['target'] == enemy]
+        if not outgoing:
+            return None
+        hit = min(outgoing, key=lambda e: e['milliseconds'])
+        if (hit['source'] not in roles or hit['amount'] <= 0 or hit['milliseconds'] <= ms or
+                sum(e['milliseconds'] == hit['milliseconds'] for e in outgoing) != 1):
+            return None
+        return swing, hit
+
+    left, right = sequence(events), sequence(priest)
+    if not left or not right:
+        return None
+    for a, b in zip(left, right):
+        if (abs(a['milliseconds'] - b['milliseconds']) > 25 or
+                any(a.get(k) != b.get(k) for k in ('kind', 'source', 'target', 'spell', 'amount'))):
+            return None
+
+    def paired(index):
+        a, b = left[index], right[index]
+        return dict(kind=a['kind'], source=a['source'], target=a['target'], amount=a['amount'],
+                    spell=a.get('spell'), tank_ms=a['milliseconds'], priest_ms=b['milliseconds'])
+
+    acquired = next((v['ms'] for v in samples['changes'] if v['victim'] == tank), None)
+    return dict(guid=enemy, spawn=enemies[enemy], victim=victim, role=roles[victim], last_quiet_sample_ms=before,
+                first_contact_ms=first, initial_threat=ledger['threat'], npc_swing=paired(0), party_hit=paired(1),
+                first_tank_victim_sample_ms=acquired,
+                contact_to_tank_sample_ms=acquired - first if acquired is not None else None,
+                observed_death_ms=death, contact_to_death_ms=death - first)
+
+
 def match(rows, events, roles, tank, priest_events=None):
     caster, = [a for a in roles if roles[a] == 2]
     if priest_events is not None:
@@ -309,7 +403,7 @@ def match(rows, events, roles, tank, priest_events=None):
     # Match only complete quiet-bounded packs to one observed stationary tank opening.
     require({int(row['guid']) for row in rows if row['event'] == 'player'} == roles.keys(), 'different roster')
     require(all(event['recipient'] == tank for event in events), 'different visibility recipient')
-    result, omitted = [], []
+    result, omitted, off_tank = [], [], []
     offset, previous = 0, -1
     seen, spawns_seen = set(), set()
     for index, boundary in enumerate(rows):
@@ -355,6 +449,10 @@ def match(rows, events, roles, tank, priest_events=None):
                         misses[0]['target'] == attempt['target'] and misses[0]['reason'] == 1):
                     summary['priest_observed_throw_miss'] = dict(ms=attempt['milliseconds'],
                                                                  spawn=enemies[attempt['target']])
+            if not throws:
+                observation = off_tank_contact(part, events, priest_events, roles, tank, enemies, start, first, death)
+                if observation:
+                    off_tank.append(dict(pack=summary['pack'], **observation))
             omitted.append(dict(**summary, reason='no unique opening hit near first contact'))
             continue
         hit = throws[0]
@@ -438,6 +536,16 @@ def match(rows, events, roles, tank, priest_events=None):
                            victims=victim_samples(part, enemies, roles, tank, begin, death),
                            planned_heals=int(plan['heals']), actors=players))
     return dict(matched=result, unmatched=omitted,
+                off_tank_without_observed_throw=dict(
+                    observations=off_tank,
+                    sources=['forge-combat.tsv: player, route, engaged, recipient, source, death, pack-cleared',
+                             'forge-combat-packets.tsv', 'forge-priest-packets.tsv'],
+                    limits='Subset of unmatched packs, never a forecast or additional kill. Single source, prior idle '
+                           'sample within 500 ms, no observed tank authorization in the last second, zero initial '
+                           'observed party threat, first logged damage event an NPC swing within 2 s (may do zero), '
+                           'then positive party damage. Both views agree within 25 ms and neither records 57755 '
+                           'between previous clear (or stream start) and death. Does not prove absence of a cast, '
+                           'proximity aggro, who initiated combat or why the victim changed. Missing evidence is unknown.'),
                 unfinished_contacts=any(row['event'] == 'engaged' for row in rows[offset:]), limits=LIMITS)
 
 

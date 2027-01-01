@@ -17,8 +17,11 @@ void WotlkDungeonUKStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 
     // Prince Keleseth
     triggers.push_back(new TriggerNode("uk loose skeleton", {NextAction("uk skeleton pickup", ACTION_RAID)}));
-    triggers.push_back(new TriggerNode("keleseth frost tomb",
-             { NextAction("attack frost tomb", ACTION_RAID + 1) }));
+    // FrostMageStrategy gives water elemental 30 and default Frostbolt 5.4.
+    // Once switched, prefer the budgeted rescue over a new summon. Keep
+    // interrupts, dispels, emergency actions and active support jobs first.
+    triggers.push_back(new TriggerNode("keleseth frost tomb", {NextAction("attack frost tomb", ACTION_RAID + 1),
+                                                              NextAction("uk tomb frostbolt", ACTION_MOVE + 1)}));
 
     // Skarvald the Constructor & Dalronn the Controller
     triggers.push_back(new TriggerNode("dalronn priority", {NextAction("attack dalronn", ACTION_MOVE - 1)}));

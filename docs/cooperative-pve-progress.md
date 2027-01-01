@@ -1,6 +1,24 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2027-01-01 12:42 UTC
+Frissítve 2027-01-01 13:21 UTC
+
+## Tankcsere, jégsír és a műhely első harcai
+
+A 154. próbában 10 és 25 fős csapatban is a mágus saját AI-ja választotta ki a tank ellenfelét. Üres célponttal, harcon kívül indult, a szokásos DPS assist váltotta harci módba, majd ugyanarra az őrre kétszer lőtt Frostboltot. A teszt adta a csapatot, a felszerelést és a futás jogosultságait. A tank és a pap döntéseit külön harci üzemmódban mértük. Az 1627 alapteszt, hat célzott tesztcsoport és 58 Python-teszt sikeres volt.
+
+Tankcsere közben változhat az új tank munkamenete. Ha emiatt bizonytalan a csoporton belüli áldozat szerepe, a vadász és a rogue kivár, mielőtt visszairányítaná az ellenfelet a korábbi tankra. A Misdirection és a Tricks of the Trade próbája is átment. Az igazoltan sebző vagy gyógyító társ megmentése továbbra is lehetséges.
+
+Keleseth jégsírjánál a saját futásban részt vevő mágus a célváltás után a vízelementál idézése előtt folytathatja a mentést Frostbolttal. A két döntési próba átment. A jégsír tényleges sebzésére ez még nem bizonyíték.
+
+A 152. szerverpróbán egy lejárt dobási kísérlet után továbbment a csapat a 241,991 / −58,8893 pontra. Innen a 125906 és 125894 páros 15,523 másodperc, a 125907 és 125900 páros 8,856 másodperc, a 125908 pedig 6,265 másodperc alatt esett el az első találattól számítva. A 153. változattól a rögzített úticélt is újra ellenőrizzük. A fenti mérés a korábbi változathoz tartozik.
+
+## A műhely első járőre és az onyxiai őr
+
+A 150. szerverpróbán a csapat túllépett a két korábbi sikeres dobás helyén. A tank a 244,489 / −58,3622 ponton maradt. Több mint négy perc és 451 helyben maradó minta után leállítottuk a próbát. A módosított útvonal a negyedik célnál megállítja a következő lépést, ha az első járőr még él. A tanknak álló helyzetből kell dobnia. A haladáshoz ellenőrizzük az ellenfél újraéledési idejét is.
+
+A korábbi lépcsőházi elakadás öt mért helyzetéből négyhez találtunk rövid járható utat mindkét Keleseth-megállónál. Az ötödik karakter már a célnál volt. Ez útvonalpróba, a teljes csapat áthaladása még igazolásra vár.
+
+Onyxiánál a 151. változatban a tank mindkét méretben kétszer választotta a Shield Slamet. A 152. próbában a saját futáshoz rendelt mágus üres célponttal indult. A tank egyetlen harcoló ellenfelét találta meg, a pap a tankot gyógyította, és mindkét méret eljutott a második sortűzig. A teszt állította be a harci üzemmódot. Előre kiválasztott célponttal mindkét méretben a helyezkedés nyert az azonos prioritású lövéssel szemben.
 
 ## Hat jelentkezőből öt és a harci döntések
 

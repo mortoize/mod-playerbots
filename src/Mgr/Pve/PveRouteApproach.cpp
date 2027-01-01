@@ -48,6 +48,7 @@
 #include "PveUkFirstFloor.h"
 #include "PveUkForgeChasePair.h"
 #include "PveUkForgeDamage.h"
+#include "PveUkForgeBudget.h"
 #include "PveUkForgePatrol.h"
 #include "PveUkGallery.h"
 #include "PveUkHallProgress.h"
@@ -900,7 +901,8 @@ std::optional<PveEntranceMusterObservation> ObservePveForgeStep(Map& map, PveSta
                   maximum && *maximum > 0.5f && tank->IsWithinCombatRange(target, *maximum - 0.5f);
     if (info)
         estimate.ThrowCooldownMs = tank->GetSpellHistory()->GetRemainingCooldown(info);
-    if (target->GetSpawnId() == 125909 && !ranged)
+    // Never trade the stationary opening for a walk into a moving patrol.
+    if ((target->GetSpawnId() == 125906 || target->GetSpawnId() == 125909) && !ranged)
         return fail("patrol-await-throw");
     // A linked pull must be made from rest. Do not waive the secondary
     // contact's native clearance for the tank, supporters or their guardians.
@@ -4357,21 +4359,31 @@ bool HasWarderHealBudget(Player& priest, Player& tank, Creature& enemy)
     return std::isfinite(current) && personal >= 0 && std::isfinite(projected) && projected < current;
 }
 
-bool HasWarderBoltBudget(Player& actor, Creature& enemy, std::uint32_t spell)
+std::optional<bool> ObserveWarderBoltBudget(Player& actor, Creature& enemy, std::uint32_t spell)
 {
     auto const* info = sSpellMgr->GetSpellInfo(spell);
     auto& ledger = enemy.GetThreatMgr();
     auto* victim = ledger.GetLastVictim();
     if (!info || !info->GetFirstRankSpell() || info->GetFirstRankSpell()->Id != 116 || !victim ||
         victim != enemy.GetVictim() || !victim->IsPlayer() || !enemy.IsInCombatWith(victim))
-        return false;
+        return std::nullopt;
     auto coeff = WarderCoefficients(actor, spell, false, false);
     auto done = ObserveSupportMageDamageDoneStage(actor, enemy, *info, 1);
     if (!coeff || !done)
-        return false;
+        return std::nullopt;
     auto taken = ObserveSupportMageDamageTakenStage(actor, enemy, *info, *done);
-    return taken && taken->IsConsistent() &&
-           OnyxiaWarder::BoltBudget(ledger.GetThreat(victim), ledger.GetThreat(&actor), *coeff, taken->Maximum);
+    if (!taken || !taken->IsConsistent() || !taken->Maximum)
+        return std::nullopt;
+    auto const lead = ledger.GetThreat(victim);
+    auto const personal = ledger.GetThreat(&actor);
+    if (!std::isfinite(lead) || !std::isfinite(personal) || personal < 0)
+        return std::nullopt;
+    return OnyxiaWarder::BoltBudget(lead, personal, *coeff, taken->Maximum);
+}
+
+bool HasWarderBoltBudget(Player& actor, Creature& enemy, std::uint32_t spell)
+{
+    return ObserveWarderBoltBudget(actor, enemy, spell).value_or(false);
 }
 
 std::optional<PveOnyxiaWarderContact> ObservePveOnyxiaWarderContact(Map& map, PveStagedRunFrame const& frame,
@@ -4842,6 +4854,28 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
              (routeGoal == 1 ? !inHall(center)
                              : std::hypot(center[0] - entry[0], center[1] - entry[1], center[2] - entry[2]) > 300))
         return fail("first-floor-volume");
+    // Apply the same patrol boundary on a fresh proposal and a fixed destination
+    // (including dispatch after an expired throw). A missing grid entry is not a kill.
+    if (frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL &&
+        PveFirstForgePatrolStage(routeGoal, {tank->GetPositionX(), tank->GetPositionY(), tank->GetPositionZ()}, center))
+    {
+        constexpr PveNativeSpawnAnchor patrol{24080, 125906};
+        auto [first, last] = map.GetCreatureBySpawnIdStore().equal_range(patrol.Spawn);
+        auto* unit = first == last ? nullptr : first->second;
+        if (first != last && (!unit || std::next(first) != last || unit->FindMap() != &map ||
+                              !unit->InSamePhase(tank) || unit->GetEntry() != patrol.Entry))
+            return fail("first-patrol-source");
+        if (unit && unit->IsAlive())
+        {
+            if (diagnostic)
+                *diagnostic = {"first-patrol-stage", tank->GetGUID().GetRawValue(), unit->GetGUID().GetRawValue(),
+                               routeGoal};
+            return std::nullopt;
+        }
+        auto respawn = FirstFloorRespawn(map, patrol, unit, tank->GetPhaseMask(), now);
+        if (!respawn || respawn->RespawnAtSeconds <= respawn->NativeNowSeconds + 10)
+            return fail("first-patrol-respawn");
+    }
     PveEntranceMusterObservation result;
     result.Source = frame;
     result.RouteGoal = routeGoal;

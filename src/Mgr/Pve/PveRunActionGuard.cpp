@@ -19,6 +19,8 @@
 #include "FoodActions.h"
 #include "GridNotifiers.h"
 #include "Group.h"
+#include "GroupRosterStore.h"
+#include "LFG.h"
 #include "Map.h"
 #include "MovementActions.h"
 #include "NativeMapParty.h"
@@ -99,6 +101,64 @@ bool HasDirectControl(PlayerbotAI& ai)
     // SupportExecutionPolicy must validate these exact scopes before consulting this restriction.
     return intent && (intent->Origin == ExecutionOrigin::AuthorizedManual ||
                       intent->Origin == ExecutionOrigin::Emergency || intent->Origin == ExecutionOrigin::OwnedCleanup);
+}
+
+// The ordinary class action can run when the dedicated trigger declines. Only veto
+// a measured shortfall for this mage and its assigned tank. Other threat references
+// (including pets) and unsupported proc modifiers do not themselves block rotation.
+bool HoldOrdinaryWarderBolt(PlayerbotAI& ai, uint32 spell, Unit* target)
+{
+    if (!target || target->GetEntry() != 12129 || !sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled)
+        return false;
+    auto* mage = ai.GetBot();
+    if (!mage || mage->getClass() != CLASS_MAGE || !mage->IsInWorld() || mage->GetMapId() != 249 ||
+        !mage->GetInstanceId() || !mage->GetGroup() || !mage->GetSession() || ai.GetMaster() ||
+        mage->GetSession()->GetSessionOrigin() != SessionOrigin::Headless || mage->GetCharmerGUID() ||
+        mage->GetVehicle() || mage->GetCombatManager().HasPvPCombat() || mage->GetThreatMgr().HasRedirects() ||
+        mage->HasAuraType(SPELL_AURA_MOD_TOTAL_THREAT))
+        return false;
+    auto const& state = ai.GetSupportState();
+    auto const* info = sSpellMgr->GetSpellInfo(spell);
+    if (!info || !info->GetFirstRankSpell() || info->GetFirstRankSpell()->Id != 116 ||
+        (state.Intent() && state.Intent()->Origin != ExecutionOrigin::Automatic) ||
+        !ai.HasStrategy("frost", BOT_STATE_COMBAT) || !ai.HasStrategy("group support", BOT_STATE_COMBAT))
+        return false;
+    auto* warder = target->ToCreature();
+    auto mode = mage->GetMap()->GetSpawnMode();
+    if (!warder || mode > 1 || warder->FindMap() != mage->FindMap() || !warder->InSamePhase(mage) ||
+        !warder->IsInWorld() || !warder->IsAlive() || warder->GetSpawnId() < 12550 || warder->GetSpawnId() > 12553 ||
+        !warder->GetCreatureTemplate() || warder->GetCreatureTemplate()->Entry != (mode ? 36572u : 12129u) ||
+        warder->GetCharmerOrOwnerGUID() || warder->IsEvadingAttacks() || warder->HasAuraType(SPELL_AURA_MOD_TAUNT) ||
+        warder->GetThreatMgr().GetFixateTarget())
+        return false;
+    auto* victim = warder->GetVictim();
+    auto* tank = victim ? victim->ToPlayer() : nullptr;
+    if (!tank || tank == mage || !tank->IsAlive() || tank->GetGroup() != mage->GetGroup() ||
+        !tank->GetSession() || tank->HasAuraType(SPELL_AURA_MOD_TOTAL_THREAT))
+        return false;
+
+    auto& store = GroupRosterStore::Instance();
+    auto roster = store.Snapshot(mage->GetGroup()->GetGUID().GetRawValue(), MonotonicNow());
+    if (!roster || !roster->Raid || roster->RaidDifficulty != mode || roster->Members.size() > (mode ? 25u : 10u))
+        return false;
+    constexpr auto mask = lfg::PLAYER_ROLE_TANK | lfg::PLAYER_ROLE_HEALER | lfg::PLAYER_ROLE_DAMAGE;
+    bool main = false;
+    bool assigned = false;
+    for (auto const& member : roster->Members)
+    {
+        if (member.Flags & MEMBER_FLAG_MAINTANK)
+        {
+            if (main || member.Guid != tank->GetGUID().GetRawValue() || (member.Roles & mask) != lfg::PLAYER_ROLE_TANK ||
+                member.SessionEpoch != tank->GetSession()->GetSessionEpoch())
+                return false;
+            main = true;
+        }
+        if (member.Guid == mage->GetGUID().GetRawValue())
+            assigned = member.Kind == RosterMemberKind::Bot && (member.Roles & mask) == lfg::PLAYER_ROLE_DAMAGE &&
+                       member.SessionEpoch == mage->GetSession()->GetSessionEpoch();
+    }
+    return main && assigned && ObserveWarderBoltBudget(*mage, *warder, spell) == false &&
+           store.IsCurrent(roster->GroupGuid, roster->Revision, MonotonicNow(), roster->Authority);
 }
 
 bool HasOriginalInstancePartyResurrectOffer(PlayerbotAI& ai)
@@ -501,6 +561,52 @@ bool IsOwnedOnyxiaGuardCombat(PlayerbotAI& ai, Unit const& target, std::uint64_t
            (assigned(victim) == Role::Damage || assigned(victim) == Role::Healer);
 }
 
+Creature* FindOwnedOnyxiaWarderAssist(PlayerbotAI& ai)
+{
+    auto* mage = ai.GetBot();
+    if (!mage || !mage->IsInWorld() || mage->GetMapId() != 249 || mage->getClass() != CLASS_MAGE ||
+        !mage->GetGroup() || !mage->GetInstanceId() || mage->GetVictim() ||
+        mage->GetMap()->GetSpawnMode() > 1 || ai.GetSupportState().IsPaused() || !IsPveRunWaiting(ai))
+        return nullptr;
+    auto owner = PveRunOwnershipStore::Instance().Read(mage->GetGroup()->GetGUID().GetRawValue(),
+                                                       CapturePveActor(mage, &ai), MonotonicNow());
+    if (!owner || owner->State != PveRunState::Running || owner->ProfileId != 249 || owner->ProfileVersion != 1 ||
+        owner->Instance != mage->GetInstanceId() || owner->Difficulty != mage->GetMap()->GetDifficulty() ||
+        owner->Members.size() != (owner->Difficulty ? 25u : 10u))
+        return nullptr;
+    auto source = EncounterHelpers::CurrentNativeTankSource(mage);
+    if (!source || !source->ExplicitMain || source->Main.IsEmpty() || source->Members.size() != owner->Members.size())
+        return nullptr;
+    auto assigned = [&](ObjectGuid guid, Role role)
+    {
+        return std::any_of(owner->Members.begin(), owner->Members.end(), [&](auto const& member)
+                           { return member.Actor.Guid == guid.GetRawValue() && member.AssignedRole == role; });
+    };
+    if (!assigned(mage->GetGUID(), Role::Damage) || !assigned(source->Main, Role::Tank))
+        return nullptr;
+    for (auto const& member : source->Members)
+    {
+        auto* tank = member.Actor;
+        if (tank->GetGUID() != source->Main)
+            continue;
+        // Match IsOwnedPartyCombatTarget and the paired core ThreatManager. Neither
+        // a nearby patrol nor the tank's selected (but unengaged) NPC can start an attack.
+        auto const& threats = tank->GetThreatMgr().GetThreatenedByMeList();
+        if (threats.size() != 1 || !threats.begin()->second)
+            return nullptr;
+        auto* warder = threats.begin()->second->GetOwner();
+        // PlayerbotAI::CastSpell leaves UNIT_FIELD_TARGET on the spell recipient when
+        // there was no previous selection. Only the exact same engaged Warder may continue.
+        if (!warder || (mage->GetTarget() && mage->GetTarget() != warder->GetGUID()) ||
+            warder->GetEntry() != 12129 || warder->GetSpawnId() < 12550 ||
+            warder->GetSpawnId() > 12553 || warder->GetVictim() != tank ||
+            warder->GetThreatMgr().GetLastVictim() != tank || !IsOwnedPartyCombatTarget(ai, warder))
+            return nullptr;
+        return warder;
+    }
+    return nullptr;
+}
+
 bool AllowPveGuardianAttack(PlayerbotAI& ai, Unit const* target)
 {
     if (!HasPveAutomaticRunHold(ai))
@@ -510,8 +616,10 @@ bool AllowPveGuardianAttack(PlayerbotAI& ai, Unit const* target)
 
 bool AllowPveRunWaitingSpell(PlayerbotAI& ai, std::uint32_t spell, Unit* target)
 {
-    if (!HasPveAutomaticRunHold(ai) || HasDirectControl(ai))
+    if (HasDirectControl(ai))
         return true;
+    if (!HasPveAutomaticRunHold(ai))
+        return !HoldOrdinaryWarderBolt(ai, spell, target);
     auto* player = ai.GetBot();
     auto const* info = sSpellMgr->GetSpellInfo(spell);
     if (player->getClass() == CLASS_MAGE && player->GetMapId() == 249 && target && target->GetEntry() == 12129 &&
@@ -601,8 +709,11 @@ bool AllowPveRunWaitingAction(PlayerbotAI& ai, Action& action)
         !IsPveActorClaimed(ai.GetBot()->GetGUID().GetRawValue()))
         return dynamic_cast<FindCorpseAction*>(&action) ||
                (dynamic_cast<AcceptResurrectAction*>(&action) && HasOriginalInstancePartyResurrectOffer(ai));
-    if (!HasPveAutomaticRunHold(ai) || HasDirectControl(ai))
+    if (HasDirectControl(ai))
         return true;
+    if (!HasPveAutomaticRunHold(ai))
+        return !ai.GetBot() || ai.GetBot()->GetMapId() != 249 || action.getName() != "frostbolt" ||
+               !HoldOrdinaryWarderBolt(ai, action.GetSupportSpellId(), action.GetTarget());
     auto* player = ai.GetBot();
     if (player->IsAlive() && player->IsInCombat())
     {

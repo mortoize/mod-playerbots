@@ -18,6 +18,7 @@ public:
     {
         creators["uk skeleton pickup"] = &WotlkDungeonUKActionContext::skeleton;
         creators["attack frost tomb"] = &WotlkDungeonUKActionContext::attack_frost_tomb;
+        creators["uk tomb frostbolt"] = &WotlkDungeonUKActionContext::tomb_bolt;
         creators["attack dalronn"] = &WotlkDungeonUKActionContext::attack_dalronn;
         creators["ingvar get behind"] = &WotlkDungeonUKActionContext::ingvar_get_behind;
         creators["uk drake pickup"] = &WotlkDungeonUKActionContext::pickup;
@@ -33,6 +34,7 @@ public:
 private:
     static Action* skeleton(PlayerbotAI* ai) { return new UkSkeletonPickupAction(ai); }
     static Action* attack_frost_tomb(PlayerbotAI* botAI) { return new AttackFrostTombAction(botAI); }
+    static Action* tomb_bolt(PlayerbotAI* ai) { return new UkTombBoltAction(ai); }
     static Action* attack_dalronn(PlayerbotAI* botAI) { return new AttackDalronnAction(botAI); }
     static Action* ingvar_get_behind(PlayerbotAI* botAI) { return new SetBehindTargetAction(botAI); }
     static Action* pickup(PlayerbotAI* ai) { return new UkDrakePickupAction(ai); }

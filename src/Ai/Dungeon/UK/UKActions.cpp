@@ -7,6 +7,11 @@
 #include "UKActions.h"
 
 #include "Playerbots.h"
+#include "PveRunActionGuard.h"
+#include "PveUkPrince.h"
+#include "SpellHistory.h"
+#include "SpellMgr.h"
+#include "WaitForAttackStrategy.h"
 #include "Spell.h"
 #include "ThreatHelpers.h"
 #include "UKTriggers.h"
@@ -55,6 +60,47 @@ bool AttackFrostTombAction::Execute(Event /*event*/)
             if (!spell->GetSpellInfo()->IsPositive() && spell->m_targets.GetUnitTargetGUID() != tomb->GetGUID())
                 bot->InterruptSpell(kind, false);
     return true;
+}
+
+// boss_keleseth.cpp: 42672 summons 23965 via 42714. Only the exact
+// prisoner-owned caster of 48400 selected by the UK strategy is eligible.
+// The original attack action owns target changes and hostile cast interruption.
+Unit* UkTombBoltAction::GetTarget()
+{
+    using namespace PlayerbotPve;
+    if (bot->getClass() != CLASS_MAGE || !IsPveRunWaiting(*botAI) || !bot->HasActiveSpell(GetSupportSpellId()) ||
+        bot->IsCrowdControlled() || !bot->IsStopped() || WaitForAttackStrategy::ShouldWait(botAI))
+        return nullptr;
+    auto* tomb = SelectUtgardeKeepRescueTarget(botAI);
+    auto* current = AI_VALUE(Unit*, "current target");
+    auto* victim = bot->GetVictim();
+    auto const& state = botAI->GetSupportState();
+    if (!tomb || !current || !victim ||
+        !PveUkTombBoltContinuation(tomb->GetGUID().GetRawValue(), current->GetGUID().GetRawValue(),
+                                   victim->GetGUID().GetRawValue(), bot->GetTarget().GetRawValue(),
+                                   bot->IsNonMeleeSpellCast(false) || state.Intent() || state.DueIntent(),
+                                   !bot->getAttackers().empty(), bot->GetHealthPct(), sPlayerbotAIConfig.MediumHealth))
+        return nullptr;
+    return tomb;
+}
+
+bool UkTombBoltAction::isPossible()
+{
+    auto* tomb = GetTarget();
+    auto const* info = sSpellMgr->GetSpellInfo(GetSupportSpellId());
+    return tomb && info && info->GetFirstRankSpell() && info->GetFirstRankSpell()->Id == 116 &&
+           !info->IsTargetingArea() && !info->IsPositive() && bot->IsWithinLOSInMap(tomb) &&
+           bot->GetSpellHistory()->IsReady(info) && !bot->GetSpellHistory()->HasGlobalCooldown(info) &&
+           !tomb->IsImmunedToDamage(bot, info) && PlayerbotPve::AllowPveRunWaitingSpell(*botAI, info->Id, tomb) &&
+           botAI->CanCastSpell(info->Id, tomb);
+}
+
+bool UkTombBoltAction::Execute(Event /*event*/)
+{
+    if (!isPossible())
+        return false;
+    auto* tomb = GetTarget();
+    return tomb && botAI->CastSpell(GetSupportSpellId(), tomb);
 }
 
 // Preserve the existing action key used by UK strategies and command bindings.

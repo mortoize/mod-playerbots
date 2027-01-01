@@ -49,6 +49,18 @@ public:
     bool isUseful() override;
 };
 
+class UkTombBoltAction : public Action
+{
+public:
+    UkTombBoltAction(PlayerbotAI* ai) : Action(ai, "uk tomb frostbolt") {}
+    Unit* GetTarget() override;
+    uint32 GetSupportSpellId() override { return 42842; }
+    ActionThreatType getThreatType() override { return ActionThreatType::Single; }
+    bool isUseful() override { return GetTarget() != nullptr; }
+    bool isPossible() override;
+    bool Execute(Event event) override;
+};
+
 class AttackDalronnAction : public AttackAction
 {
 public:

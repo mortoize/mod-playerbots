@@ -70665,6 +70665,58 @@
           "native_five_entry_activity_area": "4196",
           "native_controller_rdf_original_instance": "1"
         }
+      },
+      {
+        "kind": "heroic",
+        "receipt": "native-full-world-integration-20270101T124135280410/receipt.json",
+        "receipt_sha256": "26edcbbe18950b87c2f604ac6e3d86452b816b9843c6fafc0b6df38b13b53c0f",
+        "binary_sha256": "51a118fe0b8b6a41f9fa2d4c392592f6e37d6b1ac1d9fcbee846471449afc514",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "132.332s"
+        },
+        "activity": {
+          "sha256": "fa19dc2a7b3b4cf9b03c562800f94fd9fc81812c790847a2562fde0d66f036b4",
+          "first_line": 8755,
+          "last_line": 8788,
+          "totals": "PvE activity: tracked=6 fresh=6 stale=0 unknown=0; world=1 dungeon=5 raid=0 other=0",
+          "groups": "PvE groups: dungeon=1 raid=0 botOnly=1 mixed=0 unknown=0 rosterUnknown=0; queued=0 recovery=0 combat=0 paused=0",
+          "place": "PvE place: map=601 instance=1 difficulty=1 zone=4277 area=4405 kind=2 bots=5 mapName='Azjol-Nerub' areaName='Passage of Lost Fiends' mode=heroic maxPlayers=5 combat=0 recovery=0 inMixed=0 inBotOnly=5 unclassified=0 assignedTanks=1 assignedHealers=1 assignedDamage=3 assignedOther=0 assignmentUnknown=0 lfgTanks=1 lfgHealers=1 lfgDamage=3",
+          "reserve": "PvE place: map=571 instance=0 difficulty=0 zone=66 area=4323 kind=1 bots=1 mapName='Northrend' areaName='Zim'Torga' mode=n/a maxPlayers=0 combat=0 recovery=0 inMixed=0 inBotOnly=0 unclassified=1 assignedTanks=0 assignedHealers=0 assignedDamage=0 assignedOther=0 assignmentUnknown=0 lfgTanks=0 lfgHealers=0 lfgDamage=0",
+          "triggered_by_test": true,
+          "manager_stats": true
+        },
+        "observed": {
+          "native_five_entry_prefix_blocked": "1",
+          "native_five_entry_reserve_eligible": "1",
+          "native_five_entry_reserve": "6",
+          "native_five_entry_selected_guids": "1 2 3 4 5 ",
+          "native_five_entry_uk_min_hp": "126000",
+          "native_five_entry_uk_max_hp": "130330",
+          "native_five_entry_uk_slap_margin": "13251",
+          "native_five_entry_uk_first_ms": "5060",
+          "native_five_entry_uk_funded": "1",
+          "native_five_entry_discovered": "6",
+          "native_five_entry_selected": "5",
+          "native_five_entry_unassessed_blocked": "1",
+          "native_five_entry_supplied_profile_capacity": "1",
+          "native_five_entry_category": "262",
+          "native_five_entry_candidates": "12",
+          "native_five_entry_dungeon": "241",
+          "native_five_entry_map": "601",
+          "native_five_entry_difficulty": "1",
+          "native_five_entry_bots": "5",
+          "native_five_entry_reserve_map": "571",
+          "native_five_entry_reserve_free": "1",
+          "native_five_entry_activity_group": "2256303413312618497",
+          "native_five_entry_activity_wait_ms": "720",
+          "native_five_entry_activity_zone": "4277",
+          "native_five_entry_activity_area": "4405",
+          "native_controller_rdf_original_instance": "1"
+        }
       }
     ],
     "previous_hall": {
@@ -70676,6 +70728,1218 @@
     "limits": [
       "Supplied equipment and positions, explicit activation of registered trigger/action. No full engine tick or raid kill.",
       "The fixture supplies unknown capacity and profile approval. Six real server actors, no live client."
+    ],
+    "full_feature_complete": false
+  },
+  "warder_engine_and_uk_log150": {
+    "at": "2027-01-01T12:56:29.146827+00:00",
+    "passed_groups": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20270101T124400242333/validation/receipt.json",
+        "receipt_sha256": "8bdc2de73c1589d17f2670779babde288b760ec696e24d020d8840ce6e2ff465",
+        "tests": {
+          "tests": 1624,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "31.32s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "hero99",
+        "receipt": "source-native-encounter-debug-20270101T124942960524/validation/receipt.json",
+        "receipt_sha256": "a3404f0df49da84d3388b98ed8a6ae0f699d25220179f6968ac22dd49f155b26",
+        "tests": {
+          "tests": 14,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.187s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "hor_next",
+        "receipt": "source-native-encounter-debug-20270101T125249348000/validation/receipt.json",
+        "receipt_sha256": "979660b09e1112653fcfdf8f7e62d0426be58aad686b17b2e754839c61fd7d9a",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.379s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "inn149",
+        "receipt": "source-native-encounter-debug-20270101T124756394386/validation/receipt.json",
+        "receipt_sha256": "810ee8e9cdae4984250528870061bf3b971724235c10cc64871d89be17339042",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.512s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "ldw135",
+        "receipt": "source-native-encounter-debug-20270101T125033838287/validation/receipt.json",
+        "receipt_sha256": "07ef15d4fc222477ae3a99b4c09592ec6c7aaad1c8dd00c86e1e96bf64f096bc",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.414s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "lfg18",
+        "receipt": "source-native-encounter-debug-20270101T125012236351/validation/receipt.json",
+        "receipt_sha256": "418f3b68199f2964abce30558c91b49167f9fb2c5683e33b9a6115168a975c8b",
+        "tests": {
+          "tests": 20,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "8.629s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "mimiron_loot_next",
+        "receipt": "source-native-encounter-debug-20270101T125511015234/validation/receipt.json",
+        "receipt_sha256": "57e9d40d2953017cf604ba20f86cff98c2b8134121b6010f80b36c0df67911d0",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.506s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "mimiron_next",
+        "receipt": "source-native-encounter-debug-20270101T125507616030/validation/receipt.json",
+        "receipt_sha256": "c8e5f88595d215d4418e6b0c1ef208bf49ba2487fca65a86e7cc2e7e2f91534e",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.618s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "nexus_cold_next",
+        "receipt": "source-native-encounter-debug-20270101T125543629348/validation/receipt.json",
+        "receipt_sha256": "1feaa569f533ff343de90d28d6b989b6e963c9c7a793c65bc46decb3859ee400",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.49s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "nexus_ghost110",
+        "receipt": "source-native-encounter-debug-20270101T125100907318/validation/receipt.json",
+        "receipt_sha256": "dc3b053644640d2f87e3f8e9961de951a928fd0c3f4f9629150f3f2748312689",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.793s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "nexus_next",
+        "receipt": "source-native-encounter-debug-20270101T125605291713/validation/receipt.json",
+        "receipt_sha256": "414140ee5f17a768df9ff1bc084ad6595aa38878592b31b30f81a786b80b248b",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.406s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "nexus_route_next",
+        "receipt": "source-native-encounter-debug-20270101T125541070183/validation/receipt.json",
+        "receipt_sha256": "1800968df27ee03129d9d40c44d4c335fc6967e04f961ee2ba99a0d7c683e75e",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.491s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "ony141",
+        "receipt": "source-native-encounter-debug-20270101T125008542797/validation/receipt.json",
+        "receipt_sha256": "0ac672e53287df9157365a714695cb3612b50d5b25dff16d4aec271e5d89f82e",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.65s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "ony148",
+        "receipt": "source-native-encounter-debug-20270101T124852180538/validation/receipt.json",
+        "receipt_sha256": "e5fe906418cf99ada9022da3d6cc9e5f171c95c5c86f96bb663c6b7ae9db4e1b",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.492s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "ony149",
+        "receipt": "source-native-encounter-debug-20270101T124828433881/validation/receipt.json",
+        "receipt_sha256": "8d392d661b2acc7a52da608569c5d8007186d95af2151ed0c5503f4433faf51a",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.42s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "ony150",
+        "receipt": "source-native-encounter-debug-20270101T124749499668/validation/receipt.json",
+        "receipt_sha256": "0ab5c8a8e5bf0122d43d4eee8e18283d2b48e44e08ea3c70befa56723f57bf14",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "28.438s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "onyxia25",
+        "receipt": "source-native-encounter-debug-20270101T125224209063/validation/receipt.json",
+        "receipt_sha256": "f9a9f706366bc21dca19f12d1f2154d56b0b9309fd7aa57e8fe4b6904330d119",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.481s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "onyxia_independent",
+        "receipt": "source-native-encounter-debug-20270101T125124768964/validation/receipt.json",
+        "receipt_sha256": "1e12c2371a331d61c4ff66f825bab339f3024ec77c2d52516fe90a9454d51d22",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.277s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "onyxia_raid_armored",
+        "receipt": "source-native-encounter-debug-20270101T125439219044/validation/receipt.json",
+        "receipt_sha256": "36c46c9762a6a95a87556d6d4feb8e8bb0886cc064dcef0795c86f4b9d2c6437",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.897s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "onyxia_raid_budgeted",
+        "receipt": "source-native-encounter-debug-20270101T125359223276/validation/receipt.json",
+        "receipt_sha256": "3aa48bb1d9acfdfdc69a6b9e138a3620503ac1fbe800c87de040ad4cf90c21f7",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "9.341s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "onyxia_raid_healing",
+        "receipt": "source-native-encounter-debug-20270101T125350461899/validation/receipt.json",
+        "receipt_sha256": "1d94ff811b4ae9f1d448adec6c1829c7c37b7ca9ca70218cda4bcf16db65b074",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "15.203s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "onyxia_raid_rotation",
+        "receipt": "source-native-encounter-debug-20270101T125436774987/validation/receipt.json",
+        "receipt_sha256": "905f542a4ea16e712ab4ac337998085d59f9199c1384d810946dd87b9ffab3ee",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "8.525s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "onyxia_throw",
+        "receipt": "source-native-encounter-debug-20270101T125326575758/validation/receipt.json",
+        "receipt_sha256": "5087cfcf162def23d763fef30339b26f611a3974b08b0fd88d2fdf5903d56df5",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.266s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "repo_raid73",
+        "receipt": "source-pve-repository-raid-20270101T125138351696/validation/receipt.json",
+        "receipt_sha256": "24b1b0405ddb83f60aacac0497404d1a2f92f1c1a621b16642132b54a4e6aa84",
+        "tests": {
+          "tests": 100,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "7.2s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "tocr_next",
+        "receipt": "source-native-encounter-debug-20270101T125316392058/validation/receipt.json",
+        "receipt_sha256": "e047a651b1eefd21404104cfb8af0b18d8169d7ca5b8f177cac40a3d7d80a2e5",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.471s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "uk98_quick",
+        "receipt": "source-native-encounter-debug-20270101T124718782411/validation/receipt.json",
+        "receipt_sha256": "bd33906decaa6eddab47f612e7f0b1795a820d68f453f0d5fecc3bcf5da30e1f",
+        "tests": {
+          "tests": 17,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.889s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      },
+      {
+        "kind": "warder145",
+        "receipt": "source-native-encounter-debug-20270101T124925527869/validation/receipt.json",
+        "receipt_sha256": "7b400b2d88a3e76017ef142dac3342213a26be6d822210ca29974e291c642bb3",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "15.096s"
+        },
+        "binary_sha256": "a89ebcbf7a14fd29bc9217e6f52d8b1d5fa02c573946379a9b9167a770d0f42e"
+      }
+    ],
+    "failed_groups": [
+      {
+        "kind": "tank150",
+        "receipt": "source-native-encounter-debug-20270101T124717116173/validation/receipt.json",
+        "receipt_sha256": "2e6e3fb7b10697fe5a407b760324f7778a09567ce37a3d5b43beb5f2a7cd9038",
+        "tests": {
+          "tests": 2,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "8.584s"
+        },
+        "observed": [
+          {
+            "warder_cycle_hp_native": "882000",
+            "warder_cycle_hp_max": "882000",
+            "warder_cycle_tank_hp": "28241",
+            "warder_cycle_priest_hp": "17590",
+            "warder_cycle_mage_hp": "17513"
+          },
+          {
+            "warder_cycle_hp_native": "1890000",
+            "warder_cycle_hp_max": "1890000",
+            "warder_cycle_tank_hp": "28241",
+            "warder_cycle_priest_hp": "17590",
+            "warder_cycle_mage_hp": "17513",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_slam_ai_first_rage": "384",
+            "warder_slam_ai_first": "1",
+            "warder_cycle_opening_bolts": "0",
+            "warder_cycle_result": "opening-held"
+          }
+        ]
+      },
+      {
+        "kind": "tank150",
+        "receipt": "source-native-encounter-debug-20270101T125013907012/validation/receipt.json",
+        "receipt_sha256": "07c6db45e2f5750a051b647fcba801c71341c8edb4069953ba45b1a8a392f560",
+        "tests": {
+          "tests": 2,
+          "failures": 2,
+          "disabled": 0,
+          "errors": 0,
+          "time": "20.948s"
+        },
+        "observed": [
+          {
+            "warder_cycle_hp_native": "882000",
+            "warder_cycle_hp_max": "882000",
+            "warder_cycle_tank_hp": "28241",
+            "warder_cycle_priest_hp": "17590",
+            "warder_cycle_mage_hp": "17513",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_slam_ai_first_rage": "308",
+            "warder_slam_ai_first": "1",
+            "warder_cycle_opening_bolts": "1",
+            "warder_cycle_remaining_cd_ms": "2713",
+            "warder_cycle_wait_ms": "2675",
+            "warder_slam_engine_second": "melee",
+            "warder_slam_ai_second_rage": "586"
+          },
+          {
+            "warder_cycle_hp_native": "1890000",
+            "warder_cycle_hp_max": "1890000",
+            "warder_cycle_tank_hp": "28241",
+            "warder_cycle_priest_hp": "17590",
+            "warder_cycle_mage_hp": "17513",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_slam_ai_first_rage": "220",
+            "warder_slam_ai_first": "1",
+            "warder_cycle_opening_bolts": "1",
+            "warder_cycle_remaining_cd_ms": "2705",
+            "warder_cycle_wait_ms": "2675",
+            "warder_slam_engine_second": "melee",
+            "warder_slam_ai_second_rage": "265"
+          }
+        ]
+      },
+      {
+        "kind": "uk94",
+        "receipt": "source-native-encounter-debug-20270101T125045471886/validation/receipt.json",
+        "receipt_sha256": "f93a35e79d98859d4cb4ded2ca1818840cb2333dfd29a4de5212a78ea85ac501",
+        "tests": {
+          "tests": 105,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "133.053s"
+        },
+        "observed": []
+      }
+    ],
+    "warder": [
+      {
+        "warder_cycle_hp_native": "882000",
+        "warder_cycle_hp_max": "882000",
+        "warder_cycle_tank_hp": "28241",
+        "warder_cycle_priest_hp": "17590",
+        "warder_cycle_mage_hp": "17513",
+        "warder_bolt_ai_opening_hold": "1",
+        "warder_slam_ai_first_rage": "311",
+        "warder_slam_ai_first": "1",
+        "warder_bolt_ai_first": "1",
+        "warder_cycle_opening_bolts": "1",
+        "warder_cycle_remaining_cd_ms": "2694",
+        "warder_cycle_wait_ms": "2650",
+        "warder_bolt_ai_prior": "1",
+        "warder_slam_ai_second_rage": "714",
+        "warder_slam_ai_second": "1",
+        "warder_cycle_slam_roll": "0",
+        "warder_cycle_slam_damage": "959",
+        "warder_cycle_slam_threat": "1729.000000",
+        "warder_bolt_ai_after": "1",
+        "warder_cycle_original_before": "1",
+        "warder_cycle_original_after": "1",
+        "warder_cycle_reopened": "0",
+        "warder_cycle_eligible": "5",
+        "warder_bolt_ai_max_peer": "2211.500000",
+        "warder_bolt_ai_tank": "4554.000000",
+        "warder_bolt_ai_original": "917.000000",
+        "warder_bolt_ai_volley": "2",
+        "warder_cycle_heals": "3",
+        "warder_cycle_tank_min": "17325",
+        "warder_cycle_volley_hits": "2",
+        "warder_cycle_volley_loss": "1677",
+        "warder_cycle_hp_end": "876921",
+        "warder_cycle_result": "second-volley"
+      },
+      {
+        "warder_cycle_hp_native": "1890000",
+        "warder_cycle_hp_max": "1890000",
+        "warder_cycle_tank_hp": "28241",
+        "warder_cycle_priest_hp": "17590",
+        "warder_cycle_mage_hp": "17513",
+        "warder_bolt_ai_opening_hold": "1",
+        "warder_slam_ai_first_rage": "380",
+        "warder_slam_ai_first": "1",
+        "warder_bolt_ai_first": "1",
+        "warder_cycle_opening_bolts": "1",
+        "warder_cycle_remaining_cd_ms": "2643",
+        "warder_cycle_wait_ms": "2600",
+        "warder_bolt_ai_prior": "0",
+        "warder_slam_ai_second_rage": "833",
+        "warder_slam_ai_second": "1",
+        "warder_cycle_slam_roll": "0",
+        "warder_cycle_slam_damage": "999",
+        "warder_cycle_slam_threat": "1769.000000",
+        "warder_bolt_ai_after": "1",
+        "warder_cycle_original_before": "0",
+        "warder_cycle_original_after": "1",
+        "warder_cycle_reopened": "1",
+        "warder_cycle_eligible": "17",
+        "warder_bolt_ai_max_peer": "1154.500000",
+        "warder_bolt_ai_tank": "4590.000000",
+        "warder_bolt_ai_original": "944.000000",
+        "warder_bolt_ai_volley": "2",
+        "warder_cycle_heals": "2",
+        "warder_cycle_tank_min": "14950",
+        "warder_cycle_volley_hits": "2",
+        "warder_cycle_volley_loss": "1663",
+        "warder_cycle_hp_end": "1884872",
+        "warder_cycle_result": "second-volley"
+      }
+    ],
+    "stairs": [
+      {
+        "stair148_paths_pause2": "4",
+        "stair148_paths_pause5": "4"
+      }
+    ],
+    "full_feature_complete": false,
+    "python_tests": 58,
+    "limits": [
+      "Stair geometry passed for both native Keleseth pauses, with supplied positions.",
+      "Warder Frostbolt trigger and direct AI dispatch passed in 10 and 25. Combat Engine instead chose melee for the second slam on repeat.",
+      "One early heal assumption rejected a high-threat throw. Missing test catalog entry for 976 failed the extended shadow ranks case."
+    ]
+  },
+  "uk_first_patrol150_warder_engine151": {
+    "world": {
+      "receipt": "native-full-world-integration-20270101T124845145749/receipt.json",
+      "sha256": "6e945ba582d1a6c656cf19f583333a3def05d538c283e0cb46a9a4723d631314",
+      "exit_code": 137,
+      "tests": null
+    },
+    "owned_services_stopped": true,
+    "evidence": [
+      {
+        "receipt": "source-engine-foundation-20270101T125634883565/validation/receipt.json",
+        "sha256": "b7a4e40807367957157b1b1228f6f5d0acf38d48a41d9bf3e8c59a7903badc72",
+        "exit_code": 0,
+        "tests": {
+          "tests": 1624,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "31.438s"
+        }
+      },
+      {
+        "kind": "ony150",
+        "receipt": "source-native-encounter-debug-20270101T125953324388/validation/receipt.json",
+        "sha256": "152f4e394d35ab3e7a3980c4d6eac28d4112964307bc7779b9c3cc80e2427f92",
+        "exit_code": 1,
+        "tests": {
+          "tests": 2,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "18.028s"
+        }
+      },
+      {
+        "kind": "party151",
+        "receipt": "source-native-encounter-debug-20270101T125919473551/validation/receipt.json",
+        "sha256": "97c2bcc03c3f77a9fc836aa3173297caaae9ce6a632abadb7233d10f98128354",
+        "exit_code": 1,
+        "tests": {
+          "tests": 2,
+          "failures": 2,
+          "disabled": 0,
+          "errors": 0,
+          "time": "8.568s"
+        }
+      },
+      {
+        "kind": "tank150",
+        "receipt": "source-native-encounter-debug-20270101T125947628867/validation/receipt.json",
+        "sha256": "26835750d5e05e47e235bd8ed8818ddc96aba9ab9821f39cecf6f291159ef4ef",
+        "exit_code": 0,
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.209s"
+        }
+      },
+      {
+        "kind": "uk94",
+        "receipt": "source-native-encounter-debug-20270101T125920969220/validation/receipt.json",
+        "sha256": "6589dc9ae03f8aa6ec5335ea498f162a8cf92a82d40754de09cbf57a6069fd9f",
+        "exit_code": 0,
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.548s"
+        }
+      }
+    ],
+    "limits": [
+      "Stopped after 451 stationary samples at the first forge near 244.489, -58.3622. No clear.",
+      "Shield Slam won two consecutive Engine decisions in both sizes. Party Engine attempted drop target. A critical throw can permit an earlier cast than the fixed test expected."
+    ],
+    "full_feature_complete": false
+  },
+  "warder_owned_target152": {
+    "evidence": [
+      {
+        "receipt": "source-engine-foundation-20270101T130614176940/validation/receipt.json",
+        "sha256": "73ba61da08e44a541c11d55253104576d44e02bd24890568d840dcb12c4619c4",
+        "exit_code": 0,
+        "tests": {
+          "tests": 1625,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "30.223s"
+        }
+      },
+      {
+        "kind": "ony150",
+        "scenarios": [
+          {
+            "name": "NativeOnyxiaTenOriginalWarderSecondCycle",
+            "warder_cycle_result": "second-volley"
+          },
+          {
+            "name": "NativeOnyxiaTwentyFiveOriginalWarderSecondCycle",
+            "warder_cycle_result": "second-volley"
+          }
+        ],
+        "receipt": "source-native-encounter-debug-20270101T131108749431/validation/receipt.json",
+        "sha256": "fc26d773a18e1bd3b5579c14805f5c22d190cd9fc6f642346818ae0728c23f27",
+        "exit_code": 0,
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.07s"
+        }
+      },
+      {
+        "kind": "owned152",
+        "scenarios": [
+          {
+            "name": "NativeOnyxiaTenOriginalWarderSecondCycle",
+            "warder_owned_hold": "1",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_engine_heal_opening": "warder tank heal",
+            "warder_engine_bolt_1": "warder frostbolt",
+            "warder_owned_assist": "10",
+            "warder_engine_heal_1": "warder tank heal",
+            "warder_engine_heal_2": "warder tank heal",
+            "warder_slam_engine_second": "warder shield slam",
+            "warder_engine_bolt_2": "warder frostbolt",
+            "warder_engine_bolt_3": "warder frostbolt",
+            "warder_engine_heal_3": "warder tank heal",
+            "warder_cycle_result": "second-volley"
+          },
+          {
+            "name": "NativeOnyxiaTwentyFiveOriginalWarderSecondCycle",
+            "warder_owned_hold": "1",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_engine_heal_opening": "warder tank heal",
+            "warder_engine_bolt_1": "warder frostbolt",
+            "warder_owned_assist": "25",
+            "warder_engine_heal_1": "warder tank heal",
+            "warder_engine_heal_2": "warder tank heal",
+            "warder_slam_engine_second": "warder shield slam",
+            "warder_engine_bolt_2": "warder frostbolt",
+            "warder_engine_bolt_3": "warder frostbolt",
+            "warder_engine_heal_3": "warder tank heal",
+            "warder_cycle_result": "second-volley"
+          }
+        ],
+        "receipt": "source-native-encounter-debug-20270101T131003192164/validation/receipt.json",
+        "sha256": "a7113a2da14e7e97289b9d21932fd9f621128cc173551eabe91170e72d211bca",
+        "exit_code": 0,
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.208s"
+        }
+      },
+      {
+        "kind": "party151",
+        "scenarios": [
+          {
+            "name": "NativeOnyxiaTenOriginalWarderSecondCycle",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_engine_heal_opening": "warder tank heal",
+            "warder_engine_bolt_1": "reach spell"
+          },
+          {
+            "name": "NativeOnyxiaTwentyFiveOriginalWarderSecondCycle",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_engine_heal_opening": "warder tank heal",
+            "warder_engine_bolt_1": "reach spell"
+          }
+        ],
+        "receipt": "source-native-encounter-debug-20270101T131003939670/validation/receipt.json",
+        "sha256": "2fa3e6d0289a5115188bad2d2013133985422418cc45cdd8d5ce4b3eb4d1d50a",
+        "exit_code": 1,
+        "tests": {
+          "tests": 2,
+          "failures": 2,
+          "disabled": 0,
+          "errors": 0,
+          "time": "8.527s"
+        }
+      },
+      {
+        "kind": "tank150",
+        "scenarios": [
+          {
+            "name": "NativeOnyxiaTenOriginalWarderSecondCycle",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_slam_engine_second": "warder shield slam",
+            "warder_cycle_result": "second-volley"
+          },
+          {
+            "name": "NativeOnyxiaTwentyFiveOriginalWarderSecondCycle",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_slam_engine_second": "warder shield slam",
+            "warder_cycle_result": "second-volley"
+          }
+        ],
+        "receipt": "source-native-encounter-debug-20270101T131059396542/validation/receipt.json",
+        "sha256": "fd1f0dd729b22d43ae570c0ee57a28d26dff91653fc2bf1ecd9848406bc706f7",
+        "exit_code": 0,
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.249s"
+        }
+      },
+      {
+        "kind": "uk94",
+        "scenarios": [
+          {
+            "name": "NativeUkOnlyNormalSmithsIgnorePureFearWardLifetime"
+          },
+          {
+            "name": "NativeUkStairCatchUpUsesBoundedShortClimbChecks"
+          }
+        ],
+        "receipt": "source-native-encounter-debug-20270101T131041724854/validation/receipt.json",
+        "sha256": "24cf036401fa4253b282d94c679b8646b7ad9d88cc382c70edfc891c359aab2c",
+        "exit_code": 0,
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.543s"
+        }
+      }
+    ],
+    "limits": [
+      "Owned first spell reached second volley at both sizes with the combat Engine selected by the test. Later target selection was supplied.",
+      "Both preselected mage cases chose reach spell over an equally ranked Frostbolt."
+    ],
+    "full_feature_complete": false
+  },
+  "warder_priority_and_assist153": {
+    "evidence": [
+      {
+        "receipt": "source-engine-foundation-20270101T131158882179/validation/receipt.json",
+        "sha256": "b353398c74e7c5d3cf7fe2e597a6a133dca81040c229f06d671212a8d160ca4c",
+        "exit_code": 0,
+        "tests": {
+          "tests": 1625,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "31.399s"
+        }
+      },
+      {
+        "kind": "ony150",
+        "scenarios": [
+          {
+            "name": "NativeOnyxiaTenOriginalWarderSecondCycle",
+            "warder_cycle_result": "second-volley"
+          },
+          {
+            "name": "NativeOnyxiaTwentyFiveOriginalWarderSecondCycle",
+            "warder_cycle_result": "second-volley"
+          }
+        ],
+        "receipt": "source-native-encounter-debug-20270101T131624673949/validation/receipt.json",
+        "sha256": "962938958b3a0c26c98ead6c600b052a2c4eee15554daccd44e5df2b822194ef",
+        "exit_code": 0,
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.122s"
+        }
+      },
+      {
+        "kind": "owned152",
+        "scenarios": [
+          {
+            "name": "NativeOnyxiaTenOriginalWarderSecondCycle",
+            "warder_owned_hold": "1",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_engine_bolt_1": "warder frostbolt",
+            "warder_owned_assist": "10",
+            "warder_engine_heal_1": "warder tank heal",
+            "warder_engine_heal_2": "warder tank heal",
+            "warder_slam_engine_second": "warder shield slam",
+            "warder_engine_bolt_2": "warder frostbolt",
+            "warder_engine_bolt_3": "warder frostbolt",
+            "warder_engine_heal_3": "warder tank heal",
+            "warder_cycle_result": "second-volley"
+          },
+          {
+            "name": "NativeOnyxiaTwentyFiveOriginalWarderSecondCycle"
+          }
+        ],
+        "receipt": "source-native-encounter-debug-20270101T131536100741/validation/receipt.json",
+        "sha256": "3600c43b7af42d82bea30c758449d0971716806dccf3d9b50357c17378b9a3b0",
+        "exit_code": 1,
+        "tests": {
+          "tests": 2,
+          "failures": 1,
+          "disabled": 0,
+          "errors": 0,
+          "time": "17.956s"
+        }
+      },
+      {
+        "kind": "owned153",
+        "scenarios": [
+          {
+            "name": "NativeOnyxiaTenOriginalWarderSecondCycle",
+            "warder_owned_hold": "1",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_engine_heal_opening": "warder tank heal",
+            "warder_engine_bolt_1": "dps assist"
+          },
+          {
+            "name": "NativeOnyxiaTwentyFiveOriginalWarderSecondCycle",
+            "warder_owned_hold": "1",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_engine_heal_opening": "warder tank heal",
+            "warder_engine_bolt_1": "dps assist"
+          }
+        ],
+        "receipt": "source-native-encounter-debug-20270101T131459629460/validation/receipt.json",
+        "sha256": "e0093dac7f2671dac663671403b4ec5007cb8d3ddda3c40a320ca42e3dc4efba",
+        "exit_code": 1,
+        "tests": {
+          "tests": 2,
+          "failures": 2,
+          "disabled": 0,
+          "errors": 0,
+          "time": "8.655s"
+        }
+      },
+      {
+        "kind": "party151",
+        "scenarios": [
+          {
+            "name": "NativeOnyxiaTenOriginalWarderSecondCycle",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_engine_heal_opening": "warder tank heal",
+            "warder_engine_bolt_1": "warder frostbolt",
+            "warder_engine_heal_1": "warder tank heal",
+            "warder_engine_heal_2": "warder tank heal",
+            "warder_slam_engine_second": "warder shield slam",
+            "warder_engine_bolt_2": "warder frostbolt",
+            "warder_engine_bolt_3": "warder frostbolt",
+            "warder_engine_heal_3": "warder tank heal",
+            "warder_cycle_result": "second-volley"
+          },
+          {
+            "name": "NativeOnyxiaTwentyFiveOriginalWarderSecondCycle",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_engine_heal_opening": "warder tank heal",
+            "warder_engine_bolt_1": "warder frostbolt",
+            "warder_engine_heal_1": "warder tank heal",
+            "warder_slam_engine_second": "warder shield slam",
+            "warder_engine_bolt_2": "warder frostbolt",
+            "warder_engine_bolt_3": "warder frostbolt",
+            "warder_engine_heal_2": "warder tank heal",
+            "warder_cycle_result": "second-volley"
+          }
+        ],
+        "receipt": "source-native-encounter-debug-20270101T131459706095/validation/receipt.json",
+        "sha256": "6bdfe443a83c83a4b582e4f6c8f2ae3b679d5a9992b01865b1476ce28d643ea9",
+        "exit_code": 0,
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.266s"
+        }
+      },
+      {
+        "kind": "tank150",
+        "scenarios": [
+          {
+            "name": "NativeOnyxiaTenOriginalWarderSecondCycle",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_slam_engine_second": "warder shield slam",
+            "warder_cycle_result": "second-volley"
+          },
+          {
+            "name": "NativeOnyxiaTwentyFiveOriginalWarderSecondCycle",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_slam_engine_second": "warder shield slam",
+            "warder_cycle_result": "second-volley"
+          }
+        ],
+        "receipt": "source-native-encounter-debug-20270101T131622056911/validation/receipt.json",
+        "sha256": "029edede71a5f1b512e96561e7e6aff10a2ad2e2f93a3f212d341d08095b8366",
+        "exit_code": 0,
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.07s"
+        }
+      },
+      {
+        "kind": "uk94",
+        "scenarios": [
+          {
+            "name": "NativeUkOnlyNormalSmithsIgnorePureFearWardLifetime"
+          },
+          {
+            "name": "NativeUkStairCatchUpUsesBoundedShortClimbChecks"
+          }
+        ],
+        "receipt": "source-native-encounter-debug-20270101T131557545059/validation/receipt.json",
+        "sha256": "a24695e54a1bbd7604918b35b7248eaf121f98fc5ddaaa2a08d630e09cee777c",
+        "exit_code": 0,
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.681s"
+        }
+      }
+    ],
+    "limits": [
+      "Preselected target now reached second volley at both sizes. Unselected noncombat Engine chose DPS assist first, not an immediate bolt.",
+      "The 25-player owned probe rejected a valid high threat opening when only observing."
+    ],
+    "full_feature_complete": false
+  },
+  "uk_first_patrol152": {
+    "world": "native-full-world-integration-20270101T130946203195",
+    "partial": true,
+    "spawns": [
+      125894,
+      125906
+    ],
+    "task": 126,
+    "hit_ms": 178292,
+    "target_spawn": 125906,
+    "forecast_ms": 25416,
+    "hit_to_last_death_ms": 15523,
+    "limits": [
+      "After an expired throw at 232.266 / -61.2208 the party advanced to 241.991 / -58.8893. The next valid throw at the farther position resolved a pair. This predates the fixed-destination check."
+    ]
+  },
+  "warder_assist_tomb_and_redirect154": {
+    "evidence": [
+      {
+        "receipt": "source-engine-foundation-20270101T131757226959/validation/receipt.json",
+        "sha256": "478cbc56e116e035b85d973507e6c8a850fe74ebc0208923d97c5e593a20d5b3",
+        "exit_code": 0,
+        "tests": {
+          "tests": 1627,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "30.698s"
+        }
+      },
+      {
+        "kind": "ony150",
+        "scenarios": [
+          {
+            "name": "NativeOnyxiaTenOriginalWarderSecondCycle",
+            "warder_cycle_result": "second-volley"
+          },
+          {
+            "name": "NativeOnyxiaTwentyFiveOriginalWarderSecondCycle",
+            "warder_cycle_result": "second-volley"
+          }
+        ],
+        "receipt": "source-native-encounter-debug-20270101T132228291617/validation/receipt.json",
+        "sha256": "bb0a52785212bff852f040bfdc7979a956ff5eb72d39b0dd069b1fb8ee87be3a",
+        "exit_code": 0,
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.221s"
+        }
+      },
+      {
+        "kind": "owned152",
+        "scenarios": [
+          {
+            "name": "NativeOnyxiaTenOriginalWarderSecondCycle",
+            "warder_owned_hold": "1",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_engine_bolt_1": "warder frostbolt",
+            "warder_owned_assist": "10",
+            "warder_engine_heal_1": "warder tank heal",
+            "warder_engine_heal_2": "warder tank heal",
+            "warder_slam_engine_second": "warder shield slam",
+            "warder_engine_bolt_2": "warder frostbolt",
+            "warder_engine_bolt_3": "warder frostbolt",
+            "warder_engine_heal_3": "warder tank heal",
+            "warder_cycle_result": "second-volley"
+          },
+          {
+            "name": "NativeOnyxiaTwentyFiveOriginalWarderSecondCycle",
+            "warder_owned_hold": "1",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_engine_bolt_1": "warder frostbolt",
+            "warder_owned_assist": "25",
+            "warder_engine_heal_1": "warder tank heal",
+            "warder_slam_engine_second": "warder shield slam",
+            "warder_engine_bolt_2": "warder frostbolt",
+            "warder_engine_bolt_3": "warder frostbolt",
+            "warder_cycle_result": "second-volley"
+          }
+        ],
+        "receipt": "source-native-encounter-debug-20270101T132038184698/validation/receipt.json",
+        "sha256": "7ec553fee796ed80787ba44715ac4fcab0e6b068ce84c43dd604fd382fa3927b",
+        "exit_code": 0,
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.242s"
+        }
+      },
+      {
+        "kind": "owned153",
+        "scenarios": [
+          {
+            "name": "NativeOnyxiaTenOriginalWarderSecondCycle",
+            "warder_owned_hold": "1",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_engine_heal_opening": "warder tank heal",
+            "warder_engine_assist": "dps assist",
+            "warder_engine_bolt_1": "warder frostbolt",
+            "warder_assist_first": "1",
+            "warder_owned_assist": "10",
+            "warder_engine_heal_1": "warder tank heal",
+            "warder_engine_heal_2": "warder tank heal",
+            "warder_owned_repeat_check": "1",
+            "warder_slam_engine_second": "warder shield slam",
+            "warder_engine_bolt_2": "warder frostbolt",
+            "warder_assist_repeat": "1",
+            "warder_engine_bolt_3": "warder frostbolt",
+            "warder_engine_heal_3": "warder tank heal",
+            "warder_cycle_result": "second-volley"
+          },
+          {
+            "name": "NativeOnyxiaTwentyFiveOriginalWarderSecondCycle",
+            "warder_owned_hold": "1",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_engine_heal_opening": "warder tank heal",
+            "warder_engine_assist": "dps assist",
+            "warder_engine_bolt_1": "warder frostbolt",
+            "warder_assist_first": "1",
+            "warder_owned_assist": "25",
+            "warder_engine_heal_1": "warder tank heal",
+            "warder_engine_heal_2": "warder tank heal",
+            "warder_owned_repeat_check": "1",
+            "warder_slam_engine_second": "warder shield slam",
+            "warder_engine_bolt_2": "warder frostbolt",
+            "warder_assist_repeat": "1",
+            "warder_engine_bolt_3": "warder frostbolt",
+            "warder_engine_heal_3": "warder tank heal",
+            "warder_cycle_result": "second-volley"
+          }
+        ],
+        "receipt": "source-native-encounter-debug-20270101T132038182854/validation/receipt.json",
+        "sha256": "719234c268178d1dc3d21f6108dbc46fb927d03f90ff7524380558d21c4250be",
+        "exit_code": 0,
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.437s"
+        }
+      },
+      {
+        "kind": "party151",
+        "scenarios": [
+          {
+            "name": "NativeOnyxiaTenOriginalWarderSecondCycle",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_engine_heal_opening": "warder tank heal",
+            "warder_engine_bolt_1": "warder frostbolt",
+            "warder_engine_heal_1": "warder tank heal",
+            "warder_slam_engine_second": "warder shield slam",
+            "warder_engine_bolt_2": "warder frostbolt",
+            "warder_engine_bolt_3": "warder frostbolt",
+            "warder_cycle_result": "second-volley"
+          },
+          {
+            "name": "NativeOnyxiaTwentyFiveOriginalWarderSecondCycle",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_engine_heal_opening": "warder tank heal",
+            "warder_engine_bolt_1": "warder frostbolt",
+            "warder_engine_heal_1": "warder tank heal",
+            "warder_engine_heal_2": "warder tank heal",
+            "warder_slam_engine_second": "warder shield slam",
+            "warder_engine_bolt_2": "warder frostbolt",
+            "warder_engine_bolt_3": "warder frostbolt",
+            "warder_engine_heal_3": "warder tank heal",
+            "warder_cycle_result": "second-volley"
+          }
+        ],
+        "receipt": "source-native-encounter-debug-20270101T132135035034/validation/receipt.json",
+        "sha256": "b98a3042db87f8cc95647672b4040055c893161afc75c072f29146b3b78a026d",
+        "exit_code": 0,
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.233s"
+        }
+      },
+      {
+        "kind": "tank150",
+        "scenarios": [
+          {
+            "name": "NativeOnyxiaTenOriginalWarderSecondCycle",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_slam_engine_second": "warder shield slam",
+            "warder_cycle_result": "second-volley"
+          },
+          {
+            "name": "NativeOnyxiaTwentyFiveOriginalWarderSecondCycle",
+            "warder_slam_engine_first": "warder shield slam",
+            "warder_slam_engine_second": "warder shield slam",
+            "warder_cycle_result": "second-volley"
+          }
+        ],
+        "receipt": "source-native-encounter-debug-20270101T132202549883/validation/receipt.json",
+        "sha256": "07100b2e30d38174ca5f8eeeda9d20d1e0454454b4307ad35909b9cfd30ca291",
+        "exit_code": 0,
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.135s"
+        }
+      },
+      {
+        "kind": "uk94",
+        "scenarios": [
+          {
+            "name": "NativeUkOnlyNormalSmithsIgnorePureFearWardLifetime"
+          },
+          {
+            "name": "NativeUkStairCatchUpUsesBoundedShortClimbChecks"
+          }
+        ],
+        "receipt": "source-native-encounter-debug-20270101T132136015753/validation/receipt.json",
+        "sha256": "8c7d25e07fc8ee3fbd9e6df03e67c77adec1c8a8a02c5a7f1ccef130150ad069",
+        "exit_code": 0,
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.491s"
+        }
+      }
+    ],
+    "python_tests": 58,
+    "limits": [
+      "Ordinary DoNextAction on one mage, cold activity refreshed as at login, from no selection through DPS assist, combat, and two casts on one original Warder. Other roles tested in selected combat Engine.",
+      "Test supplied group, gear and claims. Tomb continuation predicate only. No full autonomous clear."
     ],
     "full_feature_complete": false
   }
