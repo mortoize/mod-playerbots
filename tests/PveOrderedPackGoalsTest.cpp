@@ -788,6 +788,11 @@ TEST(PveOrderedPackGoalsTest, RangedTankOnlyWaitsForItsOwnApproachingEnemy)
     EXPECT_FALSE(pull.Waiting(101, 7, 42, 8, false));
     EXPECT_FALSE(pull.Waiting(101, 7, 42, 7, true));
     EXPECT_FALSE(PveForgePullWindow{}.Waiting(1, 0, 0, 0, false));
+    pull.RangedKeeper = true;
+    EXPECT_TRUE(pull.Waiting(16000, 7, 42, 7, false));
+    EXPECT_FALSE(pull.Waiting(16000, 7, 42, 8, false));
+    EXPECT_FALSE(pull.Waiting(16000, 7, 42, 7, true));
+    EXPECT_FALSE(pull.Waiting(18100, 7, 42, 7, false));
 }
 
 TEST(PveOrderedPackGoalsTest, LaterMasterSightFanIsBoundedAndCoversBothFlanks)

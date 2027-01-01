@@ -260,6 +260,19 @@ inline bool IsPveUkHandler(std::uint32_t entry, std::uint32_t spawn)
     return entry == 24082 && spawn >= 1971381 && spawn <= 1971385;
 }
 
+inline bool PveUkExitKeeper(std::uint32_t spawn)
+{
+    return spawn == 1971384 || spawn == 1971385;
+}
+
+// AnyAssistCreatureInRangeCheck uses centre-to-centre distance. Check the
+// complete incoming lane, not just the first call before combat movement.
+inline bool PveUkKeeperSeparated(std::uint32_t caller, std::uint32_t neighbour, float radius, double distance)
+{
+    return PveUkExitKeeper(caller) && caller != neighbour && (neighbour == 125948 || PveUkExitKeeper(neighbour)) &&
+           radius > 0 && radius <= 10 && std::isfinite(distance) && distance > radius + 0.05;
+}
+
 inline std::optional<double> PveUkHandlerIncoming(PveUkDrakeStage const& stage)
 {
     auto events = CountPveUkDrakeEvents(stage.Source.Entry, stage.HorizonMs);

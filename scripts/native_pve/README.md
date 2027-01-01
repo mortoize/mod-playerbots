@@ -8,6 +8,31 @@ server installation is involved. The module command server is explicitly disable
 The feature remains in development. A successful fixture initialization, login or role transition is not
 an encounter clear, calibrated role capacity, complete dungeon/raid support or performance acceptance.
 
+## Mixed heroic queue input
+
+Use `--fresh-actor-databases --mixed-heroic-demand` with the standard prepared fixture and
+build arguments. The runner equips the level 80 priest and mage from the original catalogue
+and checks their native average item levels and heroic Utgarde Keep lock entries. It temporarily
+marks the priest session as a human client and supplies a healer request through the native
+handler. The test copies the resulting category into the demand cache. The mage must queue
+as damage through the bot action and world thread. Both selections must retain category 262.
+After both leave, the request must no longer attract another applicant. The runner records the
+item levels, shared map and queue category under `native_mixed_heroic`. No client connects.
+This measures queue submission only. It supplies neither a match nor an instance transfer.
+
+## Reading an interrupted hall attempt
+
+For `--controller-rdf-owned-prince`, `hall_observations` correlates each drake or handler
+contact with a positive overkill packet from a party member in the tank view. It checks the
+source GUID, recipient, time and instance identity. Missing lethal hits stay unknown. A truncated
+final line is ignored. The SHA-256 values cover the entire input files. Contact-to-hit elapsed
+time includes projectile travel. Even a complete set of observed kills leaves the native test
+verdict and the original encounter objective unchanged.
+
+The prepared database can take several minutes to initialize on a cold disk. The runner waits
+up to 600 seconds for a successful socket query and records `mysql_ready_ms`. The gameplay
+timer starts separately.
+
 ## Controller-owned opening probe
 
 The --controller-rdf-owned-opening option is an opt-in UK normal opening probe.

@@ -515,21 +515,24 @@ namespace
 // Scan unused candidates once. Commit all measured replacements together. If the
 // cycle cannot be funded, leave the original party available for later map evidence.
 template <class Iterator, class Accessible>
-void PreferFundedUkCycle(std::array<PveFormationCandidate const*, 5>& party, PveUkCastFloor const& heal,
-                         std::map<std::uint64_t, PveUkCastFloor> const& floors, Iterator begin, Iterator end,
-                         Accessible accessible)
+std::optional<bool> PreferFundedUkCycle(std::array<PveFormationCandidate const*, 5>& party,
+                                        PveUkCastFloor const& heal,
+                                        std::map<std::uint64_t, PveUkCastFloor> const& floors, Iterator begin,
+                                        Iterator end, Accessible accessible)
 {
     std::array<PveUkCastFloor, 3> damage;
     for (std::size_t i = 0; i < damage.size(); ++i)
     {
         auto it = floors.find(party[i + 2]->Actor.Ticket.Actor.Guid);
         if (it == floors.end())
-            return;
+            return std::nullopt;
         damage[i] = it->second;
     }
     auto cycle = MeasurePveUkFirstCycle(damage, heal);
-    if (!cycle || !cycle->HealManaFits || cycle->Funded())
-        return;
+    if (!cycle)
+        return std::nullopt;
+    if (!cycle->HealManaFits || cycle->Funded())
+        return cycle->Funded();
 
     auto repaired = party;
     auto funded = cycle->BoltManaFits;
@@ -556,11 +559,12 @@ void PreferFundedUkCycle(std::array<PveFormationCandidate const*, 5>& party, Pve
             if (std::all_of(funded.begin(), funded.end(), [](bool fits) { return fits; }))
             {
                 party = repaired;
-                return;
+                return true;
             }
             break;
         }
     }
+    return false;
 }
 }  // namespace
 
@@ -659,8 +663,12 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
     // Compare equally ready parties by evidence, without upgrading any actor's capacity.
     auto minimumUnmeasured = minimumUnknown - std::min(minimumUnknown, measured.size());
     std::size_t bestUnmeasured = best.size() + 1;
+    std::optional<bool> bestCycleFunded;
     auto optimal = [&]
-    { return !bestDeficit && bestUnknown == minimumUnknown && bestUnmeasured == minimumUnmeasured; };
+    {
+        return !bestDeficit && bestUnknown == minimumUnknown && bestUnmeasured == minimumUnmeasured &&
+               bestCycleFunded != false;
+    };
     for (std::size_t index = 0; index < windows.size(); ++index)
     {
         auto const& window = windows[index];
@@ -790,28 +798,33 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
                 }
                 // Only an unmodified, measured party can take this optional upgrade. Keep capacity
                 // Unknown. A shorter fight might never require all three first completions.
+                std::optional<bool> cycleFunded;
                 if (!deficit && party == originalParty && !damageFloors.empty())
                 {
                     auto heal = MeasurePveUkCastFloor(party[1]->Actor);
-                    if (heal && heal->Fits(1))
+                    if (heal)
                     {
                         auto next = std::find(eligible.begin(), current + 1, party[4]) + 1;
-                        PreferFundedUkCycle(party, *heal, damageFloors, next, eligible.end(),
-                                            [&](auto* other)
-                                            {
-                                                return (allowCrossFaction || other->Applicant->Team == team) &&
-                                                       matches(*other) &&
-                                                       (!access || access(slot, *other) == Readiness::Ready);
-                                            });
+                        cycleFunded = PreferFundedUkCycle(
+                            party, *heal, damageFloors, next, eligible.end(), [&](auto* other)
+                            {
+                                return (allowCrossFaction || other->Applicant->Team == team) && matches(*other) &&
+                                       (!access || access(slot, *other) == Readiness::Ready);
+                            });
                     }
                 }
                 std::size_t unmeasured = std::count_if(party.begin(), party.end(), [&](auto* member)
                 {
                     return member->Capacity != Readiness::Ready && !measured.contains(member->Actor.Ticket.Actor.Guid);
                 });
-                if (std::tie(deficit, unknown, unmeasured) < std::tie(bestDeficit, bestUnknown, bestUnmeasured))
+                // Two bolts per mage may not cover the whole first cycle. Another map or faction
+                // can admit the exact spare. Break ties only with positive evidence of a funded cycle.
+                auto score = std::tie(deficit, unknown, unmeasured);
+                auto bestScore = std::tie(bestDeficit, bestUnknown, bestUnmeasured);
+                if (score < bestScore || (score == bestScore && bestCycleFunded == false && cycleFunded == true))
                 {
                     best = party;
+                    bestCycleFunded = cycleFunded;
                     bestUnknown = unknown;
                     bestUnmeasured = unmeasured;
                     bestDeficit = deficit;

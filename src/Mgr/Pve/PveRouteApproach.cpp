@@ -153,6 +153,7 @@ struct Clearance
     std::uint64_t FrozenBoss = 0;
     PveOwnedRunFrame const* ReturningParty = nullptr;
     bool DrakeStaging = false;
+    Creature* IncomingKeeper = nullptr;
     std::size_t Visited = 0;
     bool Blocked = false;
     bool Unknown = false;
@@ -222,6 +223,15 @@ struct Clearance
                 if (std::find(IntendedGuards.begin(), IntendedGuards.end(), creature->GetGUID().GetRawValue()) !=
                     IntendedGuards.end())
                     return;
+                // Only an enemy walks this prediction. Every player has a separate
+                // stationary clearance check. Never use assistance for a player path.
+                if (IncomingKeeper && IsPveUkIdleHallSource(Observer, *creature))
+                {
+                    float radius = sWorld->getFloatConfig(CONFIG_CREATURE_FAMILY_ASSISTANCE_RADIUS);
+                    if (PveUkKeeperSeparated(IncomingKeeper->GetSpawnId(), creature->GetSpawnId(), radius, distance) &&
+                        !Acore::AnyAssistCreatureInRangeCheck(IncomingKeeper, &Observer, radius)(creature))
+                        return;
+                }
                 float aggro = std::max(creature->GetAggroRange(&Observer), creature->GetAttackDistance(&Observer));
                 float motionMargin = entryNpc ? 0.0f : creature->GetSpeed(MOVE_RUN);
                 float margin = aggro + creature->GetCombatReach() + Observer.GetCombatReach() + 2.0f;
@@ -317,7 +327,8 @@ struct Clearance
 bool Clear(Player& player, PveGroundPathObservation const& path, std::uint64_t group,
            PveRouteApproachDiagnostic* diagnostic, std::span<std::uint64_t const> intendedGuards = {},
            bool forgeMotion = false, bool regroup = false, bool forgeExit = false, std::uint64_t frozenBoss = 0,
-           PveOwnedRunFrame const* returningParty = nullptr, bool drakeStaging = false)
+           PveOwnedRunFrame const* returningParty = nullptr, bool drakeStaging = false,
+           Creature* incomingKeeper = nullptr)
 {
     auto fail = [&](std::string_view reason, std::uint64_t blocker = 0)
     {
@@ -350,7 +361,7 @@ bool Clear(Player& player, PveGroundPathObservation const& path, std::uint64_t g
             return fail("scripted-area-trigger");
     }
     Clearance clearance{player,  path,      group,      intendedGuards, forgeMotion,
-                        regroup, forgeExit, frozenBoss, returningParty, drakeStaging};
+                        regroup, forgeExit, frozenBoss, returningParty, drakeStaging, incomingKeeper};
     Cell::VisitObjects(path.Start[0], path.Start[1], map, clearance, 80.0f);
     if (clearance.Blocked || clearance.Unknown)
         return fail(clearance.Reason, clearance.Blocker);
@@ -1519,7 +1530,11 @@ std::optional<PveUkDrakePull> ObserveDrakePull(Map& map, PveStagedRunFrame const
         rejected = "drake-path-los";
     else if (targets.size() > 2)
         rejected = "drake-path-target-count";
-    else if (!Clear(tank, *path, frame.Group, &clearance, contact.Blockers))
+    else if (!Clear(tank, *path, frame.Group, &clearance, contact.Blockers, false, false, false, 0, nullptr, false,
+                    targets.size() == 1 && PveUkExitKeeper(primary->GetSpawnId()) &&
+                            frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL && IsPveUkIdleHallSource(tank, *primary)
+                        ? primary
+                        : nullptr))
         rejected = clearance.Reason;
     if (rejected)
     {
@@ -2890,6 +2905,20 @@ std::optional<PveUkDrakeContact> ObserveDrakeContact(Map& map, PveStagedRunFrame
         return std::nullopt;
     result.Blockers = std::move(*blockers);
     result.Blockers.insert(result.Blockers.end(), scan.Helpers.begin(), scan.Helpers.end());
+    // World130: the denied party walk intersects both handlers. A throw
+    // from rest need only engage the caller if neither is an actual helper.
+    // The full path and support checks still run before committing the cast.
+    if (!moving && frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL && PveUkExitKeeper(result.Source.Spawn) &&
+        result.Blockers.size() == 2 && scan.Helpers.empty() && FirstDrakePairDown(map, tank) &&
+        std::all_of(scene.begin(), scene.end(), [](auto const& row) { return !row.Helper; }) &&
+        std::all_of(result.Blockers.begin(), result.Blockers.end(), [&](auto guid)
+        {
+            auto* unit = map.GetCreature(ObjectGuid(guid));
+            return unit && unit->GetEntry() == 24082 && PveUkExitKeeper(unit->GetSpawnId()) &&
+                   IsPveUkIdleHallSource(tank, *unit);
+        }))
+        result.Blockers = {result.Blocker};
+
     if (result.Source.Spawn == 1971381 && result.Blockers.size() == 2 && (!moving || moving->Move.Actor != result.Tank))
     {
         // MixedDrakeHelper scans both native assistance neighbourhoods and excludes

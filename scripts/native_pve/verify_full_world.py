@@ -19,6 +19,7 @@ import time
 from party_inputs import prepare
 from actor_databases import prepare_actor_databases
 from combat_packets import read_capture
+from forge_attempts import observe_hall
 from forge_attempts import observe as observe_forge_attempts
 from route_progress import route_progress
 
@@ -84,6 +85,8 @@ combat.add_argument('--uk-bosses-normal', action='store_true', help='Same native
 combat.add_argument('--uk-bosses-heroic', action='store_true', help='Same native party/instance through all original heroic UK encounters; not autonomous route acceptance')
 parser.add_argument('--compare-raid-gear', action='store_true',
                     help='Compare the private owned-prince scenario with raid gear from the original catalogue.')
+parser.add_argument('--mixed-heroic-demand', action='store_true',
+                    help='Level-80 native geared priest fixture request and solo bot queued for heroic RDF; no client or match')
 args = parser.parse_args()
 if args.compare_raid_gear and not args.controller_rdf_owned_prince:
     parser.error('--compare-raid-gear requires --controller-rdf-owned-prince')
@@ -143,6 +146,10 @@ if args.controller_rdf_corpse_cycle:
             args.controller_lost_reservation_ack, args.controller_preserve_initial_reservation]):
         parser.error('--controller-rdf-corpse-cycle uses a fresh current controller namespace')
     args.controller_group = True
+if args.mixed_heroic_demand and (not args.fresh_actor_databases or any([
+        args.controller_group, args.corpse_portal, args.corpse_route, args.corpse_auto_return, args.corpse_auto_cycle,
+        args.keleseth_normal, args.keleseth_heroic, args.uk_bosses_normal, args.uk_bosses_heroic])):
+    parser.error('--mixed-heroic-demand needs --fresh-actor-databases and a standalone level-80 scene')
 if args.party_corpse_recovery and not any([args.keleseth_normal, args.keleseth_heroic, args.uk_bosses_normal, args.uk_bosses_heroic]):
     parser.error('--party-corpse-recovery requires a UK combat option')
 if args.controller_group and any([args.keleseth_normal, args.keleseth_heroic, args.uk_bosses_normal, args.uk_bosses_heroic, args.corpse_portal, args.corpse_route, args.corpse_auto_return, args.corpse_auto_cycle]):
@@ -274,14 +281,21 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
         report['mysql_container'] = database
         save()
         client = ['docker', 'exec', database, 'mysql', '--socket=/pve-db/mysql.sock', '-uroot', '--batch', '--skip-column-names']
-        deadline = time.monotonic() + 180
+        # A cold prepared instance took 177 seconds on the work disk before
+        # concurrent builds. Wait for readiness without changing server durability.
+        db_start = time.monotonic()
+        deadline = db_start + 600
         while time.monotonic() < deadline:
             check = subprocess.run(client + ['-e', 'SELECT 1'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             if check.returncode == 0:
                 break
-            time.sleep(1)
+            if inspect(database, '{{.State.Running}}') != 'true':
+                raise RuntimeError('Owned fixture database exited during startup')
+            time.sleep(2)
         else:
-            raise RuntimeError('Owned complete fixture database did not start')
+            raise RuntimeError('Owned complete fixture database did not start within 600 seconds')
+        report['mysql_ready_ms'] = round((time.monotonic() - db_start) * 1000)
+        save()
         durability = subprocess.check_output(client + ['-e', 'SELECT @@GLOBAL.innodb_flush_log_at_trx_commit'], text=True).strip()
         assert durability == '1', 'Integration uses official per-commit flush setting, not bootstrap import setting'
         report['innodb_flush_log_at_trx_commit'] = int(durability)
@@ -375,6 +389,9 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_NEXUS_CORPSE=' + args.nexus_corpse]
         if args.corpse_auto_cycle:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CORPSE_AUTO_CYCLE=1']
+        report['native_mixed_heroic_requested'] = args.mixed_heroic_demand
+        if args.mixed_heroic_demand:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_MIXED_HEROIC=1']
         if args.corpse_transfer_stall:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CORPSE_TRANSFER_STALL=1']
         if args.fresh_actor_databases:
@@ -542,6 +559,12 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
         output = subprocess.check_output(['docker', 'logs', app], stderr=subprocess.STDOUT, text=True)
         (run / 'console.log').write_text(output)
         report['exit_code'] = app_state['ExitCode']
+        if args.controller_rdf_owned_prince:
+            try:
+                report['hall_observations'] = observe_hall(run)
+            except (OSError, ValueError, KeyError, TypeError, IndexError, csv.Error) as error:
+                report['hall_observations_unavailable'] = str(error)[:250]
+            save()
         # Decode a closed forge capture even if a later boss fails or no
         # GoogleTest receipt was written. Preserve every original verdict.
         if args.controller_rdf_owned_forge_combat:
@@ -591,6 +614,14 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
                 capture=capture.name, metadata=metadata, decoded=decoded.name,
                 sha256={path.name: sha(path) for path in [capture, metadata_path, decoded]}))
         if result is not None:
+            if args.mixed_heroic_demand:
+                probe, = [{k: v for k, v in test.items() if k.startswith('native_mixed_heroic_')}
+                          for suite in result['testsuites'] for test in suite['testsuite']
+                          if 'native_mixed_heroic_queued' in test]
+                report['native_mixed_heroic'] = probe
+                minimum = int(probe['native_mixed_heroic_required_ilvl'])
+                assert probe['native_mixed_heroic_queued'] == '262' and probe['native_mixed_heroic_common_map'] == '574'
+                assert 0 < minimum <= min(int(probe['native_mixed_heroic_healer_ilvl']), int(probe['native_mixed_heroic_bot_ilvl']))
             if args.controller_rdf_completion_observation:
                 assert any(test.get('native_rdf_completion_recorded_state') == '13' and
                            test.get('native_rdf_completion_recorded_revision') == '47' and

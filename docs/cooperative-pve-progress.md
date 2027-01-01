@@ -1,6 +1,22 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2027-01-01 10:11 UTC
+Frissítve 2027-01-01 10:28 UTC
+
+## Heroic RDF felszerelt jelentkezővel
+
+Az elkülönített szerver egy 80-as pap gyógyítói jelentkezése mellé elfogadta a 80-as mágusbot sebző jelentkezését. Mindketten a 262-es random heroic kategóriában maradtak. A napló egészre vágott átlagos tárgyszintje 199 és 200, a közös 574-es térkép követelménye 180. A próba a pap munkamenetét ideiglenesen emberinek jelölte, a kérés listáját a ténylegesen kiválasztott kategóriából töltötte fel. A bot a saját LFG műveletét használta. Kilépéskor a kérés megszűnését is ellenőriztük. Teljes ötfős párosítás, belépés és harc külön szükséges.
+
+Az első futásnál a tesztadatbázis 180 másodperc alatt nem indult el. Az ismétlésben 202 091 ms alatt válaszolt. A tesztkeret legfeljebb 600 másodpercig vár, a játékidőt külön méri.
+
+## Ötfős csapatválasztás, sárkányterem és ICC
+
+Ha az első ötösnél a mágusok külön-külön két varázslatra képesek, a gyorsabb mágusnak még szüksége lehet egy harmadikra a lassabb társ első találatáig. Igazolt manahiánynál az azonos feltételeket teljesítő másik felállás is szóba kerülhet. A csere csak akkor élvez elsőbbséget, ha a teljes első varázslási ciklus finanszírozható. Ez a döntés önmagában nem engedélyez automatikus indulást.
+
+Az 1971384-es kísérő látható volt a korábbi szerverpróba végpontjáról, az 1971385-ös takarásban maradt. A helyben indított dobás előtt külön vizsgáljuk a játékosok veszélyzónáit és az ellenfél útján a segítséghívás távolságát. A legkisebb mért távolság 10,091 yard volt a 10 yardos határ mellett. A naplóelemző a tank harci csomagjaiban azonosítja a csapattagok halálos találatait.
+
+A Lady Deathwhisper próbákban az eredeti Shade négy nehézségi változatban a kijelölt célpont és a távolság szerint váltott. A Dominate Mind három érintett változatban a megfelelő irányítóhoz kötődött, majd megszűnt. A teszt adta meg az induló célpontot és idézést, illetve felhelyezte az aurát.
+
+22 jegyzőkönyvben 1879 különböző C++-teszt 1902 futása és 49 Python-teszt sikerült.
 
 ## Vegyes RDF, Power Infusion és Lady Deathwhisper
 
@@ -11,6 +27,14 @@ A pap kivárja az érvényes beosztást a Power Infusion használatával. A 132.
 Lady Deathwhispernél a Shade elől menekülő, tankoló vagy a szükséges varázslat használatában akadályozott bot kiesik a Dominate Mind célpontjainak kontrolljára kijelölhető szereplők közül. Az ember által már elkezdett kontrollt figyelembe vesszük. A natív raidharc még hátravan.
 
 21 jegyzőkönyvben 1875 különböző C++-teszt 1898 futása és 47 Python-teszt sikerült.
+
+## A 130. változat elkülönített szerverpróbája
+
+A csapat legyőzte mindhárom Forge Mastert. A 125906-os járőrrel együtt a 125894-es munkás is harcba lépett. Az első mesterhez a tank gyalog közelített, ezért ez a harc kimaradt a Heroic Throw időméréséből.
+
+A tank naplója szerint a 125953-as sárkányt Shield Slam ölte meg, az 1971381-es kísérőt az ötödik bot Frostboltja. Az öt bot újragyülekezett. A tank a 336,189 és 162,336 koordinátákon állva kezdte meg a második sárkány elleni harcot. Az első érintkezéstől a negyedik bot halálos Frostboltjáig 9510 ms telt el. A csapat mind az öt tagja továbbment.
+
+Az 1971384-es és 1971385-ös kísérőknél a veszélyzóna ellenőrzése ismételten megállította a csapatot. Több mint 150 másodperc helyben várás után leállítottuk a tesztet. A 137-es kilépésű futás a részlépésekhez szolgáltat adatot. A harc a 68-as RDF-előkészítés után előre felszerelt 80-as csapattal zajlott.
 
 ## A második sárkány megközelítése normál Utgarde Keepben
 
@@ -564,7 +588,7 @@ A [naplóelemző](../scripts/native_pve/guardian_arrival.py) a 20261230T10523853
 
 ## Következő játékmeneti cél
 
-A normál Utgarde Keep szerverpróbáján a csapat már legyőzte a három Forge Mastert és az első sárkányt a kísérőjével. A további útvonalhoz a sárkányterem többi ellenfelénél is ellenőrizni kell a megközelítést, a harcot és az újragyülekezést. A műhelyben külön kell követni a járőrök miatti eltéréseket és a dobás nélkül induló harcokat.
+A normál Utgarde Keep szerverpróbáján a csapat már legyőzte a három Forge Mastert és az első két sárkányt egy kísérővel. A további útvonalhoz a sárkányterem többi ellenfelénél is ellenőrizni kell a megközelítést, a harcot és az újragyülekezést. A műhelyben külön kell követni a járőrök miatti eltéréseket és a dobás nélkül induló harcokat.
 
 ## Következő feladatok
 

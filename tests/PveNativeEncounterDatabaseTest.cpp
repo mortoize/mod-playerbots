@@ -53,6 +53,7 @@
 #include "HoRWavePolicy.h"
 #include "HunterTriggers.h"
 #include "IccBqlVampiricBiteAction.h"
+#include "IccDeathwhisperPolicy.h"
 #include "IccReaperWindow.h"
 #include "InstanceSaveMgr.h"
 #include "InstanceScript.h"
@@ -194,6 +195,7 @@
 #include "PlayerbotOwnedFixture.h"
 
 void AddPlayerbotsPveResurrectObserverScript();
+void AddSC_boss_lady_deathwhisper();
 void AddSC_instance_icecrown_citadel();
 void AddSC_instance_onyxias_lair();
 void AddSC_instance_utgarde_keep();
@@ -1123,6 +1125,8 @@ public:
             ASSERT_EQ(tocrSpells.size(), 38u);
             catalogSpells.insert(tocrSpells.begin(), tocrSpells.end());
         }
+        if (std::getenv("PLAYERBOTS_NATIVE_LDW_TEST"))
+            catalogSpells.insert({71289, 71426, 71494, 71544, 72010, 72011, 72012});
         if (std::getenv("PLAYERBOTS_NATIVE_HEROISM_TEST"))
             catalogSpells.insert({57723, 57724, 72737});  // Original Exhaustion, Sated and Saurfang Frenzy.
         if (std::getenv("PLAYERBOTS_NATIVE_MIMIRON_TEST"))
@@ -1194,10 +1198,14 @@ public:
         if (std::getenv("PLAYERBOTS_NATIVE_MIMIRON_TEST"))
             for (auto name : {"instance_ulduar", "npc_ulduar_aerial_command_unit"})
                 names.push_back(name);
+        if (std::getenv("PLAYERBOTS_NATIVE_LDW_TEST"))
+            names.push_back("npc_vengeful_shade");
         std::sort(names.begin(), names.end());  // Native GetScriptId uses sorted names, before any registration.
         sObjectMgr->LoadInstanceTemplate();
         ASSERT_TRUE(sObjectMgr->GetInstanceTemplate(631));
         AddSC_instance_icecrown_citadel();
+        if (std::getenv("PLAYERBOTS_NATIVE_LDW_TEST"))
+            AddSC_boss_lady_deathwhisper();
         if (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_TRIAL"))
         {
             ASSERT_TRUE(sObjectMgr->GetInstanceTemplate(249));
@@ -1403,8 +1411,11 @@ protected:
         EXPECT_EQ(_map->GetScriptName(), "instance_icecrown_citadel");
         bool fire = element == 70754;
         bool frost = element == 70123;
-        auto selector = element == 72737 ? 3u : fire ? 10u : frost ? 11u : queen ? 8u : festergut ? 4u : 12u;
-        auto entry = element == 72737 ? 37813u
+        bool const lady = element == IccDeathwhisperPolicy::Dominate;
+        auto selector =
+            lady ? 1u : element == 72737 ? 3u : fire ? 10u : frost ? 11u : queen ? 8u : festergut ? 4u : 12u;
+        auto entry = lady             ? IccDeathwhisperPolicy::Boss
+                     : element == 72737 ? 37813u
                      : fire           ? 36791u
                      : frost          ? 36853u
                      : queen          ? 37955u
@@ -8852,6 +8863,49 @@ protected:
         auto* adjacentDrake = scene.Find(125950);
         auto* adjacentHandler = scene.Find(1971382);
         ASSERT_TRUE(flank && unrelated && adjacentDrake && adjacentHandler);
+        if (key == "spread85")
+        {
+            // World130 reached the last two handlers with the group together.
+            // Compare assistance on the incoming lane with player aggro at the launch.
+            _player->Relocate(331.706f, 180.414f, 30.8269f, 0);
+            for (auto id : {1971384u, 1971385u})
+            {
+                auto* keeper = scene.Find(id);
+                ASSERT_TRUE(keeper);
+                auto label = std::string("keeper_") + std::to_string(id);
+                auto path = ObservePveGroundPath(*_player, {keeper->GetPositionX(), keeper->GetPositionY(),
+                                                           keeper->GetPositionZ()});
+                EXPECT_TRUE(path);
+                bool visible = _player->IsWithinLOSInMap(keeper);
+                RecordProperty(label + "_visible", int(visible));
+                EXPECT_EQ(visible, id == 1971384u);
+                EXPECT_TRUE(IsPveUkIdleHallSource(*_player, *keeper)) << id;
+                if (!path)
+                    continue;
+                Acore::AnyAssistCreatureInRangeCheck assists(keeper, _player, 10.0f);
+                std::string nearby;
+                for (auto const& mob : scene.Creatures)
+                {
+                    auto spawn = mob->GetSpawnId();
+                    if (spawn == id || spawn == 125949 || spawn == 125953 || spawn == 1971381 || !mob->IsAlive() ||
+                        !mob->InSamePhase(_player) || (!mob->IsHostileTo(_player) && !_player->IsHostileTo(mob.get())))
+                        continue;
+                    auto gap = distanceTo({mob->GetPositionX(), mob->GetPositionY(), mob->GetPositionZ()}, *path);
+                    if (gap > 32)
+                        continue;
+                    EXPECT_FALSE(assists(mob.get()));
+                    EXPECT_TRUE(IsPveUkIdleHallSource(*_player, *mob)) << spawn;
+                    EXPECT_TRUE(PveUkKeeperSeparated(id, spawn, 10.0f, gap)) << spawn;
+                    EXPECT_FALSE(PveUkKeeperSeparated(id, spawn, 10.0f, 10.04));
+                    EXPECT_FALSE(PveUkKeeperSeparated(id, spawn, 11.0f, gap));
+                    nearby += std::to_string(spawn) + "/" + std::to_string(gap) + "/" +
+                              std::to_string(assists(mob.get())) + "/" + std::to_string(mob->GetExactDist(_player)) +
+                              "/" + std::to_string(mob->IsStopped()) + ",";
+                }
+                RecordProperty(label + "_neighbours", nearby);
+            }
+            _player->Relocate(savedLaunch);
+        }
         // Original second drake and the observed tank position after the first pair in World120.
         // Query the actual VMAP and MMAP. The fixture does not establish full-world clearance.
         {
@@ -18304,6 +18358,100 @@ TEST_F(PveNativeEncounterDatabaseTest, ActualNativeIccScriptPublishesTypedEncoun
     EXPECT_GT(content->Values.size(), 12u);
     EXPECT_EQ(_instance->GetBossState(12), IN_PROGRESS);
     EXPECT_FALSE(IsPveProfileReady(content->ProfileId, content->ProfileVersion, true, 0));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeDeathwhisperShadeThreatUsesLiveVictimAndRaidDifficulty)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_LDW_TEST"))
+        GTEST_SKIP() << "Requires original Vengeful Shade rows and script";
+
+    namespace Ldw = IccDeathwhisperPolicy;
+    if (!sMovementGeneratorRegistry->HasItem(IDLE_MOTION_TYPE))
+        std::make_unique<IdleMovementFactory>().release()->RegisterSelf();
+    sObjectMgr->LoadCreatureModelInfo();
+    sObjectMgr->LoadCreatureClassLevelStats();
+    sObjectMgr->LoadCreatureTemplates();
+    auto const* original = sSpellStore.LookupEntry(71426);
+    ASSERT_TRUE(original);
+    ASSERT_EQ(original->Effect[0], SPELL_EFFECT_SUMMON);
+    ASSERT_EQ(original->EffectMiscValue[0], 38222);
+    auto const* properties = sSummonPropertiesStore.LookupEntry(original->EffectMiscValueB[0]);
+    ASSERT_TRUE(properties);
+    auto const script = sObjectMgr->GetScriptId("npc_vengeful_shade");
+    ASSERT_NE(script, 0u);
+    ASSERT_TRUE(ScriptRegistry<CreatureScript>::GetScriptById(script));
+    for (std::uint8_t mode = 0; mode < 4; ++mode)
+    {
+        SCOPED_TRACE(static_cast<unsigned>(mode));
+        ASSERT_NO_FATAL_FAILURE(CreateEncounter(mode, false, false, Ldw::Dominate));
+        ASSERT_EQ(_instance->GetCreature(1), _source);
+        ASSERT_EQ(_source->GetEntry(), Ldw::Boss);
+        _source->AttackStop();
+        _player->GetMotionMaster()->Initialize();
+        Position const pos{-598.9028f, 2155.005f, 51.01530f, 0.0f};
+        _player->Relocate(pos);
+        _source->Relocate(pos);
+        _map->SupplyEmptyFixtureObjectGrid(Acore::ComputeGridCoord(pos.GetPositionX(), pos.GetPositionY()));
+        // Supply the summon and focus. The paired Shade AI sets its own victim and blast aura.
+        auto* shade = _map->SummonCreature(38222, pos, properties, 30000, _source, original->Id);
+        ASSERT_TRUE(shade);
+        _ownedSummons.push_back(shade->GetGUID());
+        ASSERT_EQ(shade->GetScriptId(), script);
+        ASSERT_EQ(shade->GetSummonerGUID(), _source->GetGUID());
+        ASSERT_TRUE(shade->IsAIEnabled && shade->AI());
+        ASSERT_TRUE(shade->HasAura(71494));
+        ASSERT_FALSE(Ldw::ShadeThreat(*_player, shade));
+        shade->AI()->AttackStart(_player);
+        ASSERT_EQ(shade->GetVictim(), _player);
+        EXPECT_TRUE(Ldw::ShadeThreat(*_player, shade));
+        EXPECT_FALSE(Ldw::ShadeThreat(*_player, _source));
+        for (float distance : {14.0f, 20.0f, 23.0f})
+        {
+            float const offset = distance + shade->GetObjectSize() + _player->GetObjectSize();
+            _player->Relocate(pos.GetPositionX() + offset, pos.GetPositionY(), pos.GetPositionZ(), 0.0f);
+            ASSERT_NEAR(_player->GetDistance2d(shade), distance, 0.01f);
+            bool const expected = distance == 14.0f ? mode >= 2 : distance == 20.0f && mode == 3;
+            EXPECT_EQ(Ldw::ShadeThreat(*_player, shade), expected);
+        }
+        _player->Relocate(pos);
+        ASSERT_TRUE(Ldw::ShadeThreat(*_player, shade));
+        shade->AttackStop();
+        EXPECT_FALSE(Ldw::ShadeThreat(*_player, shade));
+        ClearEncounter();
+    }
+    RecordProperty("native_ldw_shade_modes", 4);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeDeathwhisperDominateTracksTheOriginalCharmAndRelease)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_LDW_TEST"))
+        GTEST_SKIP() << "Requires original Dominate Mind spell";
+
+    namespace Ldw = IccDeathwhisperPolicy;
+    if (!sMovementGeneratorRegistry->HasItem(IDLE_MOTION_TYPE))
+        std::make_unique<IdleMovementFactory>().release()->RegisterSelf();
+    auto const* info = sSpellMgr->GetSpellInfo(Ldw::Dominate);
+    ASSERT_TRUE(info && info->HasAura(SPELL_AURA_AOE_CHARM));
+    // The core does not schedule Dominate Mind on 10-player normal.
+    for (std::uint8_t mode = 1; mode < 4; ++mode)
+    {
+        SCOPED_TRACE(static_cast<unsigned>(mode));
+        ASSERT_NO_FATAL_FAILURE(CreateEncounter(mode, false, false, Ldw::Dominate));
+        ASSERT_EQ(_instance->GetCreature(1), _source);
+        ASSERT_EQ(_source->GetEntry(), Ldw::Boss);
+        _source->AttackStop();
+        _player->GetMotionMaster()->Initialize();
+        ASSERT_FALSE(Ldw::Controlled(_player, *_source));
+        // Supply the original aura, never a charmer GUID or a synthetic control flag.
+        ASSERT_TRUE(_source->AddAura(Ldw::Dominate, _player));
+        EXPECT_EQ(_player->GetCharmerGUID(), _source->GetGUID());
+        EXPECT_TRUE(Ldw::Controlled(_player, *_source));
+        _player->RemoveAurasDueToSpell(Ldw::Dominate, _source->GetGUID());
+        EXPECT_TRUE(_player->GetCharmerGUID().IsEmpty());
+        EXPECT_FALSE(Ldw::Controlled(_player, *_source));
+        ClearEncounter();
+    }
+    RecordProperty("native_ldw_dominate_modes", 3);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativePungentBlightTriggersTheFourOriginalDifficultyVariants)

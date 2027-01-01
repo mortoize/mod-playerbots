@@ -6,7 +6,28 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
-from forge_attempts import checked_stream, match, snapshot
+from forge_attempts import checked_stream, hall_strikes, match, snapshot
+
+
+class HallTest(unittest.TestCase):
+    row = dict(event='drake-contact', info='source=45,spawn=125949,entry=24083', actor='7',
+               instance='2', spawn='126025', entry='23953', ms='110')
+    strike = dict(kind='spell_damage', recipient=7, source=8, target=45, milliseconds=160,
+                  spell=42842, amount=300, overkill=20)
+
+    def test_only_exact_party_hit_in_tank_view(self):
+        unrelated = [dict(self.strike, **change) for change in
+                     [dict(target=44), dict(recipient=8), dict(source=12), dict(milliseconds=109),
+                      dict(overkill=0), dict(overkill=300), dict(kind='spell_heal')]]
+        self.assertIsNone(hall_strikes([self.row], unrelated, {7, 8}, 7)[0]['lethal_hit'])
+        hit = hall_strikes([self.row], unrelated + [self.strike], {7, 8}, 7)[0]['lethal_hit']
+        self.assertEqual(hit, dict(actor=8, spell=42842, ms=160, elapsed_ms=50))
+
+    def test_ambiguous_evidence_is_rejected(self):
+        for rows, events in [([self.row] * 2, []), ([self.row], [self.strike] * 2),
+                             ([dict(self.row, actor='8')], []), ([dict(self.row, instance='0')], [])]:
+            with self.assertRaises(ValueError):
+                hall_strikes(rows, events, {7, 8}, 7)
 
 
 class SnapshotTest(unittest.TestCase):

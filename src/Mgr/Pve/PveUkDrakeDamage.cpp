@@ -262,8 +262,8 @@ bool IsPveUkIdleHallSource(Player& observer, Creature& enemy)
 {
     auto spawn = enemy.GetSpawnId();
     auto const* data = enemy.GetCreatureData();
-    if ((spawn != 125949 && spawn != 125950 && spawn != 125951 && spawn != 125953 && spawn != 1971381 &&
-         spawn != 1971382) ||
+    if ((spawn != 125948 && spawn != 125949 && spawn != 125950 && spawn != 125951 && spawn != 125953 &&
+         spawn != 1971381 && spawn != 1971382 && !PveUkExitKeeper(spawn)) ||
         !observer.IsInWorld() || observer.IsInCombat() || observer.FindMap() != enemy.FindMap() ||
         !observer.IsAlive() || !IsPveUkDrakeDamageSource(enemy, observer.GetPhaseMask()) || !data ||
         data->movementType != IDLE_MOTION_TYPE || data->wander_distance != 0 ||

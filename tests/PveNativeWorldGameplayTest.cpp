@@ -48,6 +48,7 @@
 #include "Item.h"
 #include "LFG.h"
 #include "LFGMgr.h"
+#include "LFGPackets.h"
 #include "LfgActions.h"
 #include "Log.h"
 #include "Map.h"
@@ -60,6 +61,7 @@
 #include "Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
+#include "Opcodes.h"
 #include "OutdoorPvPMgr.h"
 #include "PathGenerator.h"
 #include "Pet.h"
@@ -69,6 +71,7 @@
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotFactory.h"
 #include "PlayerbotMgr.h"
+#include "PlayerbotWorldThreadProcessor.h"
 #include "PlayerbotsDatabase.h"
 #include "PveActorClaims.h"
 #include "PveCandidateDiscovery.h"
@@ -79,6 +82,8 @@
 #include "PveFormationPlanner.h"
 #include "PveGroundMovement.h"
 #include "PveGroundPath.h"
+#include "PveLfgCategory.h"
+#include "PveLfgDemand.h"
 #include "PveLfgReward.h"
 #include "PveMusterClearance.h"
 #include "PveNativeBindings.h"
@@ -1643,6 +1648,106 @@ protected:
             result << ']';
         }
         return result.str();
+    }
+
+    // Same explicit human queue input as PveNativeLfgDatabaseTest, now after native
+    // level-80 login, training and CanEquipNewItem/EquipNewItem. No external socket,
+    // lock overrides, supplied RBAC grants, queue result, matching or entry claim.
+    void CheckMixedHeroicDemand()
+    {
+        using namespace PlayerbotPve;
+        constexpr uint32 category = lfg::RANDOM_DUNGEON_HEROIC_WOTLK;
+        auto* healer = ObjectAccessor::FindConnectedPlayer(_characters[1]);
+        auto* applicant = ObjectAccessor::FindConnectedPlayer(_characters[4]);
+        ASSERT_TRUE(healer && applicant && healer != applicant);
+        ASSERT_EQ(healer->getClass(), CLASS_PRIEST);
+        ASSERT_EQ(applicant->getClass(), CLASS_MAGE);
+        ASSERT_TRUE(sPlayerbotAIConfig.RandomBotJoinLfg);
+        ASSERT_TRUE(PlayerbotWorldThreadProcessor::instance().IsEnabled());
+        auto* ai = sPlayerbotsMgr.GetPlayerbotAI(applicant);
+        ASSERT_TRUE(ai);
+        ASSERT_EQ(NativeLfgRoleProbe(ai).GetRoles(), lfg::PLAYER_ROLE_DAMAGE);
+
+        auto slots = CapturePveRandomCategory(category);
+        ASSERT_TRUE(slots);
+        auto uk = std::find_if(slots->Slots.begin(), slots->Slots.end(),
+                               [](auto const& slot)
+                               { return slot.MapId == 574 && slot.Difficulty == DUNGEON_DIFFICULTY_HEROIC; });
+        ASSERT_NE(uk, slots->Slots.end());
+        auto const* native = sLFGMgr->GetLFGDungeon(uk->DungeonId);
+        ASSERT_TRUE(native);
+        auto windows = CapturePveRandomLevelWindows(*slots);
+        ASSERT_TRUE(windows);
+        auto access = std::find_if(windows->begin(), windows->end(),
+                                   [&](auto const& window) { return window.DungeonId == uk->DungeonId; });
+        ASSERT_NE(access, windows->end());
+        ASSERT_TRUE(access->Enabled);
+        ASSERT_GT(access->MinimumItemLevel, 0u);
+        for (auto* p : {healer, applicant})
+        {
+            ASSERT_EQ(p->GetLevel(), 80u);
+            ASSERT_TRUE(p->GetSession() && p->GetSocial() && p->IsInWorld() && !p->GetGroup());
+            ASSERT_EQ(p->GetSession()->GetSessionOrigin(), SessionOrigin::Headless);
+            ASSERT_EQ(sLFGMgr->GetState(p->GetGUID()), lfg::LFG_STATE_NONE);
+            ASSERT_GE(p->GetAverageItemLevelForDF(), access->MinimumItemLevel);
+            sLFGMgr->InitializeLockedDungeons(p);
+            ASSERT_FALSE(sLFGMgr->GetLockedDungeons(p->GetGUID()).contains(native->Entry()));
+        }
+        RecordProperty("native_mixed_heroic_required_ilvl", int(access->MinimumItemLevel));
+        RecordProperty("native_mixed_heroic_healer_ilvl", int(healer->GetAverageItemLevelForDF()));
+        RecordProperty("native_mixed_heroic_bot_ilvl", int(applicant->GetAverageItemLevelForDF()));
+
+        // Isolated fixture, no world ticks during this temporary input. A login
+        // origin alone does not populate RandomPlayerbotMgr's real-client list.
+        auto& demand = sRandomPlayerbotMgr.LfgDungeons[applicant->GetTeamId()];
+        ASSERT_TRUE(demand.empty());
+        struct Restore
+        {
+            Player* Healer;
+            Player* Applicant;
+            std::vector<uint32>& Demand;
+            ~Restore()
+            {
+                for (auto* p : {Applicant, Healer})
+                    if (sLFGMgr->GetState(p->GetGUID()) == lfg::LFG_STATE_QUEUED)
+                        sLFGMgr->LeaveLfg(p->GetGUID());
+                PlayerbotPve::ClearPveRandomDemand();
+                Demand.clear();
+                Healer->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+            }
+        } restore{healer, applicant, demand};
+
+        ASSERT_FALSE(CanFillPveRandomDemand(*applicant, category, lfg::PLAYER_ROLE_DAMAGE));
+        healer->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        WorldPackets::LFG::LFGJoin packet{WorldPacket(CMSG_LFG_JOIN)};
+        packet.Roles = lfg::PLAYER_ROLE_HEALER;
+        packet.Slots.push_back(category);
+        healer->GetSession()->HandleLfgJoinOpcode(packet);
+        ASSERT_EQ(sLFGMgr->GetState(healer->GetGUID()), lfg::LFG_STATE_QUEUED);
+        ASSERT_EQ(sLFGMgr->GetRoles(healer->GetGUID()), lfg::PLAYER_ROLE_HEALER);
+        auto const selected = sLFGMgr->GetSelectedDungeons(healer->GetGUID());
+        ASSERT_EQ(selected, lfg::LfgDungeonSet({category}));
+        demand.assign(selected.begin(), selected.end());
+        ObservePveRandomDemand(*healer, category);
+        ASSERT_FALSE(CanFillPveRandomDemand(*applicant, category, lfg::PLAYER_ROLE_HEALER));
+        ASSERT_TRUE(CanFillPveRandomDemand(*applicant, category, lfg::PLAYER_ROLE_DAMAGE));
+        ASSERT_TRUE(LfgJoinAction(ai).Execute(Event{}));
+        PlayerbotWorldThreadProcessor::instance().Update(50);
+        ASSERT_EQ(sLFGMgr->GetState(applicant->GetGUID()), lfg::LFG_STATE_QUEUED);
+        ASSERT_EQ(sLFGMgr->GetRoles(applicant->GetGUID()), lfg::PLAYER_ROLE_DAMAGE);
+        ASSERT_EQ(sLFGMgr->GetSelectedDungeons(applicant->GetGUID()), selected);
+        ASSERT_FALSE(sLFGMgr->GetLockedDungeons(applicant->GetGUID()).contains(native->Entry()));
+        ASSERT_FALSE(sLFGMgr->GetLockedDungeons(healer->GetGUID()).contains(native->Entry()));
+        ASSERT_EQ(sLFGMgr->GetState(healer->GetGUID()), lfg::LFG_STATE_QUEUED);
+        ASSERT_FALSE(applicant->GetGroup() || healer->GetGroup());
+        sLFGMgr->LeaveLfg(applicant->GetGUID());
+        ASSERT_EQ(sLFGMgr->GetState(applicant->GetGUID()), lfg::LFG_STATE_NONE);
+        ASSERT_TRUE(CanFillPveRandomDemand(*applicant, category, lfg::PLAYER_ROLE_DAMAGE));
+        sLFGMgr->LeaveLfg(healer->GetGUID());
+        ASSERT_EQ(sLFGMgr->GetState(healer->GetGUID()), lfg::LFG_STATE_NONE);
+        EXPECT_FALSE(CanFillPveRandomDemand(*applicant, category, lfg::PLAYER_ROLE_DAMAGE));
+        RecordProperty("native_mixed_heroic_queued", int(category));
+        RecordProperty("native_mixed_heroic_common_map", int(native->map));
     }
 
     void CheckNativeLfgRewardNotifications(std::function<bool()> const& updateOwner)
@@ -5218,6 +5323,13 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
         ASSERT_NO_FATAL_FAILURE(
             ConfigureNativeBot(ObjectAccessor::FindConnectedPlayer(_characters[index]), specs[index],
                                std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE") ? 68 : 80));
+    if (std::getenv("PLAYERBOTS_NATIVE_MIXED_HEROIC"))
+    {
+        ASSERT_FALSE(std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP"));
+        ASSERT_NO_FATAL_FAILURE(CheckMixedHeroicDemand());
+        ASSERT_EQ(ObjectAccessor::FindConnectedPlayer(_characters[1])->GetSession()->GetSessionOrigin(),
+                  SessionOrigin::Headless);
+    }
     if (std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP"))
         ASSERT_NO_FATAL_FAILURE(CheckNativeControllerGroup());
     if (!std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP") ||

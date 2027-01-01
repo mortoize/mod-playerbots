@@ -1730,6 +1730,95 @@ TEST(PveFormationPlannerTest, UkCycleUpgradePreservesAccessRoleCadenceAndUnknown
     }
 }
 
+TEST(PveFormationPlannerTest, UkSharedCycleRetriesAnEquivalentSpareOnTheNextAccessibleDestination)
+{
+    for (bool heroic : {false, true})
+        for (bool crossFaction : {false, true})
+        {
+            auto request = BuildPveRandomFormationRequest(RandomFormationCategory(heroic));
+            ASSERT_TRUE(request);
+            auto party = RandomPartyFixture(heroic);
+            for (auto& actor : party)
+                actor.Capacity = Readiness::Unknown;
+            auto& action = party.front().Actor.Spells.emplace_back();
+            action.RequestedSpell = action.LearnedSpell = 57755;
+            action.Knowledge = Readiness::Ready;
+            auto spare = party[2];
+            spare.Actor.Ticket.Actor.Guid = 6;
+            spare.Applicant->Actor = spare.Actor.Ticket.Actor;
+            party[2].Actor.Spells.front().PowerWithoutDiscounts->CostUpperBound = 3000;
+            party[4].Actor.Spells.front().CastStartDelay = 2000;
+            party.push_back(spare);
+            auto windows = LevelWindows;
+            windows[0].Maximum = 80;
+            std::array<std::array<unsigned, 7>, 2> probes{};
+            auto access = [&](PveRandomDungeonSlot const& slot, PveFormationCandidate const& candidate)
+            {
+                auto guid = candidate.Actor.Ticket.Actor.Guid;
+                ++probes.at(slot.DungeonId - 136).at(guid);
+                return slot.DungeonId == 136 && guid == 6 ? Readiness::NotReady : Readiness::Ready;
+            };
+            auto result = SelectPveRandomLevelCohort(*request, party, windows, 1000, crossFaction, access);
+            ASSERT_EQ(result.size(), 5u);
+            EXPECT_EQ(result[2].Actor.Ticket.Actor.Guid, 6u);
+            EXPECT_EQ(probes[0][6], 1u);
+            EXPECT_EQ(probes[1][6], 1u);
+            for (auto const& window : probes)
+                for (auto count : window)
+                    EXPECT_LE(count, 1u);
+            auto const& slot = request->Random->Category.Slots.front();
+            auto work = MeasurePveRandomParty(slot, result, 1000);
+            ASSERT_TRUE(work && work->UkManaWindow && work->UkManaWindow->FirstCycle);
+            EXPECT_TRUE(work->UkManaWindow->FirstCycle->Funded());
+            EXPECT_EQ(work->UkManaWindow->FirstCycle->Bolts[0], 2u);
+            EXPECT_EQ(work->Assessment.Mechanics, Readiness::Unknown);
+            for (auto const& selected : result)
+                EXPECT_EQ(selected.Capacity, Readiness::Unknown);
+            EXPECT_FALSE(PlanPveFormation(*request, result, 1000).Proposal);
+
+            windows[1].Enabled = false;
+            result = SelectPveRandomLevelCohort(*request, party, windows, 1000, crossFaction, access);
+            ASSERT_EQ(result.size(), 5u);
+            EXPECT_EQ(result[2].Actor.Ticket.Actor.Guid, 3u);
+            work = MeasurePveRandomParty(slot, result, 1000);
+            ASSERT_TRUE(work && work->UkManaWindow && work->UkManaWindow->FirstCycle);
+            EXPECT_FALSE(work->UkManaWindow->FirstCycle->Funded());
+            EXPECT_FALSE(PlanPveFormation(*request, result, 1000).Proposal);
+        }
+}
+
+TEST(PveFormationPlannerTest, UkSharedCycleChoosesOnlyAProvenImprovementFromAnotherFaction)
+{
+    auto request = BuildPveRandomFormationRequest(RandomFormationCategory());
+    ASSERT_TRUE(request);
+    auto party = RandomPartyFixture(false);
+    for (auto& actor : party)
+        actor.Capacity = Readiness::Unknown;
+    auto& action = party.front().Actor.Spells.emplace_back();
+    action.RequestedSpell = action.LearnedSpell = 57755;
+    action.Knowledge = Readiness::Ready;
+    party[4].Actor.Spells.front().CastStartDelay = 2000;
+    auto alternate = party;
+    party[2].Actor.Spells.front().PowerWithoutDiscounts->CostUpperBound = 3000;
+    for (auto& actor : alternate)
+    {
+        actor.Actor.Ticket.Actor.Guid += 20;
+        actor.Applicant->Actor = actor.Actor.Ticket.Actor;
+        actor.Applicant->Team = TEAM_HORDE;
+        party.push_back(actor);
+    }
+    auto result = SelectPveRandomLevelCohort(*request, party, LevelWindows, 1000, false, AccessAllowed);
+    ASSERT_EQ(result.size(), 5u);
+    for (auto const& member : result)
+        EXPECT_EQ(member.Applicant->Team, TEAM_HORDE);
+    EXPECT_FALSE(PlanPveFormation(*request, result, 1000).Proposal);
+    party[7].Actor.Spells.front().PowerWithoutDiscounts->CostUpperBound = 3000;
+    result = SelectPveRandomLevelCohort(*request, party, LevelWindows, 1000, false, AccessAllowed);
+    ASSERT_EQ(result.size(), 5u);
+    for (auto const& member : result)
+        EXPECT_EQ(member.Applicant->Team, TEAM_ALLIANCE);
+}
+
 TEST(PveFormationPlannerTest, UkCycleRepairsTwoMagesTogetherOnlyWithDistinctAccessibleReplacements)
 {
     for (bool heroic : {false, true})

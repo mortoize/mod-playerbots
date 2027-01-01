@@ -1284,10 +1284,12 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
                                                        task->OpeningRosterAuthority};
                 }
             }
-        if (cast && task->Source.ProfileId == 574 && (IsPveForgeGoal(task->RouteGoal) || task->RouteGoal == 2))
+        bool const keeper = cast && task->RouteGoal == 1 && target && target->GetEntry() == 24082 &&
+                            PveUkExitKeeper(target->GetSpawnId());
+        if (cast && task->Source.ProfileId == 574 && (IsPveForgeGoal(task->RouteGoal) || task->RouteGoal == 2 || keeper))
             if (auto board = MusterPlans().Find(*player->FindMap()))
             {
-                board->Pull = {task->Movement->Source.Actor.Guid, task->ForgeTarget, MonotonicNow()};
+                board->Pull = {task->Movement->Source.Actor.Guid, task->ForgeTarget, MonotonicNow(), keeper};
                 auto const& source = task->Movement->Source;
                 board->PullSource = ForgePullOwner{source.Actor,        frame->Control,          frame->Group,
                                                    source.ControlEpoch, source.ControlAuthority, frame->RunAuthority,

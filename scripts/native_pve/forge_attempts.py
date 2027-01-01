@@ -55,6 +55,52 @@ def properties(row):
     return dict(item.split('=', 1) for item in row['info'].split(',') if '=' in item)
 
 
+def hall_strikes(rows, events, roles, tank):
+    """Correlate positive overkill with an exact UK hall contact in the tank view."""
+    contacts = {}
+    instance = None
+    for row in rows:
+        if row['event'] != 'drake-contact':
+            continue
+        data = properties(row)
+        guid, spawn, entry = (int(data[key]) for key in ('source', 'spawn', 'entry'))
+        require((entry == 24082 and 1971381 <= spawn <= 1971385) or
+                (entry == 24083 and spawn in {125948, 125949, 125950, 125951, 125953}),
+                'unknown hall contact')
+        require(guid > 0 and guid not in contacts and int(row['actor']) == tank and
+                int(row['instance']) > 0 and instance in (None, row['instance']) and
+                int(row['spawn']) == 126025 and int(row['entry']) == 23953 and int(row['ms']) >= 0,
+                'ambiguous hall contact')
+        instance = row['instance']
+        contacts[guid] = dict(spawn=spawn, contact_ms=int(row['ms']), lethal_hit=None)
+    for event in events:
+        contact = contacts.get(event.get('target'))
+        if (not contact or event['kind'] not in DAMAGE or event['recipient'] != tank or
+                event['source'] not in roles or event['milliseconds'] < contact['contact_ms'] or
+                not 0 < event.get('overkill', 0) < event['amount']):
+            continue
+        require(contact['lethal_hit'] is None, 'duplicate hall lethal hit')
+        contact['lethal_hit'] = dict(actor=event['source'], spell=event.get('spell', 0),
+                                     ms=event['milliseconds'], elapsed_ms=event['milliseconds'] - contact['contact_ms'])
+    return list(contacts.values())
+
+
+def observe_hall(run):
+    hashes = {}
+
+    def lines(name):
+        data = (run / name).read_bytes()
+        hashes[name] = hashlib.sha256(data).hexdigest()
+        # A stopped test can leave an unterminated record. Never decode that tail.
+        return io.StringIO(data[:data.rfind(b'\n') + 1].decode('utf-8'))
+
+    roles, tank = cohort(csv.DictReader(lines('native-capacity-inputs.tsv'), delimiter='\t'))
+    rows = csv.DictReader(lines('owned-prince.tsv'), delimiter='\t')
+    events = read_packet_stream(lines('owned-prince-packets.tsv'))
+    return dict(contacts=hall_strikes(rows, events, roles, tank), sha256=hashes,
+                limits='Tank view of positive overkill only. Missing hits are unknown. No run completion inference.')
+
+
 def mage_forecast(plan, mages, targets):
     """PveUkForgeDamage.cpp reserves one extra in-flight cast per target."""
     if 'magePlan' not in plan and 'enemyHp' not in plan:

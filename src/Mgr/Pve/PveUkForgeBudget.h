@@ -33,10 +33,12 @@ struct PveForgePullWindow
     std::uint64_t Tank = 0;
     std::uint64_t Enemy = 0;
     Milliseconds Started = 0;
+    bool RangedKeeper = false;
 
     bool Waiting(Milliseconds now, std::uint64_t actor, std::uint64_t target, std::uint64_t victim, bool melee) const
     {
-        return Tank && Enemy && Started && now >= Started && now - Started < 5000 && actor == Tank && target == Enemy &&
+        return Tank && Enemy && Started && now >= Started && now - Started < (RangedKeeper ? 18000u : 5000u) &&
+               actor == Tank && target == Enemy &&
                (victim == Tank || (!victim && now - Started < 1000)) && !melee;
     }
 };
