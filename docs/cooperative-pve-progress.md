@@ -1,6 +1,16 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2027-01-01 08:08 UTC
+Frissítve 2027-01-01 08:23 UTC
+
+## A Nexus külső útja és az első sárkánypáros utáni felzárkózás
+
+A 116. változatban a Coldarra 1319-es temető és a Nexus 4983-as bejárata közötti út mindkét nehézségen 22 szakaszból áll, hossza 375,34 yard. A két átlósan szomszédos térképrész között a köztes terepadatokat is be kell tölteni. A portál saját szintjéről kell talajt keresni, mert felülről a magasabban lévő platformra tervez a szerver. A teszt valódi karakterhalál után a szellem kezdőpontját és az ellenőrzött szakaszok végpontjait állítja be. A tényleges mozgás és a visszalépés teljes szerverpróbája még hiányzik.
+
+Az előző, 110. változat elkülönített Utgarde Keep-próbáján a 68-as normál RDF-belépés után 80-as, összehasonlító raidfelszerelésű csapat harcolt. A két őr és a műhely tizenkét ellenfele után az ötös a 125953-as sárkányt és az 1971381-es idomárt is legyőzte. A pap nézetében a harcos 47498-as és a 4-es mágus 47610-es varázslata okozta a halálos találatokat. Az első érintkezéstől a második halálos találatig 15 109 ms telt el. A hét párosítható műhelyharc belefért a becslésbe. Kettőnél nem volt nyitó dobássebzés, egy harmadiknál 1052 ms telt el a legutóbbi engedélyezett minta és a találat között. Az 1000 ms-os határ változatlan.
+
+A harc után a pap közel 40 yardra maradt a tanktól. A 149 mintán át ismétlődő felzárkózási elutasítás után a tesztet leállítottuk (137), a tesztszolgáltatások leállását ellenőriztük. Mind az öten életben voltak, Kelesethig nem jutottak el. Az új vezérlés az első pár igazolt halála után, a terem érintett részében, egyszerre egy lemaradó botot mozgat legfeljebb hat yarddal. A támadási feltételek változatlanok.
+
+Mind a 21 ellenőrzési csoport sikerült, 1891 futással, 1868 különböző C++-teszttel és külön 47 Python-teszttel. Az első külön szerverpróbán az RDF-javaslat a válaszadásig 5648 ms-ot öregedett. Az 1500 ms-os frissességi határt átlépve a vezérlő az első igazolt válasz előtt karanténba tette a futást.
 
 ## Harci döntések és szerepkiosztás
 

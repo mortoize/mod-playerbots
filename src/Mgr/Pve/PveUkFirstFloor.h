@@ -33,6 +33,18 @@ inline std::optional<std::array<float, 3>> PveUkPrinceDestination(PveRunMapReadi
     return point;
 }
 
+// Normal UK, first drake and handler. The ranged line can finish nearly forty yards
+// from the tank. This volume permits only individual regroup steps after both kills.
+inline bool PveUkFirstDrakeRegroupPoint(std::array<float, 3> const& p)
+{
+    return p[0] >= 340 && p[0] <= 381 && p[1] >= 125 && p[1] <= 160 && p[2] >= 30 && p[2] <= 32;
+}
+
+inline bool PveUkFirstDrakeRegroupGap(float gap, bool lostSight)
+{
+    return std::isfinite(gap) && gap > (lostSight ? 1.0f : 10.0f) && gap <= 42.0f;
+}
+
 // db_world creature.sql (574, spawnMask 3) and creature_formations.sql, groupAI 5.
 // Only the four Prince-room guards share 126032. Upper drake 1971380 and the boss's
 // combat-only skeletons/tombs are intentionally absent. This is not a mandatory kill list.

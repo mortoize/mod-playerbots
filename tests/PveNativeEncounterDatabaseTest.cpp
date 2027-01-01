@@ -6795,6 +6795,14 @@ protected:
                           << " goal=" << goal[0] << "/" << goal[1] << "/" << goal[2];
                     for (auto const& point : hint.GetPath())
                         trace << " [" << point.x << ',' << point.y << ',' << point.z << ']';
+                    auto const& v = portal->Volume;
+                    trace << " volume=" << v[2] << "/" << v[3] << "/" << v[4] << "/" << v[5] << "/" << v[6];
+                    for (int i = 0; i <= 10; ++i)
+                    {
+                        float x = fallen->GetPositionX() + (goal[0] - fallen->GetPositionX()) * i / 10;
+                        float y = fallen->GetPositionY() + (goal[1] - fallen->GetPositionY()) * i / 10;
+                        trace << " h" << i << "=" << exterior->GetHeight(1, x, y, fallen->GetPositionZ() + 1, true, 20);
+                    }
                     FAIL() << trace.str();
                 }
                 ASSERT_GE(step->Points.size(), 2u);

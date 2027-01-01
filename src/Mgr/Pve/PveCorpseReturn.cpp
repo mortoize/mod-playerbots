@@ -37,10 +37,15 @@ struct PveCorpseReturnState
 
 namespace
 {
+bool HasExteriorRoute(std::uint32_t map)
+{
+    return map == 574 || map == 576;
+}
+
 std::optional<PveOwnedRunFrame> OwnedRecovery(PlayerbotAI& ai, PveDeathOrigin const& origin)
 {
     auto* player = ai.GetBot();
-    if (!player || !player->GetGroup() || ai.GetMaster() || ai.GetSupportState().IsPaused() || origin.Map != 574 ||
+    if (!player || !player->GetGroup() || ai.GetMaster() || ai.GetSupportState().IsPaused() || !HasExteriorRoute(origin.Map) ||
         origin.Difficulty > 1 || origin.Actor != CapturePveActor(player, &ai))
         return std::nullopt;
     auto owner = PveRunOwnershipStore::Instance().Read(player->GetGroup()->GetGUID().GetRawValue(), origin.Actor,
@@ -70,8 +75,8 @@ bool IsPveSelfCorpseReturnCandidate(PlayerbotAI& ai)
         !player->HasPlayerFlag(PLAYER_FLAGS_GHOST) || !player->HasCorpse() || player->GetMapId() != 571)
         return false;
     auto origin = ReadPveDeathOrigin(ai);
-    // Only the native UK exterior entry has an exercised ground route. Other content stays unsupported.
-    return origin && origin->Map == 574 && origin->Difficulty <= 1;
+    // Only the native Utgarde Keep and Nexus exterior routes have ground surveys.
+    return origin && HasExteriorRoute(origin->Map) && origin->Difficulty <= 1;
 }
 
 bool IsPveSelfCorpseReturnContextCurrent(PlayerbotAI& ai, PveGroundMovementSource const& source)
@@ -79,7 +84,7 @@ bool IsPveSelfCorpseReturnContextCurrent(PlayerbotAI& ai, PveGroundMovementSourc
     auto* player = ai.GetBot();
     if (!IsPveContentCoreCurrent() || !player || player->isResurrectRequested() ||
         player->HasPreventResurectionAura() || IsPveActorClaimed(source.Actor.Guid) || source.RecoveryOwner.IsValid() ||
-        source.RecoveryDatabaseRevision || !source.DeathOrigin || source.DeathOrigin->Map != 574 ||
+        source.RecoveryDatabaseRevision || !source.DeathOrigin || !HasExteriorRoute(source.DeathOrigin->Map) ||
         source.DeathOrigin->Difficulty > 1 || source.Purpose != PveGroundMovementPurpose::CorpseReturn ||
         ai.HasStrategy("stay", BOT_STATE_NON_COMBAT) || ai.HasStrategy("guard", BOT_STATE_NON_COMBAT))
         return false;
@@ -99,7 +104,7 @@ bool CanPveOwnedCorpseRelease(PlayerbotAI& ai)
         !player || !session || session->GetSessionOrigin() != SessionOrigin::Headless || session->IsLoggingOut() ||
         !player->IsInWorld() || player->IsBeingTeleported() || player->IsDuringRemoveFromWorld() || !player->isDead() ||
         player->HasPlayerFlag(PLAYER_FLAGS_GHOST) || player->InBattleground() || player->IsInCombat() ||
-        player->isResurrectRequested() || player->HasPreventResurectionAura() || player->GetMapId() != 574 ||
+        player->isResurrectRequested() || player->HasPreventResurectionAura() || !HasExteriorRoute(player->GetMapId()) ||
         player->GetTransport() || player->GetVehicle() || player->GetCharmerGUID() ||
         PlayerbotAdmin::IsBlocked(player->GetGUID()) || PlayerbotAdmin::IsHeld(player->GetGUID()) ||
         PlayerbotAdmin::IsSaving(player->GetGUID()) || !PlayerbotAccess::CanUse(player) ||

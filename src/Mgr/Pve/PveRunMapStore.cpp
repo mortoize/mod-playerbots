@@ -1015,8 +1015,8 @@ bool PveRunRecoveryFrame::IsCurrent(Milliseconds now) const
             return false;
         bool const inside = snapshot.MapId == Owner.ProfileId && snapshot.InstanceId == Owner.Instance &&
                             snapshot.Difficulty == Owner.Difficulty;
-        bool const exterior = Owner.ProfileId == 574 && snapshot.MapId == 571 && !snapshot.InstanceId &&
-                              !snapshot.Alive && snapshot.Ghost;
+        bool const exterior = (Owner.ProfileId == 574 || Owner.ProfileId == 576) && snapshot.MapId == 571 &&
+                              !snapshot.InstanceId && !snapshot.Alive && snapshot.Ghost;
         bool const returned = Owner.State == PveRunState::Returning && !inside && !snapshot.InstanceId &&
                               std::find(Owner.ReturnedActors.begin(), Owner.ReturnedActors.end(), ticket.Actor) !=
                                   Owner.ReturnedActors.end();

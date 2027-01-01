@@ -228,6 +228,22 @@ class ForgeAttemptTest(unittest.TestCase):
         self.rows.insert(0, dict(self.rows[0], info=self.rows[0]['info'].replace('task=12', 'task=14')))
         self.assertFalse(self.measure())
 
+    def test_report_timing_without_extending_either_window(self):
+        def rejected(events):
+            report = match(self.rows, events, self.roles, 1)
+            self.assertFalse(report['matched'])
+            return report['unmatched'][0]
+
+        self.rows[0]['ms'] = 49
+        self.rows.insert(1, dict(self.rows[0], ms=1051))
+        stale = rejected(self.events)
+        self.assertEqual(stale['recent_tasks'], 0)
+        self.assertEqual(stale['last_authorization_age_ms'], 1001)
+        self.assertEqual(rejected([dict(self.events[0], milliseconds=1311)])['hit_minus_first_contact_ms'], 251)
+        ambiguous = rejected(self.events * 2)
+        self.assertEqual(ambiguous['opening_damage_events'], 2)
+        self.assertNotIn('hit_minus_first_contact_ms', ambiguous)
+
     def test_explicit_throw_miss_is_observed_but_never_a_damage_sample(self):
         go = dict(milliseconds=1050, recipient=2, source=1, target=99, spell=57755,
                   kind='spell_go', hit_guids=[], misses=[dict(target=99, reason=1)])

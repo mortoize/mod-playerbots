@@ -263,6 +263,19 @@ TEST(PveDungeonGoalsTest, ProjectedFrostboltUsesBothCombatReachesAndStrictStartR
     EXPECT_FALSE(PveUkBoltRange(-1, 36, 1.5f, 1.5f));
 }
 
+TEST(PveDungeonGoalsTest, DrakeRegroupContainsTheObservedRangedLineAndRejectsOtherFloors)
+{
+    EXPECT_TRUE(PveUkFirstDrakeRegroupPoint({344.294f, 156.553f, 30.77f}));
+    EXPECT_TRUE(PveUkFirstDrakeRegroupPoint({379.634f, 138.691f, 30.771f}));
+    EXPECT_FALSE(PveUkFirstDrakeRegroupPoint({379.634f, 138.691f, 24.678f}));
+    EXPECT_FALSE(PveUkFirstDrakeRegroupPoint({393.243f, 149.484f, 30.8612f}));
+    EXPECT_TRUE(PveUkFirstDrakeRegroupGap(39.6f, false));
+    EXPECT_FALSE(PveUkFirstDrakeRegroupGap(42.01f, true));
+    EXPECT_FALSE(PveUkFirstDrakeRegroupGap(6.0f, false));
+    EXPECT_TRUE(PveUkFirstDrakeRegroupGap(6.0f, true));
+    EXPECT_FALSE(PveUkFirstDrakeRegroupGap(1.0f, true));
+}
+
 TEST(PveDungeonGoalsTest, DrakeHealerCoversWarriorButDoesNotHaveToReachTheEnemy)
 {
     using Point = std::array<float, 3>;

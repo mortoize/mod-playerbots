@@ -2151,6 +2151,39 @@ TEST(PveRunControllerTest, RecoveryFactsRetainTheExactCohortAcrossOriginalInstan
     EXPECT_TRUE(store.ReadRecovery(frame.Owner.Group, frame.Owner.Members.front().Actor, 1000)->Members[1].InCombat);
 }
 
+TEST(PveRunControllerTest, NexusRecoveryRequiresExteriorGhostAndExactInsideGroupInBothModes)
+{
+    for (auto difficulty : {0u, 1u})
+    {
+        PveRunOwnershipStore store;
+        auto frame = RecoveryFrame();
+        frame.Owner.ProfileId = 576;
+        frame.Owner.Difficulty = difficulty;
+        for (auto& actor : frame.Members)
+        {
+            actor.Ticket.Query.ProfileId = 576;
+            actor.MapId = 576;
+            actor.Difficulty = difficulty;
+        }
+        auto& ghost = frame.Members.front();
+        ghost.MapId = 571;
+        ghost.InstanceId = 0;
+        ghost.Difficulty = 0;
+        ghost.Alive = false;
+        ghost.Ghost = true;
+        ASSERT_TRUE(store.Publish(frame.Owner, 1000));
+        ASSERT_TRUE(store.PublishRecovery(frame, 1000));
+        ghost.Ghost = false;
+        EXPECT_FALSE(frame.IsCurrent(1000));
+        ghost.Ghost = true;
+        ghost.InstanceId = frame.Owner.Instance;
+        EXPECT_FALSE(frame.IsCurrent(1000));
+        ghost.InstanceId = 0;
+        frame.Members.back().Difficulty = 1u - difficulty;
+        EXPECT_FALSE(frame.IsCurrent(1000));
+    }
+}
+
 TEST(PveRunControllerTest, RecoveryFactsRejectMissingStaleForeignOrRevokedNativeActorSources)
 {
     using Mutation = std::function<void(PveRunRecoveryFrame&)>;

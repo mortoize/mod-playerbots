@@ -284,6 +284,9 @@ def match(rows, events, roles, tank, priest_events=None):
         throws = [e for e in events if start < e['milliseconds'] <= death and e['source'] == tank
                   and e['target'] in enemies and e['kind'] == 'spell_damage' and e['spell'] == 57755 and e['amount'] > 0]
         if len(throws) != 1 or abs(throws[0]['milliseconds'] - first) > 250:
+            summary['opening_damage_events'] = len(throws)
+            if len(throws) == 1:
+                summary['hit_minus_first_contact_ms'] = throws[0]['milliseconds'] - first
             # A priest can see the explicit SMSG_SPELL_GO miss even when the tank
             # has no damage event. Never use it to qualify a matched damage sample.
             attempts = [e for e in priest_events or () if start < e['milliseconds'] <= death and
@@ -300,16 +303,22 @@ def match(rows, events, roles, tank, priest_events=None):
             continue
         hit = throws[0]
         plans = []
+        last_authorized = None
         for r in part:
             ms = int(r['ms'])
-            if r['event'] != 'route' or int(r['guid']) != tank or not 0 <= hit['milliseconds'] - ms <= 1000:
+            if r['event'] != 'route' or int(r['guid']) != tank or ms > hit['milliseconds']:
                 continue
             plan = properties(r)
             if (plan.get('step') != 'heroic-throw' or plan.get('authorized') != '1' or
                     plan.get('frame') != '1' or plan.get('progress') != '1' or int(plan.get('task', 0)) <= 0):
                 continue
-            plans.append((ms, plan))
+            last_authorized = ms
+            if hit['milliseconds'] - ms <= 1000:
+                plans.append((ms, plan))
         if not plans or len({p['task'] for _, p in plans}) != 1:
+            summary['recent_tasks'] = len({p['task'] for _, p in plans})
+            if last_authorized is not None:
+                summary['last_authorization_age_ms'] = hit['milliseconds'] - last_authorized
             omitted.append(dict(**summary, reason='no unambiguous recent authorized task'))
             continue
         sampled, plan = plans[-1]

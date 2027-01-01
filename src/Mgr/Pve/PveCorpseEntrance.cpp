@@ -55,7 +55,11 @@ std::optional<PveCorpseEntrance> Capture(Player const& player, std::uint32_t id)
 bool ProjectGround(Player const& player, PveCorpseEntrance& entrance)
 {
     auto const& v = entrance.Volume;
-    auto const floor = player.GetMap()->GetHeight(player.GetPhaseMask(), v[0], v[1], v[2] + 10.0f, true, 30.0f);
+    // Paired area 4983 is stacked below a platform. Project from the trigger's own
+    // level so Detour selects the entrance polygon instead of the upper approach.
+    bool const nexus = entrance.Map == 571 && entrance.CorpseMap == 576 && entrance.Trigger == 4983;
+    auto const floor =
+        player.GetMap()->GetHeight(player.GetPhaseMask(), v[0], v[1], v[2] + (nexus ? 1.0f : 10.0f), true, 30.0f);
     if (!std::isfinite(floor) || floor <= INVALID_HEIGHT)
         return false;
     Position const center(v[0], v[1], v[2], v[7]);
@@ -114,6 +118,16 @@ std::optional<PveGroundPathObservation> ObservePveCorpseEntranceRouteStep(Player
 {
     if (!IsPveCorpseEntranceCurrent(player, entrance))
         return std::nullopt;
+    // Coldarra graveyard 1319 and Nexus entrance 4983 lie in diagonally adjacent grids.
+    // Detour needs the connecting terrain tiles even when neither has a nearby living player.
+    // Map::GetGridTerrainData ensures terrain only. Never accept a partial path across the seam.
+    if (entrance.Map == 571 && entrance.CorpseMap == 576 && entrance.Trigger == 4983 &&
+        player.GetExactDist(entrance.Ground[0], entrance.Ground[1], entrance.Ground[2]) < SIZE_OF_GRIDS)
+    {
+        auto* map = player.GetMap();
+        map->GetGridTerrainData(player.GetPositionX(), entrance.Ground[1]);
+        map->GetGridTerrainData(entrance.Ground[0], player.GetPositionY());
+    }
     if (auto step = ObservePveCorpseRouteStep(player, entrance.Ground))
         return step;
     PathGenerator hint(&player);

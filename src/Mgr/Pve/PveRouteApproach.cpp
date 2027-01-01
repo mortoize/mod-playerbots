@@ -4323,7 +4323,30 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
     { return pos[0] >= 340 && pos[0] <= 390 && pos[1] >= -18 && pos[1] <= 18 && pos[2] >= 21 && pos[2] <= 27; };
     bool const postForge = routeGoal == 1 && readiness->OrderedPacks.State == PveObjectiveState::Satisfied &&
                            inLastForge(std::array{tank->GetPositionX(), tank->GetPositionY(), tank->GetPositionZ()});
-    if (!fixedDestination && (IsPveForgeGoal(routeGoal) || postForge) &&
+    auto pairDown = [&]()
+    {
+        auto const stamp = MonotonicNow();
+        for (auto source : {PveNativeSpawnAnchor{24083, 125953}, PveNativeSpawnAnchor{24082, 1971381}})
+        {
+            auto [first, last] = map.GetCreatureBySpawnIdStore().equal_range(source.Spawn);
+            auto* unit = first == last ? nullptr : first->second;
+            if (first != last && (!unit || std::next(first) != last || unit->FindMap() != &map ||
+                                  !unit->InSamePhase(tank) || unit->GetEntry() != source.Entry))
+                return false;
+            auto respawn = FirstFloorRespawn(map, source, unit, tank->GetPhaseMask(), stamp);
+            if (!respawn || respawn->RespawnAtSeconds <= respawn->NativeNowSeconds + 10)
+                return false;
+        }
+        return true;
+    };
+    bool const postDrake = !fixedDestination && routeGoal == 1 && players.size() == 5 &&
+                           std::all_of(players.begin(), players.end(), [](Player* p)
+                                       {
+                                           return p && PveUkFirstDrakeRegroupPoint(
+                                                           {p->GetPositionX(), p->GetPositionY(), p->GetPositionZ()});
+                                       }) &&
+                           pairDown();
+    if (!fixedDestination && (IsPveForgeGoal(routeGoal) || postForge || postDrake) &&
         frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL && readiness->Encounter.State == PveObjectiveState::Pending &&
         readiness->Encounter.Goal == 1 && !readiness->Encounter.InProgress && tank->IsStopped() && tank->IsAlive() &&
         !tank->IsInCombat() && targetPosition && players.size() == frame.Members.size())
@@ -4333,6 +4356,8 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
         auto const& origin = frame.Entrance->Position;
         auto inside = [&](auto const& point)
         {
+            if (postDrake)
+                return PveUkFirstDrakeRegroupPoint(point);
             return Acore::IsValidMapCoord(point[0], point[1], point[2]) && point[2] >= 0 && point[2] <= 45 &&
                    std::hypot(point[0] - origin[0], point[1] - origin[1], point[2] - origin[2]) <= 300;
         };
@@ -4350,7 +4375,7 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
             uint32 phases = tank->GetPhaseMask();
             for (auto* p : players)
             {
-                if (!p || !p->IsStopped() || p->GetExactDist(tank) > ((postForge || secondArch) ? 25.0f : 16.0f) ||
+                if (!p || !p->IsStopped() || p->GetExactDist(tank) > (postDrake ? 42.0f : (postForge || secondArch) ? 25.0f : 16.0f) ||
                     !p->InSamePhase(tank) || !p->IsAlive() || p->IsInCombat() || p->GetVictim() || p->GetTransport() ||
                     p->GetVehicle() || p->IsBeingTeleported() || p->IsFlying() || p->IsInFlight())
                     return fail("regroup-party");
@@ -4374,7 +4399,8 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
                 return fail("regroup-party");
             float gap = p->GetExactDist(tank);
             if (m.Role != Role::Tank && gap > farthest &&
-                (repair ? (occluded[i] && gap > 1.0f)
+                (postDrake ? PveUkFirstDrakeRegroupGap(gap, repair && occluded[i])
+                            : repair ? (occluded[i] && gap > 1.0f)
                         : (routeGoal == 4 && PveFirstForgeCorner(rally, gap, distance(*tank), distance(*p))) ||
                               PveForgeTrailingSupport(gap, distance(*tank), distance(*p),
                                                       routeGoal == 4 ? p->GetPositionZ() - rally[2] : 0.0f)))
