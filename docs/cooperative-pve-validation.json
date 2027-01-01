@@ -71942,5 +71942,682 @@
       "Test supplied group, gear and claims. Tomb continuation predicate only. No full autonomous clear."
     ],
     "full_feature_complete": false
+  },
+  "uk_native_tomb155": {
+    "evidence": [
+      {
+        "receipt": "source-engine-foundation-20270101T132335284936/validation/receipt.json",
+        "sha256": "5e03b176b29f78c5bd2b69d09a806f824f6e1841327c44643727d65c0440fbca",
+        "exit_code": 0,
+        "tests": {
+          "tests": 1627,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "30.79s"
+        }
+      },
+      {
+        "kind": "tomb155",
+        "scenarios": [
+          {
+            "name": "NativeNormalOwnedUkRescueRequiresTheExactPartyAndPrisoner"
+          },
+          {
+            "name": "NativeHeroicOwnedUkRescueRequiresTheExactPartyAndPrisoner"
+          },
+          {
+            "name": "NativeNormalOwnedUkFrostboltBreaksPartyTomb",
+            "native_tomb_start_hp": "1929",
+            "native_tomb_spell_ticks_ms": "9750",
+            "native_tomb_casts": "3",
+            "native_tomb_damaging_hits": "3",
+            "native_tomb_mana_spent": "1077",
+            "native_tomb_released_by_ai_bolt": "1"
+          },
+          {
+            "name": "NativeHeroicOwnedUkFrostboltBreaksPartyTomb",
+            "native_tomb_start_hp": "3382",
+            "native_tomb_spell_ticks_ms": "16250",
+            "native_tomb_casts": "5",
+            "native_tomb_damaging_hits": "5",
+            "native_tomb_mana_spent": "1795",
+            "native_tomb_released_by_ai_bolt": "1"
+          }
+        ],
+        "receipt": "source-native-encounter-debug-20270101T132550263073/validation/receipt.json",
+        "sha256": "58eb8778258fb34a9c17b880b2efb6bb42a66a18b33545d31845bd66ceb7dd83",
+        "exit_code": 0,
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "9.556s"
+        }
+      }
+    ],
+    "limits": [
+      "Direct Engine action with 20,000 starting mana and supplied owner. Native spell ticks and GCD. No scheduler proof or full Keleseth victory."
+    ],
+    "full_feature_complete": false
+  },
+  "warder_continuation156": {
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20270101T132642948075/validation/receipt.json",
+        "receipt_sha256": "3f44f3223967495100b1facf9c32accaa2876c22b4ecac79209d48684683c762",
+        "tests": {
+          "tests": 1627,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "30.618s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "hero99",
+        "receipt": "source-native-encounter-debug-20270101T133317598436/validation/receipt.json",
+        "receipt_sha256": "0cace6420d443a037264a124df5112c480f819429dce1d2946c193c0499c428e",
+        "tests": {
+          "tests": 14,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.164s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "hor_next",
+        "receipt": "source-native-encounter-debug-20270101T133616658478/validation/receipt.json",
+        "receipt_sha256": "354f43f7c56747dce12dbcaafca046c6fc618055622f613a599e685d2ceb0755",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.361s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "inn149",
+        "receipt": "source-native-encounter-debug-20270101T133158464103/validation/receipt.json",
+        "receipt_sha256": "107211adb5f53500a3e588c60fc4b2a7f43e1a1cd7a410cdacae61ac78033776",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.469s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "ldw135",
+        "receipt": "source-native-encounter-debug-20270101T133413584926/validation/receipt.json",
+        "receipt_sha256": "811cd1a2eca38f2d6b3bdf6fa0bf47c0dfa8237c10e67485e509bfcdc7c61f6f",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.359s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "lfg18",
+        "receipt": "source-native-encounter-debug-20270101T133352838630/validation/receipt.json",
+        "receipt_sha256": "27d5bc93054c7a8a667a9ad541ef526722d584b45b350d9836ae61e9d9d090f0",
+        "tests": {
+          "tests": 20,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "9.3s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "mimiron_loot_next",
+        "receipt": "source-native-encounter-debug-20270101T133825023296/validation/receipt.json",
+        "receipt_sha256": "94052b75c899d0e93323d3dd91824a3dcb7ddda7572eea115adf58daed23efd7",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.427s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "mimiron_next",
+        "receipt": "source-native-encounter-debug-20270101T133812944048/validation/receipt.json",
+        "receipt_sha256": "bf83ba76863b7122bd93f6af5345fd08cfb51246084bd0c442b6952365b00aa7",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.584s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "nexus_cold_next",
+        "receipt": "source-native-encounter-debug-20270101T133847391926/validation/receipt.json",
+        "receipt_sha256": "03cc31c3d7645b59034f96d0985512eba76bbcc91bf9aa5d5c4c5649ab44b165",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.502s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "nexus_ghost110",
+        "receipt": "source-native-encounter-debug-20270101T133438082409/validation/receipt.json",
+        "receipt_sha256": "2ef2f6a9e4677b907256f048b78d8eb5e7c14ae97e9e2a6e8259a3fa303bc329",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.785s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "nexus_next",
+        "receipt": "source-native-encounter-debug-20270101T133903230377/validation/receipt.json",
+        "receipt_sha256": "0a91f8ba3595036bd20a580ec7d274c13182d2f5babde21e00a18ebe22eb0936",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.393s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "nexus_route_next",
+        "receipt": "source-native-encounter-debug-20270101T133836652616/validation/receipt.json",
+        "receipt_sha256": "e8c6c95fa00ac0083f84a8868ffb67e35113d074a5fa08342c8b6fbd770ccfb6",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.421s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "ony141",
+        "receipt": "source-native-encounter-debug-20270101T133348607242/validation/receipt.json",
+        "receipt_sha256": "b6f91750f86b0f4dd01d257137db2f746d7c9c8e574276ecb5ba3ddd31916520",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.445s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "ony148",
+        "receipt": "source-native-encounter-debug-20270101T133226296401/validation/receipt.json",
+        "receipt_sha256": "41093738727008301c5ffde0a3846d8223bc75dcea5808127e4ffa212527c926",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.314s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "ony149",
+        "receipt": "source-native-encounter-debug-20270101T133222516652/validation/receipt.json",
+        "receipt_sha256": "83eaadd94cf3babcdcc190c7311a2d1daf14f9e283736912763cdb384389a443",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.221s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "ony150",
+        "receipt": "source-native-encounter-debug-20270101T133110103747/validation/receipt.json",
+        "receipt_sha256": "de9a489aed61e1709ffe283220188a13f93091c86ffdcc9f3a1971ce3dbec4fb",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.335s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "onyxia25",
+        "receipt": "source-native-encounter-debug-20270101T133553598338/validation/receipt.json",
+        "receipt_sha256": "17f41d8e93957c10c333ea21ae8828ea6786ed31f296f78c09b1c9d69442c885",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.411s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "onyxia_independent",
+        "receipt": "source-native-encounter-debug-20270101T133502623244/validation/receipt.json",
+        "receipt_sha256": "3e2b56131dba155121806021f59ec3db8aed10cd371c91432852d15fffc43668",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.14s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "onyxia_raid_armored",
+        "receipt": "source-native-encounter-debug-20270101T133758436308/validation/receipt.json",
+        "receipt_sha256": "aeb4d733b682a53084b11840bd03c401a8a0fd54d700ae5e52d9e14f8b059f7d",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.808s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "onyxia_raid_budgeted",
+        "receipt": "source-native-encounter-debug-20270101T133727230489/validation/receipt.json",
+        "receipt_sha256": "ce1f15f5633f9225434e50b3cbba633fcdce447e22363d9297ba4dce29d22a81",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "8.461s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "onyxia_raid_healing",
+        "receipt": "source-native-encounter-debug-20270101T133705265839/validation/receipt.json",
+        "receipt_sha256": "c6367b333802288235ef33519d5eb801098d71e0bda77256840a97443bfe24a2",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "15.052s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "onyxia_raid_rotation",
+        "receipt": "source-native-encounter-debug-20270101T133740822334/validation/receipt.json",
+        "receipt_sha256": "61e56036c767bfe62780097a61a80f03aa4aad5dfa516b73d9bf2b57ad7ba1a4",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "8.49s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "onyxia_throw",
+        "receipt": "source-native-encounter-debug-20270101T133701450576/validation/receipt.json",
+        "receipt_sha256": "1b3c6dc7c5bbce5aab7d91020034b2dce73549e170d54a665807ac5385361786",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.222s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "owned152",
+        "receipt": "source-native-encounter-debug-20270101T133008088534/validation/receipt.json",
+        "receipt_sha256": "4bbecb99257a9f5087187e71431902db421c4f4a8afef6fb298bd6a112d96648",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.315s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "owned153",
+        "receipt": "source-native-encounter-debug-20270101T132929845613/validation/receipt.json",
+        "receipt_sha256": "5ff0a1fb058df8bab793b80dade78d9a2b7f765ba28bd5338f7b99af00931296",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.231s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "party151",
+        "receipt": "source-native-encounter-debug-20270101T133020187117/validation/receipt.json",
+        "receipt_sha256": "ea96d1032b795caff211587bb7eae2096e4cad446189dd27b53ac3b785e4e1ce",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.207s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "repo_raid73",
+        "receipt": "source-pve-repository-raid-20270101T133515502920/validation/receipt.json",
+        "receipt_sha256": "b587ebee159ea4e2803fe4b2596dd44ac71eac79c96842b8dbe37cbde6c754a1",
+        "tests": {
+          "tests": 100,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "6.21s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "tank150",
+        "receipt": "source-native-encounter-debug-20270101T133102331991/validation/receipt.json",
+        "receipt_sha256": "66527e5a2a0bfa4fcaa85a4f68a5cb3ecf1b179ce3d61c4a6ab86db687853f5a",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "27.155s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "tocr_next",
+        "receipt": "source-native-encounter-debug-20270101T133639047496/validation/receipt.json",
+        "receipt_sha256": "61789505ca08703fb7ccb4f6dacd8ac9be6ae7a805c64ad40bb0449b664fc686",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.43s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "tomb155",
+        "receipt": "source-native-encounter-debug-20270101T132858149774/validation/receipt.json",
+        "receipt_sha256": "d2bee14ce9fc44e666bc06e93a387e05a5cda04576eea31ba7858bbcad2b42d0",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "9.551s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "uk94",
+        "receipt": "source-native-encounter-debug-20270101T133430081759/validation/receipt.json",
+        "receipt_sha256": "b9bd4809f7f0e85874f49830fa3431bee23c43b0c6356c25227a9dc9b1004c69",
+        "tests": {
+          "tests": 105,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "132.433s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "uk98_quick",
+        "receipt": "source-native-encounter-debug-20270101T133155707634/validation/receipt.json",
+        "receipt_sha256": "7ada4f8af64d9ca663fb90c9ef752658bb7bbc6d2dc4be565650cda53f00da9b",
+        "tests": {
+          "tests": 17,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.926s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "warder145",
+        "receipt": "source-native-encounter-debug-20270101T133313114387/validation/receipt.json",
+        "receipt_sha256": "5bff828513ffa29dd30ccd03ca87a3dbb92089172e7fe84023f2fb96bfcb68a3",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "15.05s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      },
+      {
+        "kind": "warder156",
+        "receipt": "source-native-encounter-debug-20270101T132856324144/validation/receipt.json",
+        "receipt_sha256": "b243b4ee7c40b8b88c65e21f7011deec52f8c401ef2371aa3b17c89f3c0e2aaf",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "49.485s"
+        },
+        "binary_sha256": "b9e7a85723eae3f23b68a96b977e6922e9b4046ce6ca508b5a22ac3ce32e5c8d"
+      }
+    ],
+    "distinct": 1904,
+    "executions": 1945,
+    "previous": 1898,
+    "new": [
+      [
+        "PveDungeonGoalsTest",
+        "PrinceRescueBoltOnlyContinuesTheExactExistingSwitch"
+      ],
+      [
+        "PveDungeonGoalsTest",
+        "PrinceRescueBoltYieldsToCastingSupportAndIceBarrier"
+      ],
+      [
+        "PveNativeEncounterDatabaseTest",
+        "NativeHeroicOwnedUkFrostboltBreaksPartyTomb"
+      ],
+      [
+        "PveNativeEncounterDatabaseTest",
+        "NativeNormalOwnedUkFrostboltBreaksPartyTomb"
+      ],
+      [
+        "PveOrderedPackGoalsTest",
+        "HallRetriesOnlyTheSameIdleGroundFailureWithoutAnyEnemy"
+      ],
+      [
+        "PveOrderedPackGoalsTest",
+        "WaitForFirstSmithBeforeAdvancingBeyondTheThrowWindow"
+      ]
+    ],
+    "tomb": [
+      {
+        "name": "NativeNormalOwnedUkRescueRequiresTheExactPartyAndPrisoner"
+      },
+      {
+        "name": "NativeHeroicOwnedUkRescueRequiresTheExactPartyAndPrisoner"
+      },
+      {
+        "name": "NativeNormalOwnedUkFrostboltBreaksPartyTomb",
+        "native_tomb_start_hp": "1929",
+        "native_tomb_spell_ticks_ms": "9750",
+        "native_tomb_casts": "3",
+        "native_tomb_damaging_hits": "3",
+        "native_tomb_mana_spent": "1077",
+        "native_tomb_released_by_ai_bolt": "1"
+      },
+      {
+        "name": "NativeHeroicOwnedUkFrostboltBreaksPartyTomb",
+        "native_tomb_start_hp": "3382",
+        "native_tomb_spell_ticks_ms": "16250",
+        "native_tomb_casts": "5",
+        "native_tomb_damaging_hits": "5",
+        "native_tomb_mana_spent": "1795",
+        "native_tomb_released_by_ai_bolt": "1"
+      }
+    ],
+    "warder": [
+      {
+        "name": "NativeOnyxiaTenOriginalWarderSecondCycle",
+        "warder_finish_start_hp": "876900",
+        "warder_finish_healer_start_mana": "9504",
+        "warder_finish_mage_start_mana": "15263",
+        "warder_finish_result": "member-dead",
+        "warder_finish_ms": "14800",
+        "warder_finish_hp": "858655",
+        "warder_finish_tank_min": "5406",
+        "warder_finish_tank_hp": "5449",
+        "warder_finish_rage": "911",
+        "warder_finish_healer_end_mana": "3249",
+        "warder_finish_mage_end_mana": "5496",
+        "warder_finish_last_action": "|A:warder frostbolt - PREREQ|A:warder frostbolt - OK",
+        "warder_finish_decisions": "40",
+        "warder_finish_assists": "3",
+        "warder_finish_bolt_prepares": "24",
+        "warder_finish_bolt_launches": "19",
+        "warder_finish_bolt_impacts": "19",
+        "warder_finish_bolt_hits": "19",
+        "warder_finish_bolt_outstanding": "0",
+        "warder_finish_casters": "5",
+        "warder_finish_healers": "3",
+        "warder_finish_heals": "9",
+        "warder_finish_slams": "3",
+        "warder_finish_slam_rolls_ok": "2",
+        "warder_finish_held_threat_checks": "17",
+        "warder_finish_held_mana_checks": "0",
+        "warder_finish_no_cast_checks": "3",
+        "warder_finish_last_ready_mages": "2",
+        "warder_finish_last_ready_priests": "0",
+        "warder_finish_last_affordable_heals": "1",
+        "warder_finish_last_heal_budgets": "2"
+      },
+      {
+        "name": "NativeOnyxiaTwentyFiveOriginalWarderSecondCycle",
+        "warder_finish_start_hp": "1884918",
+        "warder_finish_healer_start_mana": "20089",
+        "warder_finish_mage_start_mana": "54479",
+        "warder_finish_result": "member-dead",
+        "warder_finish_ms": "6800",
+        "warder_finish_hp": "1869740",
+        "warder_finish_tank_min": "11319",
+        "warder_finish_tank_hp": "19588",
+        "warder_finish_rage": "800",
+        "warder_finish_healer_end_mana": "17309",
+        "warder_finish_mage_end_mana": "43276",
+        "warder_finish_last_action": "|A:flee - FAILED|A:summon water elemental - IMPOSSIBLE|A:warder frostbolt - PREREQ|A:warder frostbolt - OK",
+        "warder_finish_decisions": "56",
+        "warder_finish_assists": "15",
+        "warder_finish_bolt_prepares": "35",
+        "warder_finish_bolt_launches": "20",
+        "warder_finish_bolt_impacts": "18",
+        "warder_finish_bolt_hits": "17",
+        "warder_finish_bolt_outstanding": "2",
+        "warder_finish_casters": "17",
+        "warder_finish_healers": "1",
+        "warder_finish_heals": "4",
+        "warder_finish_slams": "1",
+        "warder_finish_slam_rolls_ok": "1",
+        "warder_finish_held_threat_checks": "0",
+        "warder_finish_held_mana_checks": "0",
+        "warder_finish_no_cast_checks": "15",
+        "warder_finish_last_ready_mages": "1",
+        "warder_finish_last_ready_priests": "0",
+        "warder_finish_last_affordable_heals": "6",
+        "warder_finish_last_heal_budgets": "5"
+      }
+    ],
+    "limits": [
+      "Diagnostic test completes on an observed death. Both raid sizes lost a member after second volley. Not a Warder kill.",
+      "Selected AI decisions with supplied party roles, Unit ticks, not full Player updates or live gear."
+    ],
+    "full_feature_complete": false
+  },
+  "uk_keeper_and_drake152": {
+    "world": "native-full-world-integration-20270101T130946203195",
+    "sha256": {
+      "receipt.json": "345164aa08b63cdf8e39d0ca0db4e611dfa32d28cd09e38bcb354cf5cfa8d3e3",
+      "forge-combat.tsv": "8fd659993ef7c0045bca93e760f623774fb3447af54be41bbd6efa70bb1878ce",
+      "owned-prince.tsv": "5665abee11eb98ee88e82cbc54050f464b6b07f1844b1becb8ad450589e06a37",
+      "owned-prince-packets.tsv": "2501e61034b2cbba86c47300ed73afd5dbe2ae0bee59511a7fb4b539c1e59cea"
+    },
+    "exit_code": 137,
+    "owned_services_stopped": true,
+    "contacts": {
+      "125953": {
+        "drake-contact": 131789,
+        "drake-death": 140006,
+        "elapsed_ms": 8217
+      },
+      "1971381": {
+        "drake-contact": 134314,
+        "drake-death": 146073,
+        "elapsed_ms": 11759
+      },
+      "125949": {
+        "drake-contact": 222854,
+        "drake-death": 230559,
+        "elapsed_ms": 7705
+      },
+      "1971384": {
+        "drake-contact": 289451,
+        "drake-death": 297171,
+        "elapsed_ms": 7720
+      },
+      "1971385": {
+        "drake-contact": 364999,
+        "drake-death": 371269,
+        "elapsed_ms": 6270
+      }
+    },
+    "limits": [
+      "10 forge packs. Five hall deaths including 1971385 after a three-yard lateral move. No replan event proved for the stairs.",
+      "Stopped after 151 immobile samples over 154617 ms. Single 125948, drake-stage-unknown. Not a Prince kill."
+    ]
   }
 }

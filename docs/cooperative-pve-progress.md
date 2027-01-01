@@ -1,6 +1,16 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2027-01-01 13:21 UTC
+Frissítve 2027-01-01 13:39 UTC
+
+## Új szervereredmény és a hosszabb raidpróba
+
+Normál Utgarde Keepben 10 harc során 12 ellenfél esett el a műhelyben, köztük mindhárom Forge Master. Mind az öt bot áthaladt a lépcsőn. Az újratervezés tényleges aktiválódására nem volt külön bizonyíték. A teremben a 125953 és 125949 sárkány, valamint az 1971381, 1971384 és 1971385 kísérő halálát is rögzítette a szerver. Az utolsónál a tank és a három mágus három yarddal arrébb állt, majd a csapat 6270 ms alatt legyőzte az ellenfelet. A 125948 sárkánynál 151 egymást követő, azonos helyzetű mintát kaptunk. A sebzésbecslés hiánya miatt a próba itt véget ért. Keleseth még hátravan.
+
+A jégsírra indított AI-akció normál fokozaton 3, heroicon 5 találattal törte össze az eredeti idézett célpontot. A fogoly mindkét esetben életben maradt, a 48400 aura megszűnt. A teszt közvetlenül indította az akciót, 20 000 kezdő manával.
+
+Onyxiánál a második sortűz utáni folytatásban a 10 fős csapat 14,8 másodperc, a 25 fős 6,8 másodperc után veszített el egy tagot. A tank életben volt, az őr mindkét esetben életben maradt. A teszt a halált is rögzített eredményként fogadja el. A résztvevők felszerelése és talentjei hiányosak, a tesztben a papok csak a tankot gyógyították. A teljes karakterfrissítés hiánya a manaregenerációt és az automatikus ütéseket is érinti.
+
+A 156. fordításon 34 tesztcsoportban 1945 futás, 1904 különböző C++-teszteset teljesült. A korábbi 1898 eset mind szerepelt. A játékmeneti célokat az egyes harcok eredménye alapján értékeljük.
 
 ## Tankcsere, jégsír és a műhely első harcai
 
@@ -680,7 +690,7 @@ A [naplóelemző](../scripts/native_pve/guardian_arrival.py) a 20261230T10523853
 
 ## Következő játékmeneti cél
 
-A normál Utgarde Keep szerverpróbáján a csapat már legyőzte a három Forge Mastert és az első két sárkányt egy kísérővel. A további útvonalhoz a sárkányterem többi ellenfelénél is ellenőrizni kell a megközelítést, a harcot és az újragyülekezést. A műhelyben külön kell követni a járőrök miatti eltéréseket és a dobás nélkül induló harcokat.
+A normál Utgarde Keep szerverpróbáján a csapat már legyőzte a három Forge Mastert és az első két sárkányt három kísérővel. A további útvonalhoz a sárkányterem többi ellenfelénél is ellenőrizni kell a megközelítést, a harcot és az újragyülekezést. A műhelyben külön kell követni a járőrök miatti eltéréseket és a dobás nélkül induló harcokat.
 
 ## Következő feladatok
 

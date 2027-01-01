@@ -513,7 +513,7 @@ class WarderBoltImpact : public SpellScript
                                   targets->front().timeDelay, GameTime::GetGameTimeMS().count()});
             return;
         }
-        if (!caster || !target || Impacts.size() >= 4)
+        if (!caster || !target || Impacts.size() >= 32)
             return;
         auto& ledger = target->GetThreatMgr();
         auto* victim = ledger.GetLastVictim();
@@ -848,7 +848,7 @@ public:
                 WarderSlams.push_back({spell->GetCaster()->GetGUID(), hit.targetGUID, hit.missCondition, hit.timeDelay,
                                        hit.processed, spell->IsTriggered()});
         if (spell && spell->GetSpellInfo()->Id == 42842 && spell->GetCaster() &&
-            spell->GetCaster()->GetMapId() == 249 && WarderBolts.size() < 4)
+            spell->GetCaster()->GetMapId() == 249 && WarderBolts.size() < 32)
         {
             for (auto const& hit : *spell->GetUniqueTargetInfo())
                 WarderBolts.push_back({spell->GetCaster()->GetGUID(), hit.targetGUID, hit.missCondition, hit.timeDelay,
@@ -2809,6 +2809,43 @@ protected:
         return WarderOwnedAssist() && std::getenv("PLAYERBOTS_NATIVE_WARDER_NONCOMBAT");
     }
 
+    void AcquireWarderTrialOwner(PveOwnedRunFrame& owner)
+    {
+        owner.Control = {42, GeneratePveId(), GeneratePveId(), 1, 1};
+        owner.DatabaseRevision = 45;
+        owner.Group = _supportGroup->GetGUID().GetRawValue();
+        owner.ProfileId = _map->GetId();
+        owner.ProfileVersion = 1;
+        owner.Instance = _map->GetInstanceId();
+        owner.Difficulty = static_cast<std::uint8_t>(_map->GetDifficulty());
+        owner.State = PveRunState::Running;
+        owner.RunAuthority = std::make_shared<std::atomic<bool>>(true);
+        owner.Policy = std::make_shared<std::atomic<bool>>(true);
+        auto roster = GroupRosterStore::Instance().Snapshot(owner.Group, MonotonicNow());
+        ASSERT_TRUE(roster);
+        owner.GroupAuthority = roster->Authority;
+        std::vector<std::uint64_t> guids;
+        std::vector<PveClaimedControl> controls;
+        for (auto* p : _supportPlayers)
+        {
+            auto* peer = sPlayerbotsMgr.GetLifecycleAI(p);
+            ASSERT_TRUE(peer && !peer->GetMaster());
+            SupportExecutionPolicy::Refresh(*peer);
+            auto actor = CapturePveActor(p, peer);
+            ASSERT_TRUE(actor.IsValid() && !actor.Human);
+            auto& state = peer->GetSupportState();
+            auto role = p->getClass() == CLASS_WARRIOR ? Role::Tank
+                        : p->getClass() == CLASS_PRIEST ? Role::Healer
+                                                        : Role::Damage;
+            owner.Members.push_back(
+                {actor, role, state.ControlEpoch(), state.CaptureControlAuthority(), p->GetSubGroup()});
+            guids.push_back(actor.Guid);
+            controls.push_back(
+                {actor.Guid, actor.SessionEpoch, actor.AiEpoch, state.ControlEpoch(), state.CaptureControlAuthority()});
+        }
+        ASSERT_TRUE(SharedPveActorClaims()->Acquire(owner.Control, guids, controls));
+    }
+
     void ProbeOwnedWarderAssist(PlayerbotAI& ai, Creature& enemy, bool permitted, bool dispatch)
     {
         auto* mage = ai.GetBot();
@@ -2848,39 +2885,7 @@ protected:
         // Like CheckNativeOwnedPartyDefense, supply the owner only at the decision point.
         // No scheduling, profile activation, automatic pull or durable run is implied.
         PveOwnedRunFrame owner;
-        owner.Control = {42, GeneratePveId(), GeneratePveId(), 1, 1};
-        owner.DatabaseRevision = 45;
-        owner.Group = _supportGroup->GetGUID().GetRawValue();
-        owner.ProfileId = _map->GetId();
-        owner.ProfileVersion = 1;
-        owner.Instance = _map->GetInstanceId();
-        owner.Difficulty = static_cast<std::uint8_t>(_map->GetDifficulty());
-        owner.State = PveRunState::Running;
-        owner.RunAuthority = std::make_shared<std::atomic<bool>>(true);
-        owner.Policy = std::make_shared<std::atomic<bool>>(true);
-        auto roster = GroupRosterStore::Instance().Snapshot(owner.Group, MonotonicNow());
-        ASSERT_TRUE(roster);
-        owner.GroupAuthority = roster->Authority;
-        std::vector<std::uint64_t> guids;
-        std::vector<PveClaimedControl> controls;
-        for (auto* p : _supportPlayers)
-        {
-            auto* peer = sPlayerbotsMgr.GetLifecycleAI(p);
-            ASSERT_TRUE(peer && !peer->GetMaster());
-            SupportExecutionPolicy::Refresh(*peer);
-            auto actor = CapturePveActor(p, peer);
-            ASSERT_TRUE(actor.IsValid() && !actor.Human);
-            auto& state = peer->GetSupportState();
-            auto role = p->getClass() == CLASS_WARRIOR ? Role::Tank
-                        : p->getClass() == CLASS_PRIEST ? Role::Healer
-                                                        : Role::Damage;
-            owner.Members.push_back(
-                {actor, role, state.ControlEpoch(), state.CaptureControlAuthority(), p->GetSubGroup()});
-            guids.push_back(actor.Guid);
-            controls.push_back(
-                {actor.Guid, actor.SessionEpoch, actor.AiEpoch, state.ControlEpoch(), state.CaptureControlAuthority()});
-        }
-        ASSERT_TRUE(SharedPveActorClaims()->Acquire(owner.Control, guids, controls));
+        ASSERT_NO_FATAL_FAILURE(AcquireWarderTrialOwner(owner));
         struct Cleanup
         {
             PveControlFence Control;
@@ -3735,6 +3740,311 @@ protected:
 
     bool _warderSecondCycle = false;
 
+    // Continue the same 12550 SmartAI encounter after both opening volleys. No new pull,
+    // target assignment, cooldown reset, forced hit, health adjustment or resource refill.
+    // The inherited clock drives Unit::Update and Creature::Update, not a full Player::Update.
+    void ContinueOriginalWarder(NativeUkPopulation& scene, Creature& enemy, std::function<void()> const& advance)
+    {
+        ASSERT_TRUE(WarderNonCombat());
+        ASSERT_EQ(enemy.GetSpawnId(), 12550u);
+        ASSERT_EQ(enemy.GetEntry(), 12129u);
+        ASSERT_TRUE(enemy.IsAlive() && enemy.IsInCombat());
+        ASSERT_EQ(_supportPlayers.size(), _supportAis.size());
+        auto* tank = _supportPlayers.front();
+        auto const target = enemy.GetGUID();
+        auto const initial = enemy.GetHealth();
+        auto& ledger = enemy.GetThreatMgr();
+        auto const* bolt = sSpellMgr->GetSpellInfo(42842);
+        auto const* flash = sSpellMgr->GetSpellInfo(48071);
+        ASSERT_TRUE(bolt && flash);
+        // Same engine iteration allowance as ObserveWarderDecision in the opening.
+        struct RestoreIterations
+        {
+            uint32 Saved = sPlayerbotAIConfig.IterationsPerTick;
+            ~RestoreIterations() { sPlayerbotAIConfig.IterationsPerTick = Saved; }
+        } restore;
+        sPlayerbotAIConfig.IterationsPerTick = 10;
+        std::vector<Player*> actors{tank};
+        for (auto role : {CLASS_PRIEST, CLASS_MAGE})
+            for (auto* p : _supportPlayers)
+            {
+                if (p->getClass() != role)
+                    continue;
+                auto* ai = sPlayerbotsMgr.GetLifecycleAI(p);
+                ASSERT_TRUE(ai && !ai->GetMaster());
+                if (role == CLASS_PRIEST && p != _supportPlayers[3] && p != _supportPlayers[4])
+                {
+                    // The handoff control above supplies only two priests. Give the other
+                    // assigned priests exactly that same fixture spell and healing strategy.
+                    auto const mana = p->GetPower(POWER_MANA);
+                    auto const health = p->GetHealth();
+                    if (!p->HasActiveSpell(48071))
+                    {
+                        ASSERT_TRUE(p->addSpell(48071, SPEC_MASK_ALL, true));
+                    }
+                    ai->ClearStrategies(BOT_STATE_COMBAT);
+                    ai->ChangeStrategy("+disc,+group support", BOT_STATE_COMBAT);
+                    ai->ChangeStrategy("+group support", BOT_STATE_NON_COMBAT);
+                    ASSERT_EQ(mana, p->GetPower(POWER_MANA));
+                    ASSERT_EQ(health, p->GetHealth());
+                }
+                actors.push_back(p);
+            }
+        ASSERT_EQ(actors.size() + 1, _supportPlayers.size());  // The off-tank remains a reserved member.
+        auto manaPool = [&](uint8 role)
+        {
+            uint32 total = 0;
+            for (auto* p : actors)
+                if (p->getClass() == role)
+                    total += p->GetPower(POWER_MANA);
+            return total;
+        };
+        RecordProperty("warder_finish_start_hp", static_cast<int>(initial));
+        RecordProperty("warder_finish_healer_start_mana", static_cast<int>(manaPool(CLASS_PRIEST)));
+        RecordProperty("warder_finish_mage_start_mana", static_cast<int>(manaPool(CLASS_MAGE)));
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        GroupSupportMgr::Instance().UpdateMap(_map.get());
+        for (auto const& ai : _supportAis)
+        {
+            ASSERT_TRUE(GroupSupportMgr::Instance().Bind(*ai));
+            ASSERT_TRUE(ai->AllowActivity(ALL_ACTIVITY, true));
+        }
+        PveOwnedRunFrame owner;
+        ASSERT_NO_FATAL_FAILURE(AcquireWarderTrialOwner(owner));
+        struct ReleaseRun
+        {
+            PveControlFence Control;
+            ~ReleaseRun()
+            {
+                PveRunOwnershipStore::Instance().Remove(Control);
+                SharedPveActorClaims()->Release(Control);
+            }
+        } release{owner.Control};
+        auto& store = PveRunOwnershipStore::Instance();
+        auto& launches = NativeEncounterCastHook::WarderBolts;
+        auto& slams = NativeEncounterCastHook::WarderSlams;
+        auto& heals = NativeEncounterCastHook::WarderHeals;
+        auto& impacts = WarderBoltImpact::Impacts;
+        auto clearBatch = [&]
+        {
+            launches.clear();
+            slams.clear();
+            heals.clear();
+            impacts.clear();
+        };
+        clearBatch();
+        NativeEncounterCastHook::WarderBoltPrepares = 0;
+        unsigned elapsed = 0, progress = 0, decisions = 0, assists = 0, starts = 0, landed = 0, hits = 0;
+        unsigned slamsCast = 0, slamsHit = 0, healsCast = 0, closed = 0, noMana = 0, noDecision = 0;
+        unsigned mageReady = 0, priestReady = 0, affordableHeals = 0, threatHeals = 0;
+        auto minTank = tank->GetHealth();
+        auto lastHealth = initial;
+        std::set<ObjectGuid> casters, healers;
+        std::map<ObjectGuid, SpellMissInfo> pending;
+        std::string result, lastAction;
+        auto stop = [&]() -> std::string
+        {
+            for (auto const& unit : scene.Creatures)
+                if (unit.get() != &enemy && (unit->IsInCombat() || unit->IsEngaged()))
+                    return "additional-pull";
+            for (auto* p : _supportPlayers)
+            {
+                if (!p->IsAlive())
+                    return p == tank ? "tank-dead" : "member-dead";
+                if (p->FindMap() != enemy.FindMap() || p->IsBeingTeleported())
+                    return "member-left";
+            }
+            if (!enemy.IsAlive())
+                return "killed";
+            if (enemy.IsEvadingAttacks() || !enemy.IsInCombatWith(tank))
+                return "lost-contact";
+            if (enemy.GetVictim() != tank || ledger.GetLastVictim() != tank)
+                return "lost-tank";
+            if (elapsed - progress >= 30000)
+                return "no-damage-30s";
+            if (elapsed >= 1200000)
+                return "time-limit";
+            return {};
+        };
+        // A 250 ms decision cadence matches the second-cycle healer checks. Native
+        // readiness gates wake an actor but only PlayerbotAI::DoNextAction chooses a winner.
+        auto decide = [&]
+        {
+            auto now = MonotonicNow();
+            ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), now));
+            owner.PublishedAt = now;
+            owner.LeaseDeadline = now + 35000;
+            ASSERT_TRUE(store.Publish(owner, now));
+            GroupSupportMgr::Instance().UpdateMap(_map.get());
+            for (auto const& ai : _supportAis)
+            {
+                ASSERT_TRUE(GroupSupportMgr::Instance().Bind(*ai));
+                ASSERT_TRUE(IsPveRunWaiting(*ai));
+            }
+            mageReady = priestReady = affordableHeals = threatHeals = 0;
+            for (auto* p : actors)
+            {
+                if (!enemy.IsAlive())
+                    break;
+                auto* ai = sPlayerbotsMgr.GetLifecycleAI(p);
+                ASSERT_TRUE(ai);
+                auto* context = ai->GetAiObjectContext();
+                bool const mage = p->getClass() == CLASS_MAGE;
+                bool const priest = p->getClass() == CLASS_PRIEST;
+                if (priest)
+                {
+                    auto mana = ForecastSupportPower(*p, *flash);
+                    affordableHeals += mana && mana->IsAffordable();
+                    threatHeals += HasWarderHealBudget(*p, *tank, enemy);
+                }
+                if (p->IsNonMeleeSpellCast(true, false, false, false, false))
+                    continue;
+                if (mage)
+                {
+                    auto mana = ForecastSupportPower(*p, *bolt);
+                    if (!mana || !mana->IsAffordable())
+                    {
+                        ++noMana;
+                        continue;
+                    }
+                    if (!HasWarderBoltBudget(*p, enemy, 42842))
+                    {
+                        ++closed;
+                        continue;
+                    }
+                }
+                auto* trigger = context->GetTrigger(mage ? "warder frostbolt"
+                                                   : priest ? "warder tank heal" : "warder shield slam");
+                ASSERT_TRUE(trigger);
+                if (!trigger->IsActive())
+                    continue;
+                mageReady += mage;
+                priestReady += priest;
+                auto const state = ai->GetState();
+                ++decisions;
+                ai->DoNextAction(false);
+                auto* current = context->GetValue<Unit*>("current target")->Get();
+                ASSERT_TRUE(!current || current == &enemy || (priest && current == tank));
+                if (mage && state == BOT_STATE_NON_COMBAT && ai->GetState() == BOT_STATE_COMBAT && current == &enemy)
+                    ++assists;
+                lastAction = ai->GetCurrentEngine()->GetLastAction();
+                auto* cast = p->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+                if (!cast && p != tank)
+                    ++noDecision;
+                if (cast && (mage || priest))
+                {
+                    ASSERT_FALSE(cast->IsTriggered());
+                    ASSERT_EQ(cast->GetSpellInfo()->Id, mage ? 42842u : 48071u);
+                    ASSERT_EQ(cast->m_targets.GetUnitTargetGUID(), mage ? target : tank->GetGUID());
+                }
+            }
+        };
+        auto drain = [&]
+        {
+            ASSERT_LT(launches.size(), 32u);
+            ASSERT_LT(impacts.size(), 32u);
+            ASSERT_LT(slams.size(), 4u);
+            ASSERT_LT(heals.size(), 4u);
+            for (auto const& cast : launches)
+            {
+                ASSERT_FALSE(cast.Triggered);
+                ASSERT_EQ(cast.Recipient, target);
+                ASSERT_GT(cast.Delay, 0u);
+                ASSERT_TRUE(pending.emplace(cast.Caster, cast.Roll).second);
+                ++starts;
+            }
+            for (auto const& hit : impacts)
+            {
+                ASSERT_EQ(hit.Target, target);
+                auto launch = pending.find(hit.Caster);
+                ASSERT_NE(launch, pending.end());
+                ASSERT_EQ(hit.Roll, launch->second);
+                pending.erase(launch);
+                ++landed;
+                hits += hit.Roll == SPELL_MISS_NONE;
+                casters.insert(hit.Caster);
+            }
+            for (auto const& cast : heals)
+            {
+                ASSERT_FALSE(cast.Triggered);
+                ASSERT_EQ(cast.Recipient, tank->GetGUID());
+                ASSERT_EQ(cast.Roll, SPELL_MISS_NONE);
+                healers.insert(cast.Caster);
+                ++healsCast;
+            }
+            for (auto const& cast : slams)
+            {
+                ASSERT_FALSE(cast.Triggered);
+                ASSERT_EQ(cast.Caster, tank->GetGUID());
+                ASSERT_EQ(cast.Recipient, target);
+                ++slamsCast;
+                slamsHit += cast.Roll == SPELL_MISS_NONE;
+            }
+            ASSERT_LE(landed, starts);
+            clearBatch();
+        };
+        for (;;)
+        {
+            result = stop();
+            if (!result.empty())
+                break;
+            if (elapsed % 250 == 0)
+            {
+                ASSERT_NO_FATAL_FAILURE(decide());
+            }
+            if (enemy.IsAlive())
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(25));
+                advance();
+                elapsed += 25;
+            }
+            ASSERT_NO_FATAL_FAILURE(drain());
+            minTank = std::min(minTank, tank->GetHealth());
+            if (enemy.GetHealth() < lastHealth)
+                progress = elapsed;
+            lastHealth = enemy.GetHealth();
+        }
+        ASSERT_EQ(enemy.GetGUID(), target);
+        ASSERT_EQ(enemy.GetSpawnId(), 12550u);
+        ASSERT_EQ(starts, landed + pending.size());
+        if (result == "killed")
+        {
+            ASSERT_FALSE(enemy.IsAlive());
+            ASSERT_EQ(enemy.GetHealth(), 0u);
+            ASSERT_GT(starts, 0u);
+            ASSERT_GT(hits, 0u);
+            ASSERT_GT(slamsCast, 0u);
+        }
+        RecordProperty("warder_finish_result", result);
+        RecordProperty("warder_finish_ms", static_cast<int>(elapsed));
+        RecordProperty("warder_finish_hp", static_cast<int>(enemy.GetHealth()));
+        RecordProperty("warder_finish_tank_min", static_cast<int>(minTank));
+        RecordProperty("warder_finish_tank_hp", static_cast<int>(tank->GetHealth()));
+        RecordProperty("warder_finish_rage", static_cast<int>(tank->GetPower(POWER_RAGE)));
+        RecordProperty("warder_finish_healer_end_mana", static_cast<int>(manaPool(CLASS_PRIEST)));
+        RecordProperty("warder_finish_mage_end_mana", static_cast<int>(manaPool(CLASS_MAGE)));
+        RecordProperty("warder_finish_last_action", lastAction);
+        RecordProperty("warder_finish_decisions", static_cast<int>(decisions));
+        RecordProperty("warder_finish_assists", static_cast<int>(assists));
+        RecordProperty("warder_finish_bolt_prepares", static_cast<int>(NativeEncounterCastHook::WarderBoltPrepares));
+        RecordProperty("warder_finish_bolt_launches", static_cast<int>(starts));
+        RecordProperty("warder_finish_bolt_impacts", static_cast<int>(landed));
+        RecordProperty("warder_finish_bolt_hits", static_cast<int>(hits));
+        RecordProperty("warder_finish_bolt_outstanding", static_cast<int>(pending.size()));
+        RecordProperty("warder_finish_casters", static_cast<int>(casters.size()));
+        RecordProperty("warder_finish_healers", static_cast<int>(healers.size()));
+        RecordProperty("warder_finish_heals", static_cast<int>(healsCast));
+        RecordProperty("warder_finish_slams", static_cast<int>(slamsCast));
+        RecordProperty("warder_finish_slam_rolls_ok", static_cast<int>(slamsHit));
+        RecordProperty("warder_finish_held_threat_checks", static_cast<int>(closed));
+        RecordProperty("warder_finish_held_mana_checks", static_cast<int>(noMana));
+        RecordProperty("warder_finish_no_cast_checks", static_cast<int>(noDecision));
+        RecordProperty("warder_finish_last_ready_mages", static_cast<int>(mageReady));
+        RecordProperty("warder_finish_last_ready_priests", static_cast<int>(priestReady));
+        RecordProperty("warder_finish_last_affordable_heals", static_cast<int>(affordableHeals));
+        RecordProperty("warder_finish_last_heal_budgets", static_cast<int>(threatHeals));
+    }
+
     void CheckWarderSecondCycle(NativeUkPopulation& scene, Creature& enemy, std::function<void()> const& advance)
     {
         ASSERT_TRUE(_warderHealTrial);
@@ -3758,6 +4068,8 @@ protected:
             // A missed or under-budget first slam is a hold, never evidence of a second cycle.
             ASSERT_FALSE(HasWarderBoltBudget(*original, enemy, bolt->Id));
             RecordProperty("warder_cycle_result", "opening-held");
+            if (std::getenv("PLAYERBOTS_NATIVE_WARDER_FINISH"))
+                RecordProperty("warder_finish_result", "opening-held");
             return;
         }
         ASSERT_EQ(launches.size(), 1u);
@@ -4008,6 +4320,10 @@ protected:
         RecordProperty("warder_cycle_volley_loss", static_cast<int>(volleyHealth - enemy.GetHealth()));
         RecordProperty("warder_cycle_hp_end", static_cast<int>(enemy.GetHealth()));
         RecordProperty("warder_cycle_result", "second-volley");
+        if (std::getenv("PLAYERBOTS_NATIVE_WARDER_FINISH"))
+        {
+            ASSERT_NO_FATAL_FAILURE(ContinueOriginalWarder(scene, enemy, advance));
+        }
     }
 
     void CheckWarderRaidBolt(Creature& enemy, std::function<void()> const& advance)
@@ -7521,8 +7837,137 @@ protected:
         EXPECT_FALSE(action.Execute(Event()));
     }
 
+    // boss_keleseth.cpp: the first tick of 42672 summons 23965 via 42714.
+    // Only the native tomb's JustDied releases its 48400 prisoner in this probe.
+    // Supply the owner and mage build, never a hit, damage, release or readiness result.
+    void CheckOwnedTombBolt(Player& mage, Player& prisoner, Creature& tomb, PlayerbotAI& ai,
+                            PveOwnedRunFrame& owner)
+    {
+        struct RestoreConfig
+        {
+            float Sight = sPlayerbotAIConfig.SightDistance;
+            float Medium = sPlayerbotAIConfig.MediumHealth;
+            ~RestoreConfig()
+            {
+                sPlayerbotAIConfig.SightDistance = Sight;
+                sPlayerbotAIConfig.MediumHealth = Medium;
+            }
+        } restore;
+        sPlayerbotAIConfig.SightDistance = 60.0f;
+        sPlayerbotAIConfig.MediumHealth = 65.0f;
+        constexpr uint32 spell = 42842;
+        auto const* info = sSpellMgr->GetSpellInfo(spell);
+        ASSERT_TRUE(info && info->GetFirstRankSpell() && info->GetFirstRankSpell()->Id == 116);
+        auto* action = ai.GetAiObjectContext()->GetAction("uk tomb frostbolt");
+        ASSERT_TRUE(dynamic_cast<UkTombBoltAction*>(action));
+        ASSERT_EQ(action->GetSupportSpellId(), spell);
+        ASSERT_EQ(mage.getClass(), CLASS_MAGE);
+        ASSERT_EQ(mage.GetVictim(), &tomb);
+        ASSERT_EQ(mage.GetTarget(), tomb.GetGUID());
+        ASSERT_TRUE(prisoner.HasAura(SPELL_FROST_TOMB, tomb.GetGUID()));
+        ASSERT_TRUE(tomb.IsAlive());
+        ASSERT_EQ(tomb.GetHealth(), tomb.GetMaxHealth());
+        uint32 const initial = tomb.GetHealth();
+        auto const mana = mage.GetPower(POWER_MANA);
+        ASSERT_GT(initial, 0u);
+        ASSERT_EQ(action->GetTarget(), &tomb) << "attackers=" << mage.getAttackers().size()
+                                             << ",hp=" << mage.GetHealthPct() << ",stopped=" << mage.IsStopped();
+        // A stale selection and a missing party member must both veto this exact action.
+        mage.SetSelection(prisoner.GetGUID());
+        EXPECT_FALSE(action->isUseful());
+        EXPECT_FALSE(action->Execute(Event{}));
+        mage.SetSelection(tomb.GetGUID());
+        auto* absent = _supportPlayers.back();
+        absent->GetMapRef().unlink();
+        EXPECT_FALSE(SupportExecutionPolicy::AllowAction(ai, *action));
+        EXPECT_FALSE(action->Execute(Event{}));
+        absent->GetMapRef().link(_map.get(), absent);
+        ASSERT_FALSE(mage.GetCurrentSpell(CURRENT_GENERIC_SPELL));
+        ASSERT_EQ(mage.GetPower(POWER_MANA), mana);
+        ASSERT_EQ(tomb.GetHealth(), initial);
+
+        // Advance only spell/event queues. Keep the real global cooldown and
+        // refresh the same supplied owner/roster without changing their authority.
+        unsigned casts = 0, hits = 0, elapsed = 0;
+        auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(24);
+        while (tomb.IsAlive() && casts < 8)
+        {
+            GameTime::UpdateGameTimers();
+            while (mage.GetSpellHistory()->HasGlobalCooldown(info) && std::chrono::steady_clock::now() < deadline)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                GameTime::UpdateGameTimers();
+            }
+            ASSERT_TRUE(std::chrono::steady_clock::now() < deadline);
+            ASSERT_TRUE(PublishWorldGroupRoster(mage.GetGroup(), MonotonicNow()));
+            auto roster = GroupRosterStore::Instance().Snapshot(owner.Group, MonotonicNow());
+            ASSERT_TRUE(roster && roster->Authority == owner.GroupAuthority);
+            owner.PublishedAt = MonotonicNow();
+            ASSERT_TRUE(PveRunOwnershipStore::Instance().Publish(owner, owner.PublishedAt));
+            ASSERT_TRUE(prisoner.HasAura(SPELL_FROST_TOMB, tomb.GetGUID()));
+            ASSERT_EQ(action->GetTarget(), &tomb) << "cast=" << casts << ",attackers=" << mage.getAttackers().size();
+            ASSERT_TRUE(SupportExecutionPolicy::AllowAction(ai, *action));
+            ASSERT_TRUE(SupportExecutionPolicy::AllowSpell(ai, spell, &tomb));
+            ASSERT_TRUE(action->isPossible()) << "cast=" << casts << ",can=" << ai.CanCastSpell(spell, &tomb)
+                                              << ",immune=" << tomb.IsImmunedToDamage(&mage, info)
+                                              << ",gcd=" << mage.GetSpellHistory()->HasGlobalCooldown(info);
+            auto const before = tomb.GetHealth();
+            auto const power = mage.GetPower(POWER_MANA);
+            ASSERT_EQ(ai.GetCurrentEngine()->ExecuteAction("uk tomb frostbolt"), ACTION_RESULT_OK);
+            auto* cast = mage.GetCurrentSpell(CURRENT_GENERIC_SPELL);
+            ASSERT_TRUE(cast);
+            ASSERT_EQ(cast->GetSpellInfo()->Id, spell);
+            ASSERT_EQ(cast->m_targets.GetUnitTargetGUID(), tomb.GetGUID());
+            ASSERT_EQ(cast->getState(), SPELL_STATE_PREPARING);
+            ASSERT_GT(cast->GetCastTimeRemaining(), 0);
+            ASSERT_FALSE(action->isUseful());
+            ++casts;
+            // Do not advance the prisoner or the tomb after lethal impact.
+            // Observe the synchronous release before any later despawn or expiration.
+            bool released = false;
+            for (unsigned tick = 0; tick < 180 && tomb.IsAlive(); ++tick)
+            {
+                elapsed += 25;
+                mage.m_Events.Update(25);
+                NativeSupportSpellTick::Update(mage, 25);
+                if (!tomb.IsAlive())
+                {
+                    released = !prisoner.HasAura(SPELL_FROST_TOMB, tomb.GetGUID());
+                    break;
+                }
+                tomb.m_Events.Update(25);
+                NativeSupportSpellTick::Update(tomb, 25);
+                prisoner.m_Events.Update(25);
+                NativeSupportSpellTick::Update(prisoner, 25);
+                ASSERT_TRUE(tomb.IsAlive() && prisoner.HasAura(SPELL_FROST_TOMB, tomb.GetGUID()));
+                if (!mage.GetCurrentSpell(CURRENT_GENERIC_SPELL) && tomb.GetHealth() < before)
+                    break;
+            }
+            ASSERT_FALSE(mage.GetCurrentSpell(CURRENT_GENERIC_SPELL));
+            ASSERT_LT(mage.GetPower(POWER_MANA), power);
+            ASSERT_LE(tomb.GetHealth(), before);
+            hits += tomb.GetHealth() < before;
+            if (!tomb.IsAlive())
+                ASSERT_TRUE(released);
+        }
+        RecordProperty("native_tomb_start_hp", int(initial));
+        RecordProperty("native_tomb_spell_ticks_ms", int(elapsed));
+        RecordProperty("native_tomb_casts", int(casts));
+        RecordProperty("native_tomb_damaging_hits", int(hits));
+        RecordProperty("native_tomb_mana_spent", int(mana - mage.GetPower(POWER_MANA)));
+        ASSERT_GT(hits, 0u);
+        ASSERT_FALSE(tomb.IsAlive()) << "remaining=" << tomb.GetHealth() << ",casts=" << casts;
+        ASSERT_EQ(tomb.GetHealth(), 0u);
+        ASSERT_FALSE(prisoner.HasAura(SPELL_FROST_TOMB));
+        ASSERT_TRUE(prisoner.IsAlive());
+        EXPECT_FALSE(SelectUtgardeKeepRescueTarget(&ai));
+        EXPECT_FALSE(action->isUseful());
+        EXPECT_FALSE(action->Execute(Event{}));
+        RecordProperty("native_tomb_released_by_ai_bolt", 1);
+    }
+
     void CheckNativeOwnedPartyDefense(Player* responder, Player* tank, Creature* enemy, PlayerbotAI* ai,
-                                      Creature* tomb = nullptr)
+                                      Creature* tomb = nullptr, bool tombBolt = false)
     {
         ASSERT_TRUE(responder && tank && enemy && ai);
         auto raid = _map->IsRaid();
@@ -7617,6 +8062,11 @@ protected:
             ASSERT_EQ(ai->GetCurrentEngine()->ExecuteAction("attack frost tomb"), ACTION_RESULT_OK);
             EXPECT_EQ(responder->GetVictim(), tomb);
             EXPECT_EQ(ai->GetAiObjectContext()->GetValue<Unit*>("current target")->Get(), tomb);
+            if (tombBolt)
+            {
+                ASSERT_NO_FATAL_FAILURE(CheckOwnedTombBolt(*responder, *tank, *tomb, *ai, owner));
+                return;
+            }
             EXPECT_TRUE(tank->HasAura(SPELL_FROST_TOMB, tomb->GetGUID()));
             policy->store(false);
             EXPECT_FALSE(SupportExecutionPolicy::AllowAction(*ai, *rescue));
@@ -16611,7 +17061,8 @@ protected:
     }
 
     void CheckUkNativeGoalsAndCombat(std::uint8_t difficulty, std::uint32_t physicalSpell = 0, bool rescueTomb = false,
-                                     PartyRecoveryProbe recovery = PartyRecoveryProbe::None, bool ingvarHazards = false)
+                                     PartyRecoveryProbe recovery = PartyRecoveryProbe::None, bool ingvarHazards = false,
+                                     bool tombBolt = false)
     {
         struct PhysicalScene
         {
@@ -16761,10 +17212,15 @@ protected:
         _player->RemoveFromWorld();
         _player->ResetMap();
         _player->SetMap(_map.get());
+        if (tombBolt)
+        {
+            ASSERT_TRUE(rescueTomb && recovery == PartyRecoveryProbe::OwnedTomb);
+            _player->SetRaceForTest(RACE_HUMAN);
+        }
         _player->SetByteValue(UNIT_FIELD_BYTES_0, 1,
                               recovery == PartyRecoveryProbe::SkeletonPickup
                                   ? CLASS_DEATH_KNIGHT
-                                  : (rescueTomb ? CLASS_PRIEST : CLASS_MAGE));
+                                  : (rescueTomb && !tombBolt ? CLASS_PRIEST : CLASS_MAGE));
         if (recovery == PartyRecoveryProbe::SkeletonPickup)
             _player->InitRunes();  // AtExitCombat resets DK rune grace periods.
         _player->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
@@ -16942,7 +17398,23 @@ protected:
                 _supportGroup->SetLfgRoles(_player->GetGUID(), lfg::PLAYER_ROLE_DAMAGE);
                 _supportGroup->SetLfgRoles(prisoner->GetGUID(), lfg::PLAYER_ROLE_TANK);
                 _supportGroup->SetLfgRoles(_supportPlayers[2]->GetGUID(), lfg::PLAYER_ROLE_HEALER);
-                ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedPartyDefense(_player, prisoner, keleseth, ai, tomb));
+                if (tombBolt)
+                {
+                    _player->setPowerType(POWER_MANA);
+                    _player->SetCreateMana(3268);
+                    _player->SetMaxPower(POWER_MANA, 20000);
+                    _player->SetPower(POWER_MANA, 20000);
+                    _player->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+                    ASSERT_TRUE(_player->addSpell(42842, SPEC_MASK_ALL, true));
+                    ASSERT_TRUE(_player->HasActiveSpell(42842));
+                    // A real ranged cast. Keep the existing prisoner and the native summon in place.
+                    _player->Relocate(tomb->GetPositionX() - 8.0f, tomb->GetPositionY(), tomb->GetPositionZ(), 0.0f);
+                    _player->SetOrientation(_player->GetAngle(tomb));
+                    ASSERT_FALSE(_player->IsWithinMeleeRange(tomb));
+                    ASSERT_TRUE(_player->IsWithinLOSInMap(tomb));
+                }
+                ASSERT_NO_FATAL_FAILURE(
+                    CheckNativeOwnedPartyDefense(_player, prisoner, keleseth, ai, tomb, tombBolt));
                 return;
             }
             if (_supportPlayers.size() == 2)
@@ -22767,6 +23239,22 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicOwnedUkRescueRequiresTheExact
 {
     ASSERT_NO_FATAL_FAILURE(
         CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true, PartyRecoveryProbe::OwnedTomb));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeNormalOwnedUkFrostboltBreaksPartyTomb)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_UK_TOMB_BOLT_TEST"))
+        GTEST_SKIP() << "Requires original Frostbolt rank chain";
+    ASSERT_NO_FATAL_FAILURE(
+        CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_NORMAL, 0, true, PartyRecoveryProbe::OwnedTomb, false, true));
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeHeroicOwnedUkFrostboltBreaksPartyTomb)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_UK_TOMB_BOLT_TEST"))
+        GTEST_SKIP() << "Requires original Frostbolt rank chain";
+    ASSERT_NO_FATAL_FAILURE(
+        CheckUkNativeGoalsAndCombat(DUNGEON_DIFFICULTY_HEROIC, 0, true, PartyRecoveryProbe::OwnedTomb, false, true));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeNormalUkDeadBotWaitsForItsActualPartyWithoutFactoryResurrection)
