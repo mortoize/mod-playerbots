@@ -8852,6 +8852,22 @@ protected:
         auto* adjacentDrake = scene.Find(125950);
         auto* adjacentHandler = scene.Find(1971382);
         ASSERT_TRUE(flank && unrelated && adjacentDrake && adjacentHandler);
+        // Original second drake and the observed tank position after the first pair in World120.
+        // Query the actual VMAP and MMAP. The fixture does not establish full-world clearance.
+        {
+            Point const tank{342.189f, 166.336f, 30.78f};
+            Point const next{unrelated->GetPositionX(), unrelated->GetPositionY(), unrelated->GetPositionZ()};
+            auto rear = PveUkDrakeRearPoint(tank, next, 2);
+            ASSERT_TRUE(rear);
+            _player->Relocate(tank[0], tank[1], tank[2], 0);
+            PveGroundPathDiagnostic approach, retreat;
+            auto in = ObservePveGroundPath(*_player, next, &approach);
+            auto out = ObservePveGroundPath(*_player, *rear, &retreat);
+            RecordProperty(key + "_second_los", int(_player->IsWithinLOSInMap(unrelated)));
+            RecordProperty(key + "_second_approach", in ? std::to_string(in->Length) : std::string(approach.Reason));
+            RecordProperty(key + "_second_rear", out ? std::to_string(out->Length) : std::string(retreat.Reason));
+            _player->Relocate(savedLaunch);
+        }
         EXPECT_FALSE(IsPveUkIdleHallSource(*_player, *unrelated));
         EXPECT_TRUE(IsPveUkIdleHallSource(*_player, *adjacentDrake));
         EXPECT_TRUE(IsPveUkIdleHallSource(*_player, *adjacentHandler));
@@ -10384,6 +10400,7 @@ protected:
                 EXPECT_EQ(window->FireStageWithCritical, 0u);
                 _player->Relocate(home.GetPositionX() + 1.0f, home.GetPositionY(), home.GetPositionZ(), 0.0f);
                 current->EngageWithTarget(_player);
+                EXPECT_FALSE(ObservePveUkForgeTankWindow(single, *_player, 1, 10000));
                 ASSERT_EQ(_instance->GetData(100 + i), goals[i].ActiveMask);
                 EXPECT_FALSE(observe());
                 // Supply the killing hit; the original master and instance handle mask and respawn.
@@ -18497,23 +18514,22 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkOnlyNormalSmithsIgnorePureFearWar
     ASSERT_TRUE(stat);
     stat->SetDuration(15000);
     auto ordinary = ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::Party);
-    auto smiths = ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalSmiths);
+    auto smiths = ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalForgeOrFirstDrakePair);
     EXPECT_EQ(ordinary.Spell, 6346u);
     EXPECT_EQ(ordinary.LifetimeMs, 150u);
     EXPECT_EQ(smiths.Spell, 47440u);
     EXPECT_EQ(smiths.LifetimeMs, 15000u);
     EXPECT_EQ(smiths.Actor, _player->GetGUID().GetRawValue());
-    EXPECT_FALSE(ObservePveUkAuraWindow(std::span{_supportPlayers}.first(4), PveUkAuraScope::NormalSmiths).LifetimeMs);
+    EXPECT_FALSE(ObservePveUkAuraWindow(std::span{_supportPlayers}.first(4), PveUkAuraScope::NormalForgeOrFirstDrakePair).LifetimeMs);
     auto* shadow = _player->AddAura(48169, _player);
     ASSERT_TRUE(shadow);
     shadow->SetDuration(750);
-    auto filtered = ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalSmiths);
+    auto filtered = ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalForgeOrFirstDrakePair);
     EXPECT_EQ(filtered.LifetimeMs, 15000u);
     EXPECT_EQ(filtered.Spell, 47440u);
-    auto pair = ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalDrakePair);
-    EXPECT_EQ(pair.Spell, 47440u);
-    EXPECT_EQ(pair.LifetimeMs, 15000u);
-    EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalSmiths).Spell, 47440u);
+    shadow->SetDuration(0);
+    EXPECT_FALSE(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalForgeOrFirstDrakePair).LifetimeMs);
+    shadow->SetDuration(750);
     EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::Party).Spell, 6346u);
     auto* mage = _player;
     auto originalClass = mage->getClass();
@@ -18524,15 +18540,15 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkOnlyNormalSmithsIgnorePureFearWar
     ASSERT_TRUE(barrier);
     barrier->SetDuration(100);
     EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::Party).Spell, 43039u);
-    EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalSmiths).Spell, 47440u);
-    EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalDrakePair).Spell, 47440u);
+    EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalForgeOrFirstDrakePair).Spell, 47440u);
+    EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalForgeOrFirstDrakePair).Spell, 47440u);
     mage->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_SHAMAN);
-    EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalSmiths).Spell, 43039u);
+    EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalForgeOrFirstDrakePair).Spell, 43039u);
     mage->RemoveAurasDueToSpell(43039);
     mage->SetByteValue(UNIT_FIELD_BYTES_0, 1, originalClass);
     shadow->SetDuration(0);
-    EXPECT_FALSE(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalDrakePair).LifetimeMs);
-    EXPECT_FALSE(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalSmiths).LifetimeMs);
+    EXPECT_FALSE(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalForgeOrFirstDrakePair).LifetimeMs);
+    EXPECT_FALSE(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalForgeOrFirstDrakePair).LifetimeMs);
     _player->RemoveAurasDueToSpell(48169);
     _player->RemoveAurasDueToSpell(6346);
     _player->RemoveAurasDueToSpell(47440);
@@ -18738,6 +18754,31 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHumanTideKeepsItsHealerWhileTheRemo
     ASSERT_EQ(human->CastSpell(human, 16190, false), SPELL_CAST_OK);
     auto original = human->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER];
     ASSERT_TRUE(original);
+    auto* totem = ObjectAccessor::GetCreature(*human, original);
+    auto const* pulse = sSpellMgr->GetSpellInfo(39610);
+    ASSERT_TRUE(totem && pulse);
+    auto const& effect = pulse->Effects[EFFECT_0];
+    ASSERT_EQ(effect.TargetA.GetTarget(), TARGET_UNIT_CASTER_AREA_PARTY);
+    auto const radius = effect.CalcRadius(totem) + totem->GetLeewayBonusRadius();
+    ASSERT_FLOAT_EQ(radius, 30.0f);
+    Acore::WorldObjectSpellAreaTargetCheck native(radius, totem, totem, totem, pulse, TARGET_CHECK_PARTY, nullptr);
+    auto const position = first->GetPosition();
+    auto const reach = first->GetCombatReach();
+    auto const sourceReach = totem->GetCombatReach();
+    first->SetFloatValue(UNIT_FIELD_COMBATREACH, 1.5f);
+    totem->SetFloatValue(UNIT_FIELD_COMBATREACH, 1.5f);
+    auto const edge = totem->GetPositionX() + radius + first->GetCombatReach();
+    first->Relocate(edge + 0.5f, totem->GetPositionY(), totem->GetPositionZ());
+    ASSERT_TRUE(totem->IsWithinDistInMap(first, radius));
+    EXPECT_FALSE(native(first));
+    EXPECT_EQ(ObserveExistingManaTideCoverage(*human, *first), std::optional<bool>(false));
+    first->Relocate(edge - 0.5f, totem->GetPositionY(), totem->GetPositionZ());
+    EXPECT_TRUE(native(first));
+    EXPECT_EQ(ObserveExistingManaTideCoverage(*human, *first), std::optional<bool>(true));
+    first->Relocate(position);
+    first->SetFloatValue(UNIT_FIELD_COMBATREACH, reach);
+    totem->SetFloatValue(UNIT_FIELD_COMBATREACH, sourceReach);
+    RecordProperty("native_tide_human_radius_boundary", 1);
     ASSERT_TRUE(HasExistingManaTide(*human, *first));
     ASSERT_TRUE(HasExistingManaTide(*human, *second));
     GroupSupportMgr::Instance().UpdateMap(_map.get());
@@ -18868,6 +18909,19 @@ TEST_F(PveNativeEncounterDatabaseTest, FinalNativeTideCastWaitsForItsRequiredHea
     auto* caster = ai.GetBot();
     SupportExecutionScope scope(ai.GetSupportState(), due);
     AssignedSupportCastAction cast(&ai);
+    // Place the healer inside the caster's extra reach but outside the projected totem pulse.
+    auto const reach = caster->GetCombatReach();
+    caster->SetFloatValue(UNIT_FIELD_COMBATREACH, 1.5f);
+    constexpr float TideRadius = 30.0f;
+    healer->Relocate(caster->GetPositionX(), caster->GetPositionY(),
+                     caster->GetPositionZ() + TideRadius + healer->GetCombatReach() + 0.5f);
+    ASSERT_TRUE(caster->IsWithinDistInMap(healer, TideRadius));
+    EXPECT_FALSE(cast.Execute(Event{}));
+    EXPECT_TRUE(caster->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER].IsEmpty());
+    EXPECT_EQ(caster->GetSpellHistory()->GetRemainingCooldown(sSpellMgr->GetSpellInfo(16190)), 0u);
+    EXPECT_EQ(ledger->Find(tasks.front().Token)->CastIncarnation, 0u);
+    caster->SetFloatValue(UNIT_FIELD_COMBATREACH, reach);
+    RecordProperty("native_tide_projected_radius_rejection", 1);
     healer->Relocate(100.0f, 0.0f, 0.0f);
     EXPECT_FALSE(cast.Execute(Event{}));
     healer->Relocate(0.0f, 0.0f, 0.0f);

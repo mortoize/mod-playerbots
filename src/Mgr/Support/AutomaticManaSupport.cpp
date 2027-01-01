@@ -6,6 +6,7 @@
 
 #include "AutomaticManaSupport.h"
 
+#include <algorithm>
 #include <limits>
 #include <set>
 
@@ -87,6 +88,8 @@ float TideRadius(Player& caster, SpellInfo const& outer)
     for (auto const& effect : outer.GetEffects())
         if (effect.Effect == SPELL_EFFECT_DUMMY)
         {
+            if (effect.TargetA.GetTarget() != TARGET_UNIT_CASTER_AREA_PARTY)
+                return 0.0f;
             auto value = ObserveSupportSpellRadius(caster, outer, effect.EffectIndex);
             if (!value)
                 return 0.0f;
@@ -115,7 +118,9 @@ std::optional<bool> ExistingTide(Player& owner, Player& recipient, SpellInfo con
     float radius = TideRadius(owner, outer);
     if (radius <= 0.0f)
         return std::nullopt;
-    return source->IsWithinDistInMap(&recipient, radius);
+    // Spell::SelectImplicitAreaTargets and WorldObjectSpellAreaTargetCheck add only the recipient's reach.
+    // The totem casts 39610, so the owner's movement gives no player leeway bonus.
+    return source->IsInMap(&recipient) && recipient.IsWithinDist3d(source, radius);
 }
 }  // namespace
 
@@ -178,7 +183,21 @@ bool CanReceiveManaTide(Player& caster, Player& recipient, GroupRosterSnapshot c
         !inner || !EligibleManaRecipient(caster, recipient, *inner))
         return false;
     float radius = TideRadius(caster, *outer);
-    return radius > 0.0f && caster.IsWithinDistInMap(&recipient, radius);
+    auto const* root = sSpellMgr->GetSpellInfo(ManaTideRoot);
+    if (!root || radius <= 0.0f || !caster.IsInMap(&recipient))
+        return false;
+
+    // Spell::SelectImplicitCasterDestTargets places 16190 behind the caster on the right, subject to collision.
+    auto const& summon = root->Effects[EFFECT_0];
+    if (!summon.IsEffect(SPELL_EFFECT_SUMMON) || summon.TargetA.GetTarget() != TARGET_DEST_CASTER_BACK_RIGHT ||
+        summon.HasRadius())
+        return false;
+
+    constexpr float DefaultTotemDistance = 3.0f;
+    auto destination = caster.GetPosition();
+    caster.MovePositionToFirstCollision(destination, std::max(DefaultTotemDistance, caster.GetCombatReach()),
+                                        summon.TargetA.CalcDirectionAngle());
+    return recipient.IsWithinDist3d(&destination, radius);
 }
 
 PlayerbotAI* FindAutomaticManaCaster(Player& bot, GroupRosterSnapshot const& roster, SupportReservations& reservations)

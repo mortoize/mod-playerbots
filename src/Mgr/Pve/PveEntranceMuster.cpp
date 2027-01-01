@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <set>
@@ -321,14 +322,13 @@ std::optional<PveForgeContactEstimate> ObserveForgeContact(Map& map, PveStagedRu
     estimate.LimitingAuraSpell = report.LimitingAuraSpell;
     estimate.LimitingAuraActor = report.LimitingAuraActor;
     estimate.AuraLifetimeMs = report.PartyAuraLifetimeMs;
-    if ((report.LimitingAuraSpell == 6346 || report.LimitingAuraSpell == 43039 || report.LimitingAuraSpell == 48169) &&
-        report.PartyAuraLifetimeMs &&
-        frame.ProfileId == 574 && frame.ProfileVersion == 1 && frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL &&
-        !targets.empty() &&
-        std::all_of(targets.begin(), targets.end(),
-                    [](auto* unit) { return unit && (unit->GetEntry() == 24078 || unit->GetEntry() == 24080); }))
+    // ObservePveUkForgeTankWindow admits only the original workers, smiths and the current
+    // ordered master. The paired npc_dragonflayer_forge_master inherits melee-only UpdateAI.
+    // These sources share the first drake pair's physical/fire-only aura exclusions.
+    if (frame.ProfileId == 574 && frame.ProfileVersion == 1 && frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL &&
+        estimate.TankWindow && estimate.TankWindow->Nominal && report.PartyAuraLifetimeMs)
     {
-        auto window = ObservePveUkAuraWindow(players, PveUkAuraScope::NormalSmiths);
+        auto const& window = report.NormalForgeOrFirstDrakeWindow;
         estimate.LimitingAuraSpell = window.Spell;
         estimate.LimitingAuraActor = window.Actor;
         estimate.AuraLifetimeMs = window.LifetimeMs;
@@ -745,6 +745,31 @@ void UpdatePveEntranceMuster(Map& map)
                     progress.ForgeTarget = forgeTarget = candidate;
                     progress.LastForgeStep = current;
                     observation = std::move(step);
+                }
+            }
+            // World120: an unobserved later leg of 125906 entered the 125907/125900 fight.
+            // If another patrol blocks this step, try a separate throw from rest. Keep the
+            // original destination and never turn this alternative into a walking target.
+            if (blocked && !observation && !progress.ForgeTarget && progress.Forge && board->Actors.empty() &&
+                stop.Goal == 4 && progress.Forge->FirstPatrolAlive && current >= progress.BlockedSince &&
+                current - progress.BlockedSince >= 6000 && capture.Report &&
+                CanResumePveForgeWatch(*capture.Report, stop.Goal, stop.Reason, stop.Blocker))
+            {
+                auto [it, end] = map.GetCreatureBySpawnIdStore().equal_range(125906);
+                if (it != end && std::next(it) == end && it->second && it->second->IsAlive() &&
+                    it->second->GetEntry() == 24080 && it->second->GetGUID().GetRawValue() != candidate)
+                {
+                    auto const front = it->second->GetGUID().GetRawValue();
+                    auto estimate = ObserveForgeContact(map, frame, front, capture);
+                    auto step = estimate ? ObservePveForgeStep(map, frame, front, std::nullopt, *estimate, capture)
+                                         : std::nullopt;
+                    if (step && step->RouteGoal == stop.Goal && step->OpeningPull && step->PullSpell == PveHeroicThrow &&
+                        step->Members.size() == 1 && step->Members.front().Path.Length == 0)
+                    {
+                        forgeTarget = front;
+                        progress.Forge = std::move(estimate);
+                        observation = std::move(step);
+                    }
                 }
             }
             // A stationary master behind a forge may block the direct corridor.

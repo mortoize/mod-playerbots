@@ -1503,13 +1503,26 @@ std::optional<PveUkDrakePull> ObserveDrakePull(Map& map, PveStagedRunFrame const
     // objects and stationary party members retain their original clearance checks.
     auto* primary = targets.front();
     auto& path = result.ContactPath;
-    path = ObservePveGroundPath(tank, {primary->GetPositionX(), primary->GetPositionY(), primary->GetPositionZ()});
-    if (!path || path->Length > 40 || !UkFirstFloorPoint(path->Start) ||
-        !std::all_of(path->Points.begin(), path->Points.end(), UkFirstFloorPoint) || !tank.IsWithinLOSInMap(primary) ||
-        targets.size() > 2 || !Clear(tank, *path, frame.Group, nullptr, contact.Blockers))
+    PveGroundPathDiagnostic ground;
+    PveRouteApproachDiagnostic clearance;
+    path = ObservePveGroundPath(tank, {primary->GetPositionX(), primary->GetPositionY(), primary->GetPositionZ()},
+                                &ground);
+    std::optional<std::string_view> rejected;
+    if (!path)
+        rejected = ground.Reason;
+    else if (path->Length > 40 || !UkFirstFloorPoint(path->Start) ||
+             !std::all_of(path->Points.begin(), path->Points.end(), UkFirstFloorPoint))
+        rejected = "drake-path-bounds";
+    else if (!tank.IsWithinLOSInMap(primary))
+        rejected = "drake-path-los";
+    else if (targets.size() > 2)
+        rejected = "drake-path-target-count";
+    else if (!Clear(tank, *path, frame.Group, &clearance, contact.Blockers))
+        rejected = clearance.Reason;
+    if (rejected)
     {
+        result.Reason = *rejected;
         path.reset();
-        result.Reason = "drake-path";
         return result;
     }
     PveForgeContactEstimate support;
@@ -1851,9 +1864,9 @@ std::optional<PveEntranceMusterObservation> ObserveDrakeThrow(Map& map, PveStage
     auto const firstPair = frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL && partner && !handler &&
                            target.GetSpawnId() == 125953 && partner->GetSpawnId() == 1971381 && rage &&
                            IsPveUkRageTargetVerified();
-    auto const lifetime = firstPair ? report.NormalDrakePairWindow.LifetimeMs : report.PartyAuraLifetimeMs;
+    auto const lifetime = firstPair ? report.NormalForgeOrFirstDrakeWindow.LifetimeMs : report.PartyAuraLifetimeMs;
     pull.AuraMs = lifetime.value_or(0);
-    pull.AuraSpell = firstPair ? report.NormalDrakePairWindow.Spell : report.LimitingAuraSpell;
+    pull.AuraSpell = firstPair ? report.NormalForgeOrFirstDrakeWindow.Spell : report.LimitingAuraSpell;
     pull.Admission = "drake-pressure-missing";
     if (!prefix || !total)
         return std::nullopt;

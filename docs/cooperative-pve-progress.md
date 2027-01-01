@@ -1,6 +1,28 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2027-01-01 09:06 UTC
+Frissítve 2027-01-01 09:26 UTC
+
+## Marrowgar, Mana Tide és a műhely első járőre
+
+A 124. változatban a Marrowgar tüskéire csak elérhető, szabad sebző botok kapnak beosztást. A tank, a gyógyító, a boss célpontja, a fogoly és a játékos kimarad. A közelharci bot a boss előtti félkört és a Coldflame-et is kerüli. A három új döntési teszt sikerült. Teljes raidharc még szükséges.
+
+A Mana Tide a szerver ütközésvizsgálatával számolt totemhelyről ellenőrzi a várható hatótávot, a már lerakott totemnél annak tényleges helyét használja. Az első fordítás hét tesztje elavult célpontadatokat használt. A javított tesztadatokkal és az eredeti varázslatokkal is sikeres a határérték, az emberi sámán lefedettsége és a költés előtti újraellenőrzés.
+
+A normál műhelyben az első járőr elsőbbséget kap, a tank helyből próbálhat dobni rá az összes feltétel ismételt vizsgálata után. A normál Forge Master sebzésbecslésénél is a fizikai és tűzsebzést befolyásoló hatásokat vizsgáljuk. A második sárkánynál három mérésben a közelítési út végpontja nem felelt meg. A tank rálátott a célpontra, a hátsó szakasz 32 yard volt.
+
+21 jegyzőkönyvben 1871 különböző C++-teszt 1894 futása és 47 Python-teszt sikerült. A járőr új sorrendjét külön szerverpróbán kell igazolni.
+
+## A normál Nexus szerverpróbája
+
+A 122. változat öt botjából a harmadik 127 736 ms után már szellemként volt a külső térképen. Saját mozgással, a 4983-as portálon át, élve visszajutott az eredeti 1-es példányba. Az induló csoportot, a belépést és a halálos esést a próbakeret biztosította, a társak reakcióját késleltette.
+
+## Utgarde Keep – a csapat túljutott az első sárkánypáron
+
+A 120. szerverpróba végén mind az öt bot életben volt. Az RDF-jelentkezés 68-as normál kategóriában történt, a harcokhoz előkészített 80-as összehasonlító karakterekkel. Tíz műhelyharcban tizenkét eredeti ellenfél halt meg, mindhárom Forge Masterrel együtt. Nyolc harcnál sikerült a tervet és a tényleges ellenfeleket egyértelműen összekapcsolni.
+
+Az első harcban a tervezett 125907 és 125900 mellett a 125906-os járőr is csatlakozott. A 156 176 ms-nál rögzített minta már a tankot jelöli ellenfélként, a járőr életereje még 35 928. A mágus 1282 sebzésű Frost Novája 156 297 ms-nál érkezett. A napló nem igazolja, hogy ez a varázslat indította volna el a harcot. A kilencedik harcnál a legutóbbi engedélyezett feladat 1191 ms-os volt, ezért a hozzárendelés bizonytalan.
+
+A 125953-as sárkány első észlelésétől a 1971381-es idomár halálos találatáig 17 066 ms telt el. A korábbi megakadás után most a pap és a három mágus is visszaért a tank közelébe, majd az ötös együtt továbbment. A 125949-es sárkány előtt 151 egymást követő mintában az útvonal ellenőrzése elutasította a támadást. A tesztet itt leállítottuk (137), a tesztszolgáltatások leálltak. Keleseth még nem került harcba.
 
 ## Nexus – szerverpróba előkészítése
 

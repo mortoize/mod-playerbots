@@ -73,7 +73,7 @@ PveUkAuraWindow ObservePveUkAuraWindow(std::span<Player* const> players, PveUkAu
                 continue;
             if (remaining <= 0)
                 return {};
-            // Normal smith and first-pair forecasts use warrior health and priest
+            // Normal forge and first-pair forecasts use warrior health and priest
             // healing. They never credit a mage self-absorb or pushback protection.
             // Keep any proc (including spell power) as an independent deadline.
             if (scope != PveUkAuraScope::Party && spell == 43039 && player->getClass() == CLASS_MAGE &&
@@ -87,7 +87,7 @@ PveUkAuraWindow ObservePveUkAuraWindow(std::span<Player* const> players, PveUkAu
                     continue;
             }
             // Fear Ward contributes neither stats nor a damage modifier to
-            // the normal smiths or the drake and handler.
+            // the normal forge enemies or the drake and handler.
             if (scope != PveUkAuraScope::Party && spell == 6346)
             {
                 auto const* info = aura->GetSpellInfo();
@@ -100,8 +100,8 @@ PveUkAuraWindow ObservePveUkAuraWindow(std::span<Player* const> players, PveUkAu
             // contribute to the party damage budget. Player-directed damage
             // is physical (43931/49722/38621/54983) or fire (50653).
             // ObservePveUkForgeTankWindow likewise budgets only physical and fire
-            // for the original normal metalworkers and weaponsmiths.
-            if ((scope == PveUkAuraScope::NormalDrakePair || scope == PveUkAuraScope::NormalSmiths) && spell == 48169)
+            // for normal metalworkers, weaponsmiths and Forge Masters.
+            if (scope == PveUkAuraScope::NormalForgeOrFirstDrakePair && spell == 48169)
             {
                 auto const* info = aura->GetSpellInfo();
                 if (info && info->Id == spell && info->Effects[0].IsEffect(SPELL_EFFECT_APPLY_AURA) &&
@@ -730,8 +730,8 @@ std::optional<PveRunMapReadiness> ObservePveRunMapReadiness(Map& map, PveStagedR
     {
         auto const window = ObservePveUkAuraWindow(players, PveUkAuraScope::Party);
         if (frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL)
-            result.NormalDrakePairWindow = window.Spell == 6346 || window.Spell == 48169 || window.Spell == 43039
-                                               ? ObservePveUkAuraWindow(players, PveUkAuraScope::NormalDrakePair)
+            result.NormalForgeOrFirstDrakeWindow = window.Spell == 6346 || window.Spell == 48169 || window.Spell == 43039
+                                               ? ObservePveUkAuraWindow(players, PveUkAuraScope::NormalForgeOrFirstDrakePair)
                                                : window;
         result.PartyAuraLifetimeMs = window.LifetimeMs;
         result.LimitingAuraSpell = window.Spell;

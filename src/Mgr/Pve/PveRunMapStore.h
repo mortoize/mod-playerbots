@@ -396,8 +396,7 @@ struct PveUkAuraWindow
 enum class PveUkAuraScope
 {
     Party,
-    NormalSmiths,
-    NormalDrakePair
+    NormalForgeOrFirstDrakePair
 };
 
 PveUkAuraWindow ObservePveUkAuraWindow(std::span<Player* const> players, PveUkAuraScope scope);
@@ -439,7 +438,7 @@ struct PveRunMapReadiness
     Readiness OpeningActorControl = Readiness::Unknown;
     std::optional<PveOnyxiaTargetSample> OnyxiaTargets;
     std::optional<PveOnyxiaTargetMetrics> OnyxiaMetrics;
-    PveUkAuraWindow NormalDrakePairWindow;
+    PveUkAuraWindow NormalForgeOrFirstDrakeWindow;
 };
 
 std::optional<PveOnyxiaTargetMetrics> MeasurePveOnyxiaTargets(PveRunMapReadiness const& report,

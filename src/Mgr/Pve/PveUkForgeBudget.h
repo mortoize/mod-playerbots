@@ -273,10 +273,12 @@ inline bool IsPveForgePullTarget(std::uint16_t goal, std::uint32_t entry, std::u
 {
     if (!IsPveForgeGoal(goal))
         return false;
-    if (entry == 24080)
-        return spawn >= 125906 && spawn <= (firstPatrolAlive ? 125909u : 125910u);
+    // World120: 125906 joined the 125907/125900 pair eight seconds after impact, beyond the
+    // observed patrol leg. A clear instantaneous leg is not proof of isolation for that fight.
     if (firstPatrolAlive)
-        return false;
+        return entry == 24080 && spawn == 125906;
+    if (entry == 24080)
+        return spawn >= 125906 && spawn <= 125910;
     if (entry == 24078)
         return spawn >= 125894 && spawn <= 125902;
     auto goals = FindPveOrderedPackGoals(574, 1);

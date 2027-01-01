@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include "IccGunshipPolicy.h"
+#include "IccMarrowgarPolicy.h"
 #include "IccTankAndSporePolicy.h"
 
 TEST(IccTankAndSporePolicyTest, GunshipCaptainKeepsNativeFuryAndTankCoversWithdrawal)
@@ -136,3 +137,65 @@ TEST(IccTankAndSporePolicyTest, GooLeavesOnlyUncontaminatedAnchor)
     EXPECT_FLOAT_EQ(stations[1].Location.Distance(far), 0);
 }
 }  // namespace
+
+TEST(IccTankAndSporePolicyTest, MarrowgarKeepsTankStackAndHealersOffTheOnlySpike)
+{
+    using namespace IccMarrowgarPolicy;
+    Rescuer actor{5, true, true, true, false, false, false, false};
+    EXPECT_EQ(RangedSpike({actor}, actor.Guid, 1), 0u);
+    for (auto flag : {&Rescuer::Tank, &Rescuer::Healer, &Rescuer::Victim})
+    {
+        auto protectedActor = actor;
+        protectedActor.*flag = true;
+        EXPECT_FALSE(CanRescue(protectedActor));
+        EXPECT_FALSE(RangedSpike({protectedActor}, actor.Guid, 1));
+    }
+    actor.Melee = true;
+    EXPECT_TRUE(CanRescue(actor));
+    EXPECT_FALSE(RangedSpike({actor}, actor.Guid, 1));
+    EXPECT_FALSE(PreferMelee(2.0f, MeleeRange, true, false, false));
+}
+
+TEST(IccTankAndSporePolicyTest, MarrowgarSharesThreeSpikesOnlyAcrossAvailableRangedBots)
+{
+    using namespace IccMarrowgarPolicy;
+    Rescuer dps{6, true, true, true, false, false, false, false};
+    std::vector<Rescuer> party;
+    for (auto flag : {&Rescuer::Headless, &Rescuer::Available, &Rescuer::Damage})
+    {
+        auto unavailable = dps;
+        unavailable.Guid = party.size() + 1;
+        unavailable.*flag = false;
+        party.push_back(unavailable);
+    }
+    for (auto guid : {6u, 4u, 5u})
+    {
+        dps.Guid = guid;
+        party.push_back(dps);
+    }
+    EXPECT_FALSE(RangedSpike(party, 1, 3));
+    EXPECT_FALSE(RangedSpike(party, 2, 3));
+    EXPECT_FALSE(RangedSpike(party, 7, 3));
+    EXPECT_FALSE(RangedSpike(party, 4, 0));
+    EXPECT_EQ(RangedSpike(party, 4, 3), 0u);
+    EXPECT_EQ(RangedSpike(party, 5, 3), 1u);
+    EXPECT_EQ(RangedSpike(party, 6, 3), 2u);
+    party[1].Available = true;
+    EXPECT_EQ(RangedSpike(party, 2, 3), 0u);
+    EXPECT_EQ(RangedSpike(party, 4, 3), 0u);
+    EXPECT_EQ(RangedSpike(party, 5, 3), 1u);
+    EXPECT_EQ(RangedSpike(party, 6, 3), 2u);
+    EXPECT_EQ(RangedSpike(party, 6, 2), 1u);
+}
+
+TEST(IccTankAndSporePolicyTest, MarrowgarMeleeOnlyApproachesNearRearSpikesWithoutColdflame)
+{
+    using namespace IccMarrowgarPolicy;
+    EXPECT_FALSE(PreferMelee(3.0f, MeleeRange, false, true, false));
+    EXPECT_FALSE(PreferMelee(5.0f, MeleeRange, false, false, true));
+    EXPECT_FALSE(PreferMelee(20.0f, MeleeRange, false, false, false));
+    EXPECT_TRUE(PreferMelee(19.9f, MeleeRange, false, false, false));
+    EXPECT_TRUE(PreferMelee(4.0f, 5.0f, false, false, false));
+    EXPECT_FALSE(PreferMelee(5.0f, 4.0f, false, false, false));
+    EXPECT_FALSE(PreferMelee(4.0f, 4.0f, false, false, false));
+}

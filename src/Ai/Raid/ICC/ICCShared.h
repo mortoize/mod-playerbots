@@ -47,37 +47,6 @@ inline bool IccStepToward(Player* bot, Position const& dest, float stepSize, flo
     return true;
 }
 
-inline std::vector<size_t> IccBalancedGroupSizes(size_t total, size_t buckets)
-{
-    std::vector<size_t> sizes(buckets, 0);
-    if (buckets == 0)
-        return sizes;
-
-    size_t const base = total / buckets;
-    size_t const remainder = total % buckets;
-    for (size_t i = 0; i < buckets; ++i)
-    {
-        sizes[i] = base;
-        if (i < remainder)
-            ++sizes[i];
-    }
-
-    return sizes;
-}
-
-inline size_t IccAssignedBucketIndex(size_t memberIndex, std::vector<size_t> const& sizes)
-{
-    size_t cursor = 0;
-    for (size_t i = 0; i < sizes.size(); ++i)
-    {
-        if (memberIndex < cursor + sizes[i])
-            return i;
-        cursor += sizes[i];
-    }
-
-    return 0;
-}
-
 struct IccGuidLess
 {
     bool operator()(WorldObject const* a, WorldObject const* b) const { return a->GetGUID() < b->GetGUID(); }

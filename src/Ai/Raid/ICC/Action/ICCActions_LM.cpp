@@ -4,83 +4,101 @@
  * or (at your option) any later version.
  */
 
+#include <iterator>
+
 #include "EncounterMarkers.h"
 #include "GenericSpellActions.h"
 #include "ICCActions.h"
 #include "ICCShared.h"
 #include "ICCTriggers.h"
+#include "IccMarrowgarPolicy.h"
+#include "InstanceScript.h"
+#include "Map.h"
 #include "Multiplier.h"
+#include "NativeMapParty.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
+#include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
 #include "Playerbots.h"
 #include "RtiValue.h"
 #include "Vehicle.h"
+#include "WorldSession.h"
 
 // Lord Marrowgar
 
-// Group iteration filter for same-instance, alive, in-world members.
-static bool IsValidLmMember(Player* member, Player* bot)
+namespace
 {
-    if (!member || !member->IsInWorld() || !member->IsAlive())
-        return false;
-    if (member->GetMapId() != bot->GetMapId())
-        return false;
-    if (member->GetInstanceId() != bot->GetInstanceId())
-        return false;
-    if (member->HasAura(SPELL_LM_IMPALED))
-        return false;
-    return true;
+namespace Lm = IccMarrowgarPolicy;
+
+bool OnMarrowgar(Player& player, Unit* boss)
+{
+    // icecrown_citadel.h defines DATA_LORD_MARROWGAR as slot zero.
+    auto* instance = player.GetInstanceScript();
+    return player.GetMapId() == 631 && instance && instance->GetBossState(0) == IN_PROGRESS && boss &&
+           boss->GetEntry() == 36612 && boss->IsInWorld() && boss->IsAlive() && boss->IsInCombat() &&
+           boss->GetMap() == player.GetMap() && boss->InSamePhase(&player) && player.GetGroup();
 }
 
-// Up to two lowest-GUID ranged bots in same instance, hunter-priority.
-static std::vector<Player*> PickBoneStormRangedTargets(Player* bot)
+bool FreeLmActor(Player& player)
 {
-    std::vector<Player*> result;
+    auto* ai = sPlayerbotsMgr.GetLifecycleAI(&player);
+    auto guid = player.GetGUID();
+    return ai && player.IsInWorld() && player.IsAlive() && !player.IsDuringRemoveFromWorld() &&
+           !player.IsBeingTeleported() && player.GetSession() && !player.GetSession()->IsLoggingOut() &&
+           player.GetSession()->GetSessionOrigin() == SessionOrigin::Headless && !player.GetVehicle() &&
+           !player.GetCharmerGUID() && !player.HasAura(SPELL_LM_IMPALED) && !player.IsCrowdControlled() &&
+           !ai->GetSupportState().IsPaused() && !ai->GetSupportState().Intent() && !ai->GetSupportState().DueIntent() &&
+           !PlayerbotAdmin::IsBlocked(guid) && !PlayerbotAdmin::IsHeld(guid) && !PlayerbotAdmin::IsSaving(guid);
+}
 
-    Group* group = bot->GetGroup();
-    if (!group)
-        return result;
+Lm::Rescuer ObserveRescuer(Player& player, Unit& boss, ObjectGuid main)
+{
+    auto const guid = player.GetGUID();
+    Lm::Rescuer actor{};
+    actor.Guid = guid.GetRawValue();
+    actor.Headless = player.GetSession() && player.GetSession()->GetSessionOrigin() == SessionOrigin::Headless;
+    if (!actor.Headless || !FreeLmActor(player) || !boss.IsInCombatWith(&player) ||
+        boss.GetExactDist2d(&player) >= 150.0f)
+        return actor;
+
+    actor.Available = true;
+    actor.Damage = PlayerbotAI::IsDps(&player);
+    actor.Tank = guid == main || PlayerbotAI::IsTank(&player);
+    actor.Healer = PlayerbotAI::IsHeal(&player);
+    actor.Victim = boss.GetVictim() == &player;
+    actor.Melee = PlayerbotAI::IsMelee(&player);
+    return actor;
+}
+
+std::vector<Player*> PickBoneStormRangedTargets(Player* bot, Unit& boss)
+{
+    auto roster = EncounterHelpers::CurrentNativeTankSource(bot);
+    if (!roster || roster->Members.size() > 25)
+        return {};
 
     std::vector<Player*> ranged;
-    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    for (auto const& row : roster->Members)
     {
-        Player* member = ref->GetSource();
-        if (!IsValidLmMember(member, bot))
-            continue;
-        if (PlayerbotAI::IsTank(member))
-            continue;
-        if (!PlayerbotAI::IsRanged(member))
-            continue;
-
-        ranged.push_back(member);
+        auto actor = ObserveRescuer(*row.Actor, boss, roster->Main);
+        if (Lm::CanRescue(actor) && !actor.Melee)
+            ranged.push_back(row.Actor);
     }
 
-    if (ranged.empty())
-        return result;
-
-    std::sort(ranged.begin(), ranged.end(),
-              [](Player const* a, Player const* b) { return a->GetGUID() < b->GetGUID(); });
-
-    for (Player* p : ranged)
+    // The core charges one of the farthest two players in 25, or the farthest player in 10.
+    std::sort(ranged.begin(), ranged.end(), [](Player const* left, Player const* right)
     {
-        if (p->getClass() != CLASS_HUNTER)
-            continue;
-        result.push_back(p);
-        if (result.size() == 2)
-            return result;
-    }
-
-    for (Player* p : ranged)
-    {
-        if (p->getClass() == CLASS_HUNTER)
-            continue;
-        result.push_back(p);
-        if (result.size() == 2)
-            return result;
-    }
-
-    return result;
+        bool const hunter = left->getClass() == CLASS_HUNTER;
+        if (hunter != (right->getClass() == CLASS_HUNTER))
+            return hunter;
+        return left->GetGUID() < right->GetGUID();
+    });
+    std::size_t const limit = bot->GetMap()->Is25ManRaid() ? 2 : 1;
+    if (ranged.size() > limit)
+        ranged.resize(limit);
+    return ranged;
 }
+}  // namespace
 
 // True if any coldflame line sits within 10f of the anchor position.
 // Used to widen the tank's "stay-put" tolerance so AvoidAoe can move them
@@ -98,7 +116,7 @@ static bool ColdflameNearAnchor(Player* bot, Position const& anchor, float leash
 bool IccLmTankPositionAction::Execute(Event /*event*/)
 {
     Unit* boss = AI_VALUE2(Unit*, "find target", "lord marrowgar");
-    if (!boss)
+    if (!OnMarrowgar(*bot, boss) || !FreeLmActor(*bot))
         return false;
 
     bool const isBossInBoneStorm = botAI->GetAura("Bone Storm", boss) != nullptr;
@@ -106,7 +124,7 @@ bool IccLmTankPositionAction::Execute(Event /*event*/)
 
     if (isBossInBoneStorm)
     {
-        std::vector<Player*> const rangedTargets = PickBoneStormRangedTargets(bot);
+        std::vector<Player*> const rangedTargets = PickBoneStormRangedTargets(bot, *boss);
         if (std::find(rangedTargets.begin(), rangedTargets.end(), bot) != rangedTargets.end())
         {
             float const anchorDist = bot->GetExactDist2d(ICC_LM_BONE_STORM_AT_POSITION.GetPositionX(),
@@ -257,11 +275,8 @@ bool IccLmTankPositionAction::MoveTowardPosition(Position const& position, float
 
 bool IccSpikeAction::Execute(Event /*event*/)
 {
-    if (bot->HasAura(SPELL_LM_IMPALED))
-        return false;
-
     Unit* boss = AI_VALUE2(Unit*, "find target", "lord marrowgar");
-    if (!boss)
+    if (!OnMarrowgar(*bot, boss) || !FreeLmActor(*bot))
         return false;
 
     bool const isBossInBoneStorm = botAI->GetAura("Bone Storm", boss) != nullptr;
@@ -273,11 +288,12 @@ bool IccSpikeAction::Execute(Event /*event*/)
         return HandleSpikeAssignment(spikes, boss);
     }
 
-    // No spikes alive -- skull on boss, clear cross, all bots on skull
     HandleNoSpikesMarking(boss);
 
     // Melee non-tanks in front of boss should reposition
-    if (boss->isInFront(bot) && !PlayerbotAI::IsTank(bot) && !isBossInBoneStorm)
+    if (!isBossInBoneStorm && boss->GetVictim() != bot && boss->isInFront(bot) && PlayerbotAI::IsMelee(bot) &&
+        PlayerbotAI::IsDps(bot) && !PlayerbotAI::IsTank(bot) && !PlayerbotAI::IsHeal(bot) &&
+        !PlayerbotAI::IsMainTank(bot))
     {
         Position const safePosition = {-390.6757f, 2230.5283f, 0.0f};
         float const distance = bot->GetExactDist2d(safePosition.GetPositionX(), safePosition.GetPositionY());
@@ -291,20 +307,27 @@ bool IccSpikeAction::Execute(Event /*event*/)
 std::vector<Unit*> IccSpikeAction::FindAliveSpikes()
 {
     // All difficulty variants — AzerothCore spawns a different entry per difficulty mode.
-    // Bonespike NPCs have UNIT_FLAG_NOT_SELECTABLE | UNIT_FLAG_IMMUNE_TO_PC so they
-    // never appear in "possible targets no los". Use a direct grid search instead.
+    // The core uses a passive vehicle for each trapped player. Check the passenger before each assignment.
     std::vector<Creature*> const found = IccGetCreaturesByEntries(bot,
         {NPC_SPIKE1, NPC_SPIKE1_10H, NPC_SPIKE1_25N, NPC_SPIKE1_25H,
          NPC_SPIKE2, NPC_SPIKE2_10H, NPC_SPIKE2_25N, NPC_SPIKE2_25H,
          NPC_SPIKE3, NPC_SPIKE3_10H, NPC_SPIKE3_25N, NPC_SPIKE3_25H},
         200.0f);
-    return std::vector<Unit*>(found.begin(), found.end());
+    std::vector<Unit*> spikes;
+    for (auto* spike : found)
+    {
+        Player* passenger = GetSpikeVictim(spike);
+        if (passenger && passenger->IsAlive() && passenger->GetGroup() == bot->GetGroup() &&
+            passenger->HasAura(SPELL_LM_IMPALED) && passenger->IsOnVehicle(spike) && spike->InSamePhase(bot))
+            spikes.push_back(spike);
+    }
+    return spikes;
 }
 
 bool IccSpikeAction::HandleSpikeMarking(std::vector<Unit*> const& spikes, Unit* boss)
 {
     Group* group = bot->GetGroup();
-    if (!group)
+    if (!group || !EncounterHelpers::MayMarkEncounter(*bot))
         return false;
 
     static uint8 const Icons[] = {RtiTargetValue::skullIndex, RtiTargetValue::crossIndex, RtiTargetValue::starIndex};
@@ -329,7 +352,8 @@ bool IccSpikeAction::HandleSpikeMarking(std::vector<Unit*> const& spikes, Unit* 
 
     // Check if the only spike left is a tank spike
     Player* firstSpikeVictim = spikes.size() == 1 ? GetSpikeVictim(spikes[0]) : nullptr;
-    bool const onlyTankSpike = firstSpikeVictim && PlayerbotAI::IsTank(firstSpikeVictim);
+    bool const onlyTankSpike =
+        firstSpikeVictim && (PlayerbotAI::IsTank(firstSpikeVictim) || PlayerbotAI::IsMainTank(firstSpikeVictim));
 
     if (onlyTankSpike)
     {
@@ -367,7 +391,7 @@ bool IccSpikeAction::HandleSpikeMarking(std::vector<Unit*> const& spikes, Unit* 
 bool IccSpikeAction::HandleNoSpikesMarking(Unit* boss)
 {
     Group* group = bot->GetGroup();
-    if (!group)
+    if (!group || !EncounterHelpers::MayMarkEncounter(*bot))
         return false;
 
     // Clear cross and star
@@ -381,7 +405,7 @@ bool IccSpikeAction::HandleNoSpikesMarking(Unit* boss)
     if (group->GetTargetIcon(RtiTargetValue::skullIndex) != boss->GetGUID())
         EncounterHelpers::SetBotEncounterIcon(bot, group, RtiTargetValue::skullIndex, boss->GetGUID());
 
-    // Per-bot context value -- every bot needs this for its own ChooseTarget.
+    // Human-led groups retain their own target preferences.
     context->GetValue<std::string>("rti")->Set("skull");
     return true;
 }
@@ -392,114 +416,60 @@ bool IccSpikeAction::HandleSpikeAssignment(std::vector<Unit*> const& spikes, Uni
     if (!group)
         return false;
 
-    bool const isMelee = PlayerbotAI::IsMelee(bot) && !PlayerbotAI::IsTank(bot);
-    bool const isAssistTank = PlayerbotAI::IsAssistTank(bot);
+    auto roster = EncounterHelpers::CurrentNativeTankSource(bot);
+    if (!roster || roster->Members.size() > 25)
+        return false;
+    auto const self = ObserveRescuer(*bot, *boss, roster->Main);
+    if (!Lm::CanRescue(self))
+        return false;
 
-    auto isTankSpike = [&](Unit* spike) -> bool
+    auto attack = [&](Unit* target, std::size_t index)
     {
-        Player* victim = GetSpikeVictim(spike);
-        return victim && PlayerbotAI::IsTank(victim);
+        if (index < std::size(ICC_BUCKET_MARKERS) &&
+            group->GetTargetIcon(ICC_BUCKET_MARKERS[index].icon) == target->GetGUID() &&
+            EncounterHelpers::MayMarkEncounter(*bot))
+            context->GetValue<std::string>("rti")->Set(IccRtiNameForBucket(index));
+        Attack(target);
     };
 
-    // Assist tank: only attack tank spike, ignore all others
-    if (isAssistTank)
+    if (self.Melee)
     {
-        for (Unit* spike : spikes)
+        Unit* best = nullptr;
+        float nearest = Lm::MeleeRange;
+        std::size_t chosen = 0;
+        for (std::size_t i = 0; i < spikes.size(); ++i)
         {
-            if (isTankSpike(spike))
-            {
-                Attack(spike);
-                return false;
-            }
-        }
-        return false;
-    }
-
-    // Only tank spike left -- ranged go skull (spike), melee go cross (boss)
-    bool const onlyTankSpike = spikes.size() == 1 && isTankSpike(spikes[0]);
-    if (onlyTankSpike)
-    {
-        if (isMelee)
-        {
-            context->GetValue<std::string>("rti")->Set("cross");
-            Attack(boss);
-        }
-        else
-        {
-            context->GetValue<std::string>("rti")->Set("skull");
-            Attack(spikes[0]);
-        }
-        return false;
-    }
-
-    // Melee DPS: pick closest safe spike within 20y, never tank spikes
-    if (isMelee)
-    {
-        Unit* bestSpike = nullptr;
-        float bestDist = 20.0f;
-        for (Unit* spike : spikes)
-        {
-            if (isTankSpike(spike))
+            auto* spike = spikes[i];
+            auto* victim = GetSpikeVictim(spike);
+            float const distance = bot->GetExactDist2d(spike);
+            if (!victim || distance >= nearest || !bot->IsValidAttackTarget(spike) || !bot->IsWithinLOSInMap(spike))
                 continue;
-
-            if (boss->isInFront(spike, 7.0f))
+            bool const tank = victim->GetGUID() == roster->Main || PlayerbotAI::IsTank(victim);
+            // isInFront takes radians. Use the full front half, not a distance in yards.
+            if (!Lm::PreferMelee(distance, nearest, tank, boss->isInFront(spike), IsSpikeInColdFlame(spike)))
                 continue;
-
-            if (IsSpikeInColdFlame(spike))
-                continue;
-
-            float const dist = bot->GetExactDist2d(spike);
-            if (dist < bestDist)
-            {
-                bestDist = dist;
-                bestSpike = spike;
-            }
+            nearest = distance;
+            best = spike;
+            chosen = i;
         }
-
-        if (bestSpike)
-            Attack(bestSpike);
-
+        if (best)
+            attack(best, chosen);
+        else if (spikes.size() == 1)
+        {
+            auto* victim = GetSpikeVictim(spikes.front());
+            if (victim && (victim->GetGUID() == roster->Main || PlayerbotAI::IsTank(victim)))
+                attack(boss, 1);
+        }
         return false;
     }
 
-    // Ranged / healers: balanced assignment across all spikes
-    std::vector<Player*> rangedMembers;
-    for (GroupReference* itr = group->GetFirstMember(); itr; itr = itr->next())
-    {
-        Player* member = itr->GetSource();
-        if (!member || !member->IsAlive() || member->HasAura(SPELL_LM_IMPALED))
-            continue;
-
-        if (PlayerbotAI::IsMainTank(member) || PlayerbotAI::IsAssistTank(member))
-            continue;
-
-        if (PlayerbotAI::IsMelee(member) && !PlayerbotAI::IsTank(member))
-            continue;
-
-        rangedMembers.push_back(member);
-    }
-
-    if (rangedMembers.empty())
-        return false;
-
-    std::sort(rangedMembers.begin(), rangedMembers.end(),
-              [](Player const* a, Player const* b) { return a->GetGUID() < b->GetGUID(); });
-
-    auto const it = std::find(rangedMembers.begin(), rangedMembers.end(), bot);
-    if (it == rangedMembers.end())
-        return false;
-
-    size_t const myIndex = std::distance(rangedMembers.begin(), it);
-    std::vector<size_t> const groupSizes = IccBalancedGroupSizes(rangedMembers.size(), spikes.size());
-    size_t const spikeIndex = IccAssignedBucketIndex(myIndex, groupSizes);
-
-    if (spikeIndex >= spikes.size())
-        return false;
-
-    Unit* mySpike = spikes[spikeIndex];
-    context->GetValue<std::string>("rti")->Set(IccRtiNameForBucket(spikeIndex));
-
-    Attack(mySpike);
+    std::vector<Lm::Rescuer> party;
+    party.reserve(roster->Members.size());
+    for (auto const& row : roster->Members)
+        party.push_back(ObserveRescuer(*row.Actor, *boss, roster->Main));
+    auto index = Lm::RangedSpike(party, self.Guid, spikes.size());
+    if (index && bot->IsValidAttackTarget(spikes[*index]) && bot->IsWithinLOSInMap(spikes[*index]))
+        attack(spikes[*index], *index);
     return false;
 }
 

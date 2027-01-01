@@ -1565,7 +1565,7 @@ protected:
         auto* root = SpellInfoBuilder()
                          .WithId(16190)
                          .WithEffect(0, SPELL_EFFECT_SUMMON)
-                         .WithEffectImplicitTargets(0, TARGET_UNIT_CASTER)
+                         .WithEffectImplicitTargets(0, TARGET_DEST_CASTER_BACK_RIGHT)
                          .Build();
         root->Effects[0].MiscValueB = Properties;
         root->DurationEntry = &_duration;
@@ -1573,6 +1573,7 @@ protected:
         RegisterManaSpell(root);
         _radius.RadiusMin = _radius.RadiusMax = 30.0f;
         auto* outer = SpellInfoBuilder().WithId(39610).WithEffect(0, SPELL_EFFECT_DUMMY).Build();
+        outer->Effects[0].TargetA = SpellImplicitTargetInfo(TARGET_UNIT_CASTER_AREA_PARTY);
         outer->Effects[0].RadiusEntry = &_radius;
         RegisterManaSpell(outer);
         auto* inner = SpellInfoBuilder()

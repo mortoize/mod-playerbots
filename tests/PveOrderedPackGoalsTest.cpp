@@ -712,6 +712,11 @@ TEST(PveOrderedPackGoalsTest, ForgeContactTracksNativeMasterOrderAndFrontPatrol)
         for (auto const& other : FindPveOrderedPackGoals(574, 1))
             EXPECT_EQ(IsPveForgePullTarget(goal.Id, 24079, other.Anchor.Spawn, false), goal.Id == other.Id);
     }
+    for (auto spawn : {125907u, 125908u, 125909u})
+    {
+        EXPECT_FALSE(IsPveForgePullTarget(4, 24080, spawn, true));
+        EXPECT_TRUE(IsPveForgePullTarget(4, 24080, spawn, false));
+    }
     EXPECT_FALSE(IsPveForgePullTarget(4, 24080, 125910, true));
     EXPECT_TRUE(IsPveForgePullTarget(4, 24080, 125910, false));
     EXPECT_FALSE(IsPveForgePullTarget(4, 24080, 125911, false));

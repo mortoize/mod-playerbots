@@ -9406,6 +9406,56 @@
         "tests/PveOrderedPackGoalsTest.cpp"
       ],
       "behavior": "At waypoint 4 of 1259070 probe the idle worker blocking periodic assistance, reusing the six-second continuous stationary observation, single-target budget and original dispatch guards. See uk_world_first_forge_patrol_crossing."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Marrowgar passenger rescue and Bone Storm decoys",
+      "paths": [
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_lord_marrowgar.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/icecrown_citadel.h"
+      ],
+      "destinations": [
+        "src/Ai/Raid/ICC/Action/ICCActions_LM.cpp",
+        "src/Ai/Raid/ICC/IccMarrowgarPolicy.h",
+        "tests/IccTankAndSporePolicyTest.cpp"
+      ],
+      "behavior": "Observe the live impaled passengers and raid size. Assign only available bot damage dealers, protecting tanks, healers, the current victim and human control. Use one or two ranged decoys by size."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Mana Tide pulse origin and range",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/SpellEffects.cpp",
+        "src/server/game/Entities/Object/Object.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/AutomaticManaSupport.cpp",
+        "tests/AutomaticThreatSupportTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Project the 16190 summon destination using the native back-right collision test. Match the 39610 area predicate at the actual totem, including recipient reach."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Normal Forge Master damage and first-patrol priority",
+      "paths": [
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.cpp",
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/waypoint_data.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "src/Mgr/Pve/PveUkForgeBudget.h",
+        "src/Mgr/Pve/PveRunMapRuntime.cpp"
+      ],
+      "behavior": "The current ordered master uses basic melee. Reuse the normal physical/fire aura window only for proven sources. The first patrol joined during World120, so probe a throw at it before the other weaponsmiths."
     }
   ],
   "external_modules_added": [],
