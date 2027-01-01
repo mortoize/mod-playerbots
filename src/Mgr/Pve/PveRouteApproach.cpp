@@ -2846,6 +2846,20 @@ std::optional<PveUkDrakeContact> ObserveDrakeContact(Map& map, PveStagedRunFrame
         return std::nullopt;
     result.Blockers = std::move(*blockers);
     result.Blockers.insert(result.Blockers.end(), scan.Helpers.begin(), scan.Helpers.end());
+    if (result.Source.Spawn == 1971381 && result.Blockers.size() == 2 && (!moving || moving->Move.Actor != result.Tank))
+    {
+        // MixedDrakeHelper scans both native assistance neighbourhoods and excludes
+        // unknown or additional helpers. Recheck even while retaining a caster move.
+        auto* drake = MixedDrakeHelper(map, tank, result, scene, phase);
+        if (drake && PveUkPreferStagedDrake(scene, stop.Blocker, drake->GetGUID().GetRawValue(), phase, MonotonicNow(),
+                                           tank.GetExactDist(355.6f, 133.0f, 30.745f),
+                                           Acore::AnyAssistCreatureInRangeCheck(drake, &tank, radius)(caller)))
+        {
+            caller = drake;
+            result.Blocker = caller->GetGUID().GetRawValue();
+            result.Source = {caller->GetEntry(), caller->GetSpawnId()};
+        }
+    }
     if (moving && moving->Move.Actor == result.Tank)
     {
         result.Spread = ObserveDrakeTankStage(map, frame, capture, party, tank, *caller, result, scene, moving);

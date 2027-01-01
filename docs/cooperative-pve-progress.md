@@ -1,8 +1,29 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2026-12-31 05:11 UTC
+Frissítve 2027-01-01 07:09 UTC
 
-## Legutóbbi ellenőrzött változat
+## 105. változat
+
+Az Utgarde Keep normál útvonalán a kijelölt helyén álló tank az idomár helyett a sárkányt választhatja, ha pontosan az ismert páros van jelen. A dobás és a visszaút feltételei továbbra is kötelezők. A 20 csoportban 1873 futás, 1852 különböző C++-teszt és külön 42 Python-teszt sikerült. A teljes szerverpróba eredményét ez az összesítés nem tartalmazza.
+
+## Folytatás a 100. változat után
+
+A 104. változattal mind a 20 tesztcsoport átment. Az 1872 C++-tesztfutás 1851 különböző esetet tartalmazott, az előző ellenőrzés mind az 1846 különböző tesztje szerepelt köztük. A közös forrásjegyzékben 2013 C++- és SQL-fájl egyezett. A 42 Python-teszt külön futott.
+
+- Emberi Mana Tide után a sámán újrapróbálkozása a konkrét lejárt, el nem indított megbízáshoz kötődik. A köztes változatban a tervezett lejárat ellenőrzése egy natív tesztet elrontott. A javított változattal a 103 esetből mindegyik sikerült.
+- Onyxia nyolc Deep Breath irányánál a bot közvetlenül a megszakítás előtt ellenőrzi a folyamatban lévő varázslatot. Az RDF-csapatválasztás azonos készültség mellett másik elérhető célpontnál is keres jobb képességadatokkal rendelkező csapatot.
+- A karantén naplója megőrzi a belépési fázist, a visszaigazolások számát, az utolsó RDF-művelet adatait és a sikertelen írás állapotát. Az új világpróba a bejáratnál is mutatja az utolsó teljes ötös mintát.
+- A normál műhely első kerülő célzásánál a tank a dobás előtt újra ellenőrzi a járőr megállóját és a fémmunkás elkülönítését. A naplóban a reversePatrol mező jelöli ezt az ágat.
+
+### Elkülönített szerverpróbák korábbi binárisokkal
+
+Az alapfelszereléses próba belépés előtt karanténba került. Az utolsó látott vezérlőverzió 26 volt, az eseménytáblában az 5. karakter szerepválaszának 27. visszaigazolása is szerepelt. A kiváltó ok nyitott. A felszerelésváltás csak a belépés után történik.
+
+A 101. változat összehasonlító raidfelszereléssel végzett normál próbája a 68-as RDF-belépés után a 80-as tesztcsapattal mindhárom Forge Mastert elérte és legyőzte. Az öt bot átjutott a rámpán. A 12 műhelyharcból kilencnél egyezett a dobás, az előre jelzett csoport és a halálok naplója. A 125906-os ellenfélnél a feladat, a 125904-esnél az első találat nem volt egyértelmű. A 125902-esnél a terv két munkással számolt, csak egy lépett harcba. A 4. és 5. karakter Frost Novája csak ezt a munkást sebezte, a 125901-est később külön győzték le. A 125900-as munkást külön húzták a 125907-es járőr előtt. A tartalék célzás használata ebben a futásban nem bizonyítható.
+
+A sárkányteremben a tank a (355.703, 133.234, 30.7454) pontig jutott. A 1971381-es idomár lett az első akadály a 125953-as sárkány helyett. A helyben álló ötös próbáját megszakítottuk, a teszt 137-es kóddal zárult, a saját szolgáltatások leálltak. Kelesethig nem jutottak el. Az alábbi korábbi szünetek és folytatási pontok a fejlesztés történetét dokumentálják.
+
+## A 100. változat ellenőrzése
 
 Azonos fordítással 1583 motorteszt, 20 natív LFG-teszt, 100 elkülönített MySQL-teszt, 103 célzott harci teszt, három külön útvonal- és képességpróba, tizennégy Onyxia-próba (két eset külön engedélyezett lövéssel is), két HoR-próba, négy Icehowl-próba, tizennégy Heroism/Bloodlust-próba, négy Mimiron-próba és hat Nexus-próba sikerült. A 39 Python-teszt külön futott. A tesztfuttató az elvárt csoportok hiányát is jelzi.
 

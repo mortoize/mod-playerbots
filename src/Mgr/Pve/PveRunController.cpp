@@ -12,6 +12,7 @@
 #include "DBCEnums.h"
 #include "InstanceScript.h"
 #include "LFG.h"
+#include "Log.h"
 #include "PveObjectiveProgress.h"
 #include "PveRaidMotion.h"
 #include "PveRosterConstraints.h"
@@ -387,6 +388,18 @@ bool PveRunController::Submit(PveRunProposal proposal, std::size_t eligiblePool,
 
 void PveRunController::Quarantine(Entry& entry)
 {
+    if (entry.Progress.Phase != PveAdmissionPhase::Quarantined)
+    {
+        auto const& operation = entry.RdfOperation;
+        auto const age = operation.PlannedAt && _now >= operation.PlannedAt ? _now - operation.PlannedAt : 0;
+        LOG_WARN("playerbots",
+                 "PvE quarantine phase={} revision={} confirmed={} group={} map={} instance={} lastRdf={} "
+                 "plannedAt={} ageMs={} dispatchAttempted={} queueObserved={} answers={}",
+                 unsigned(entry.Progress.Phase), entry.Progress.Run.Revision, entry.Progress.ConfirmedOperations,
+                 entry.Progress.NativeGroup, entry.Progress.Run.Map, entry.Progress.Run.Instance,
+                 operation.PlannedAt ? RdfStep(operation.Kind, false) : "none", operation.PlannedAt, age,
+                 entry.RdfDispatched, entry.QueueObserved, entry.RdfCommittedAnswers.size());
+    }
     entry.Authority.Revoke();
     entry.CleanupAuthority.Revoke();
     _mapStore->Remove(entry.Progress.Run.Control);
@@ -441,6 +454,12 @@ void PveRunController::ObserveWrite(std::shared_ptr<Entry> const& entry)
     entry->WriteResult.reset();
     if (result.Status != PveWriteStatus::Committed)
     {
+        LOG_WARN("playerbots",
+                 "PvE write unresolved group={} phase={} revision={} ticket={} attempts={} waitMs={} status={} "
+                 "databaseOutcome={}",
+                 entry->Progress.NativeGroup, unsigned(entry->Progress.Phase), entry->Progress.Run.Revision,
+                 result.Ticket, unsigned(result.Attempts), _now >= entry->SentAt ? _now - entry->SentAt : 0,
+                 unsigned(result.Status), result.Database ? static_cast<int>(result.Database->Outcome) : -1);
         bool definite = !result.Database || result.Database->Outcome == TransactionOutcome::NotCommitted;
         if (entry->Progress.Phase == PveAdmissionPhase::Reserving && definite &&
             result.Status != PveWriteStatus::ReconcileRequired)

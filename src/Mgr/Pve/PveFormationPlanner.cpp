@@ -631,6 +631,12 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
     auto ready = static_cast<std::size_t>(std::count_if(
         eligible.begin(), eligible.end(), [](auto* candidate) { return candidate->Capacity == Readiness::Ready; }));
     auto minimumUnknown = best.size() - std::min(best.size(), ready);
+    // A locked destination can hide a better measured tank/healer on a later map.
+    // Compare equally ready parties by evidence, without upgrading any actor's capacity.
+    auto minimumUnmeasured = minimumUnknown - std::min(minimumUnknown, measured.size());
+    std::size_t bestUnmeasured = best.size() + 1;
+    auto optimal = [&]
+    { return !bestDeficit && bestUnknown == minimumUnknown && bestUnmeasured == minimumUnmeasured; };
     for (std::size_t index = 0; index < windows.size(); ++index)
     {
         auto const& window = windows[index];
@@ -775,17 +781,22 @@ std::vector<PveFormationCandidate> SelectPveRandomLevelCohort(PveFormationReques
                                             });
                     }
                 }
-                if (std::tie(deficit, unknown) < std::tie(bestDeficit, bestUnknown))
+                std::size_t unmeasured = std::count_if(party.begin(), party.end(), [&](auto* member)
+                {
+                    return member->Capacity != Readiness::Ready && !measured.contains(member->Actor.Ticket.Actor.Guid);
+                });
+                if (std::tie(deficit, unknown, unmeasured) < std::tie(bestDeficit, bestUnknown, bestUnmeasured))
                 {
                     best = party;
                     bestUnknown = unknown;
+                    bestUnmeasured = unmeasured;
                     bestDeficit = deficit;
                 }
-                if ((!bestDeficit && bestUnknown == minimumUnknown) || allowCrossFaction)
+                if (optimal() || allowCrossFaction)
                     break;
             }
         }
-        if ((best.front() && eligible.size() == best.size()) || (!bestDeficit && bestUnknown == minimumUnknown))
+        if ((best.front() && eligible.size() == best.size()) || optimal())
             break;
     }
     std::vector<PveFormationCandidate> selected;

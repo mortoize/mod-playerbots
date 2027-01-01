@@ -48,3 +48,31 @@ class ProgressTests(unittest.TestCase):
         self.assertIsNone(route_progress(self.run))
         trace.write_text("x" * 140000 + chr(10) + self.sample(22, prince=True))
         self.assertEqual(route_progress(self.run)["elapsed_ms"], 22)
+
+    def opening(self, stamp):
+        return "".join(f"{stamp}\t{i}\t{i - 1}\t10\t{i % 2}\t{i}\t-2\t3\t1\t1\tcohort\t\tfacts\n"
+                       for i in range(1, 6))
+
+    def test_opening_requires_a_complete_tick_before_reporting_party_state(self):
+        trace = self.run / "owned-opening.tsv"
+        trace.write_text(self.opening(12) + self.opening(13)[:-1])
+        result = route_progress(self.run)
+        self.assertEqual((result["elapsed_ms"], result["living"], result["fighting"]), (12, 4, 3))
+        self.assertEqual(result["positions"]["4"], (4, -2, 3))
+        self.assertEqual(result["route"], {"step": "opening", "stop": "cohort"})
+        (self.run / "forge-combat.tsv").write_text(self.sample(1))
+        self.assertEqual(route_progress(self.run)["trace"], "forge-combat.tsv")
+
+    def test_opening_rejects_mixed_duplicate_and_nonfinite_rows(self):
+        trace = self.run / "owned-opening.tsv"
+        for old, new in (("12\t3", "13\t3"), ("12\t3", "12\t2"), ("3\t-2", "nan\t-2")):
+            trace.write_text(self.opening(12).replace(old, new))
+            self.assertIsNone(route_progress(self.run))
+
+    def test_forge_reports_secondary_blocker_without_assuming_an_attack(self):
+        plan = "goal=4,step=periodic-assistance,blocker=72,secondary=81,spawns=125907/,authorized=0,throwCd=0"
+        sample = self.sample(40).replace("goal=1,stop=cohort,blocker=10", plan + ",other=value")
+        (self.run / "forge-combat.tsv").write_text(sample)
+        result = route_progress(self.run)
+        self.assertEqual(result["route"], dict(field.split("=") for field in plan.split(",")))
+        self.assertEqual(result["fighting"], 0)

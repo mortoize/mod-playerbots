@@ -807,6 +807,29 @@ TEST(PveDungeonGoalsTest, DrakeTankPriorityProtectsHealerThenFrontalAndNeverSele
     EXPECT_FALSE(frontal.PreferTo(frontal));
 }
 
+TEST(PveDungeonGoalsTest, StagedHandlerBlockerUsesTheSameReciprocalDrakePairOnly)
+{
+    std::vector<PveUkDrakePresence> actors;
+    for (auto const& row : PveUkDrakeSources)
+        actors.push_back({row.Source, row.Source.Spawn + 70u, false, false, std::nullopt});
+    auto& drake = actors[4];
+    auto& handler = actors[5];
+    handler.Direct = true;
+    drake.Helper = true;
+    auto prefer = [&](float distance, bool reciprocal)
+    { return PveUkPreferStagedDrake(actors, handler.Guid, drake.Guid, 1, 2000, distance, reciprocal); };
+    EXPECT_FALSE(prefer(1.26f, true));
+    EXPECT_FALSE(prefer(0.26f, false));
+    actors.front().Direct = true;
+    EXPECT_FALSE(prefer(0.26f, true));
+    actors.front().Direct = false;
+    EXPECT_EQ(PveUkMixedHelper(actors, handler.Guid, 1, 2000), drake.Guid);
+    ASSERT_TRUE(prefer(0.26f, true));
+    EXPECT_TRUE(handler.Direct);
+    EXPECT_EQ(PveUkMixedHelper(actors, drake.Guid, 1, 2000), handler.Guid);
+    EXPECT_FALSE(prefer(0.26f, true));
+}
+
 TEST(PveDungeonGoalsTest, MixedDrakeRequiresExactlyTheCallerAndItsActualOppositeHelper)
 {
     std::vector<PveUkDrakePresence> actors;

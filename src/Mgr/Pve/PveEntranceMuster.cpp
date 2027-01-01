@@ -112,6 +112,7 @@ struct MusterTask
     bool OpeningPull = false;
     std::uint32_t PullSpell = 0;
     bool DispatchingThrow = false;
+    std::uint64_t ReversePatrol = 0;
     std::uint64_t ForgeTarget = 0;
     std::optional<PveUkDrakeSpread> Spread;
     std::optional<PveEntranceMusterMember> Regroup;
@@ -578,6 +579,7 @@ void UpdatePveEntranceMuster(Map& map)
         };
         std::optional<PveEntranceMusterObservation> observation;
         std::optional<PveUkDrakeSpread> spread;
+        std::uint64_t reversePatrol = 0;
         std::uint64_t forgeTarget = 0;
         if (route == board->Routes.end())
         {
@@ -828,7 +830,8 @@ void UpdatePveEntranceMuster(Map& map)
                                      : std::nullopt;
                 if (step &&
                     (stop.Goal != 4 ||
-                     (!estimate->Helpers && !estimate->WorkerHelper && estimate->Spawns.size() == 1)) &&
+                     PveFirstForgeWorkerIsolated(estimate->FirstPatrolAlive, estimate->Helpers, estimate->WorkerHelper,
+                                                 estimate->Spawns)) &&
                     step->RouteGoal == stop.Goal && step->OpeningPull && step->PullSpell == PveHeroicThrow &&
                     step->Members.size() == 1 && step->Members.front().Path.Length == 0.0f)
                 {
@@ -837,6 +840,8 @@ void UpdatePveEntranceMuster(Map& map)
                                                     step->OpeningRosterAuthority, current))
                     {
                         // Only the task owns this throw. Do not retain it as a walking target on the next tick.
+                        if (stop.Goal == 4)
+                            reversePatrol = stop.Blocker;
                         forgeTarget = alternate;
                         progress.Forge = std::move(estimate);
                         observation = std::move(step);
@@ -978,6 +983,7 @@ void UpdatePveEntranceMuster(Map& map)
         if (contact)
         {
             forgeTarget = 0;
+            reversePatrol = 0;
             spread.reset();
             observation = std::move(contact);
         }
@@ -994,6 +1000,7 @@ void UpdatePveEntranceMuster(Map& map)
             if (existing != board->Actors.end() && HasSamePveStagedRunSource(existing->second->Source, frame) &&
                 existing->second->RouteGoal == observation->RouteGoal &&
                 existing->second->OpeningPull == observation->OpeningPull &&
+                existing->second->ReversePatrol == reversePatrol &&
                 existing->second->ForgeTarget == forgeTarget && existing->second->PullSpell == observation->PullSpell &&
                 existing->second->OpeningRosterAuthority == observation->OpeningRosterAuthority &&
                 (!spread || (existing->second->Spread && demand != observation->Members.end() &&
@@ -1030,6 +1037,7 @@ void UpdatePveEntranceMuster(Map& map)
             task->RouteGoal = observation->RouteGoal;
             task->OpeningPull = observation->OpeningPull;
             task->Spread = spread;
+            task->ReversePatrol = reversePatrol;
             task->ForgeTarget = forgeTarget;
             if (forgeTarget && observation->RouteGoal == 1 && route != board->Routes.end())
             {
@@ -1166,6 +1174,20 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
         capture.Report =
             ObservePveRunMapReadiness(map, *frame, MonotonicNow(), nullptr, std::nullopt, &capture.Members);
         auto estimate = ObserveForgeContact(map, *frame, task->ForgeTarget, capture);
+        if (task->ReversePatrol)
+        {
+            // The six-second observation cannot authorize a different pack at dispatch.
+            auto* patrol = map.GetCreature(ObjectGuid(task->ReversePatrol));
+            auto* worker = map.GetCreature(ObjectGuid(task->ForgeTarget));
+            if (!estimate || !patrol || !worker || patrol->GetEntry() != 24080 || worker->GetEntry() != 24078 ||
+                !patrol->IsAlive() || patrol->IsInCombat() || patrol->IsEngaged() || !worker->IsStopped() ||
+                !PveFirstForgeWorkerPair(patrol->GetSpawnId(), worker->GetSpawnId(), patrol->IsStopped(),
+                                         {patrol->GetPositionX(), patrol->GetPositionY(), patrol->GetPositionZ()},
+                                         {worker->GetPositionX(), worker->GetPositionY(), worker->GetPositionZ()}) ||
+                !PveFirstForgeWorkerIsolated(estimate->FirstPatrolAlive, estimate->Helpers, estimate->WorkerHelper,
+                                             estimate->Spawns))
+                return std::nullopt;
+        }
         return estimate ? ObservePveForgeStep(map, *frame, task->ForgeTarget, task->Destination, *estimate, capture)
                         : std::nullopt;
     };
@@ -1250,8 +1272,8 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
                       task->Movement->Source.Actor.Guid, task->ForgeTarget, permitted, ready);
         Cancel(*task);
         if (cast)
-            LOG_DEBUG("playerbots", "PvE route ranged contact actor={} target={} spell={}",
-                      task->Movement->Source.Actor.Guid, task->ForgeTarget, task->PullSpell);
+            LOG_DEBUG("playerbots", "PvE route ranged contact actor={} target={} spell={} reversePatrol={}",
+                      task->Movement->Source.Actor.Guid, task->ForgeTarget, task->PullSpell, task->ReversePatrol);
         return cast;
     }
     bool started = StartPveGroundMovement(ai, task->Destination, task->Movement);

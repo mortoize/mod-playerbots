@@ -474,6 +474,27 @@ inline std::optional<std::uint64_t> PveUkMixedHelper(std::span<PveUkDrakePresenc
     return other->Guid;
 }
 
+// The rejected path still belongs to the handler. At the tank staging point
+// the same two creatures can appear in the opposite order in the grid scan.
+// Rebind the simulated pull only after the native reverse assistance check.
+inline bool PveUkPreferStagedDrake(std::span<PveUkDrakePresence> scene, std::uint64_t handler, std::uint64_t drake,
+                                   std::uint32_t phase, Milliseconds now, float distance, bool reciprocal)
+{
+    if (!reciprocal || !(distance >= 0 && distance <= 1.25f) || !drake || handler == drake ||
+        PveUkMixedHelper(scene, handler, phase, now) != drake)
+        return false;
+    auto first = std::find_if(scene.begin(), scene.end(), [&](auto const& row) { return row.Guid == handler; });
+    auto second = std::find_if(scene.begin(), scene.end(), [&](auto const& row) { return row.Guid == drake; });
+    if (first == scene.end() || second == scene.end() || first->Source.Entry != 24082 ||
+        first->Source.Spawn != 1971381 || second->Source.Entry != 24083 || second->Source.Spawn != 125953)
+        return false;
+    // Keep every original direct contact. The intended throw target is also direct.
+    first->Helper = true;
+    second->Helper = false;
+    second->Direct = true;
+    return true;
+}
+
 bool IsPveUkRageTargetVerified();
 
 // Stack local to one ObserveDrakeThrow. No geometry, authority or route

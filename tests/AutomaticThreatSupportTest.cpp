@@ -154,6 +154,49 @@ TEST(AutomaticThreatSupportTest, OnyxiaRejectsForeignInstanceBossAndStaleClock)
     }
 }
 
+TEST(AutomaticThreatSupportTest, OnyxiaDeepBreathRechecksTheCastBeforeInterrupting)
+{
+    using OnyxiaHelpers::BreathDestination;
+    ASSERT_TRUE(BreathDestination(17086, true, -40, -214));
+    EXPECT_FALSE(BreathDestination(17086, false, -40, -214));
+    for (auto replacement : {0u, 18392u, 68926u, 68800u, 18431u})
+        EXPECT_FALSE(BreathDestination(replacement, true, -40, -214));
+}
+
+TEST(AutomaticThreatSupportTest, OnyxiaDeepBreathPrefersTheNearerSideAndStopsWithinFiveYards)
+{
+    using OnyxiaHelpers::BreathDestination;
+    auto check = [](unsigned spell, float x, float y)
+    {
+        auto destination = BreathDestination(spell, true, x + 6, y);
+        ASSERT_TRUE(destination);
+        EXPECT_FLOAT_EQ(destination->X, x);
+        EXPECT_FLOAT_EQ(destination->Y, y);
+        EXPECT_FALSE(BreathDestination(spell, true, x + 3, y + 4));
+        EXPECT_FALSE(BreathDestination(spell, true, x, y));
+    };
+    for (auto spell : {17086u, 18351u})
+    {
+        check(spell, -10, -180);
+        check(spell, -20, -250);
+    }
+    for (auto spell : {18576u, 18609u})
+    {
+        check(spell, 20, -210);
+        check(spell, -75, -210);
+    }
+    for (auto spell : {18584u, 18617u})
+    {
+        check(spell, -60, -195);
+        check(spell, 10, -240);
+    }
+    for (auto spell : {18596u, 18564u})
+    {
+        check(spell, 7, -185);
+        check(spell, -60, -240);
+    }
+}
+
 TEST(AutomaticThreatSupportTest, OnyxiaGuardPickupIsReservedForFirstOffTankAtBothSizes)
 {
     using namespace OnyxiaHelpers;

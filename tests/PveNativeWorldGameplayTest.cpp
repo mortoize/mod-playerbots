@@ -1337,6 +1337,10 @@ protected:
         ASSERT_TRUE(controller.Submit(proposal, _characters.size(), MonotonicNow()));
         bool assembled = false;
         bool cancelled = false;
+        std::optional<PveAdmissionPhase> lastPhase;
+        auto const admissionStarted = MonotonicNow();
+        auto phaseStarted = admissionStarted;
+        PlayerbotPve::Milliseconds longestTick = 0;
         bool const cancelBeforeCreate = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_CANCEL_BEFORE_CREATE");
         std::optional<std::chrono::steady_clock::time_point> settledAt;
         auto currentRole = [](PlayerbotAI* ai)
@@ -1349,9 +1353,11 @@ protected:
         auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
         do
         {
-            if (!controller.Update(MonotonicNow()))
+            auto const tickStarted = MonotonicNow();
+            if (!controller.Update(tickStarted))
                 break;
             Tick();
+            longestTick = std::max(longestTick, MonotonicNow() - tickStarted);
             if (auto* leader = ObjectAccessor::FindConnectedPlayer(_characters.front()))
                 if (auto* group = leader->GetGroup())
                     _group = group->GetGUID();
@@ -1368,6 +1374,11 @@ protected:
             {
                 cancelled = true;
                 break;  // The following controller update would persist its create intent.
+            }
+            if (lastPhase != progress->Phase)
+            {
+                lastPhase = progress->Phase;
+                phaseStarted = MonotonicNow();
             }
             bool configured = _group && (ownedRdfCycle ? progress->Phase == PveAdmissionPhase::RdfStaged
                                                        : progress->Phase == PveAdmissionPhase::Assembled ||
@@ -1393,7 +1404,10 @@ protected:
         std::ostringstream trace;
         trace << "phase=" << (progress ? static_cast<int>(progress->Phase) : -1)
               << ";revision=" << (progress ? progress->Run.Revision : 0)
-              << ";confirmed=" << (progress ? progress->ConfirmedOperations : 0);
+              << ";confirmed=" << (progress ? progress->ConfirmedOperations : 0)
+              << ";lastActivePhase=" << (lastPhase ? static_cast<int>(*lastPhase) : -1)
+              << ";phaseMs=" << MonotonicNow() - phaseStarted << ";admissionMs=" << MonotonicNow() - admissionStarted
+              << ";longestTickMs=" << longestTick;
         for (std::size_t index = 0; index < _characters.size(); ++index)
         {
             auto* player = ObjectAccessor::FindConnectedPlayer(_characters[index]);

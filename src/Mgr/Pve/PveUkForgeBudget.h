@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <span>
 #include <string_view>
 
 #include "PveOrderedPackGoals.h"
@@ -180,13 +181,25 @@ inline bool CanResumePveForgeWatch(PveRunMapReadiness const& report, std::uint16
 
 // World98: at waypoint 4 the chase of 125907 runs back past 125900.
 // The reverse pull can be isolated during that pause. This selects a probe only.
+inline bool PveFirstForgeWorkerPair(std::uint32_t patrol, std::uint32_t worker, bool stopped,
+                                    std::array<float, 3> const& at, std::array<float, 3> const& home)
+{
+    return patrol == 125907 && worker == 125900 && stopped &&
+           std::hypot(at[0] - 281.25f, at[1] + 50.5522f, at[2] - 24.6786f) <= 0.25f &&
+           std::hypot(home[0] - 264.441f, home[1] + 59.6614f, home[2] - 24.7641f) <= 0.1f;
+}
+
+inline bool PveFirstForgeWorkerIsolated(bool firstPatrolAlive, std::size_t helpers, std::uint64_t workerHelper,
+                                        std::span<std::uint32_t const> spawns)
+{
+    return !firstPatrolAlive && !helpers && !workerHelper && spawns.size() == 1 && spawns.front() == 125900;
+}
+
 inline bool PveFirstForgeWorkerProbe(std::uint16_t goal, std::string_view denial, std::uint32_t patrol,
                                      std::uint32_t worker, bool stopped, std::array<float, 3> const& at,
                                      std::array<float, 3> const& home)
 {
-    return goal == 4 && denial == "periodic-assistance" && patrol == 125907 && worker == 125900 && stopped &&
-           std::hypot(at[0] - 281.25f, at[1] + 50.5522f, at[2] - 24.6786f) <= 0.25f &&
-           std::hypot(home[0] - 264.441f, home[1] + 59.6614f, home[2] - 24.7641f) <= 0.1f;
+    return goal == 4 && denial == "periodic-assistance" && PveFirstForgeWorkerPair(patrol, worker, stopped, at, home);
 }
 
 // The route obstruction may be a neighbour of the objective. Resolve the next master from

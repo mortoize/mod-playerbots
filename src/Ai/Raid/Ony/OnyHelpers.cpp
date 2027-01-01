@@ -168,6 +168,18 @@ Observation ObserveBoss(Player* bot)
     return stage == Stage::Unknown ? Observation{} : Observation{boss->GetGUID().GetRawValue(), stage};
 }
 
+std::optional<BreathRefuge> CurrentBreathDestination(Player* bot)
+{
+    auto* boss = FindOnyxia(bot);
+    if (!boss || !boss->HasUnitState(UNIT_STATE_CASTING))
+        return std::nullopt;
+    auto* cast = boss->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+    if (!cast || cast->GetCaster() != boss || !cast->GetSpellInfo())
+        return std::nullopt;
+    return BreathDestination(cast->GetSpellInfo()->Id, cast->getState() == SPELL_STATE_PREPARING, bot->GetPositionX(),
+                             bot->GetPositionY());
+}
+
 static Unit* SelectEncounterTarget(PlayerbotAI* ai, bool guardPickup)
 {
     if (!CanAssign(ai, guardPickup))

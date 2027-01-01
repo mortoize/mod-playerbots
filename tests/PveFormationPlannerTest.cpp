@@ -1162,6 +1162,41 @@ TEST(PveFormationPlannerTest, RandomUkPrefersTrainedTankWithoutInventingCapacity
     }
 }
 
+TEST(PveFormationPlannerTest, LaterDestinationCanSupplyMeasuredTankWithoutGrantingCoverage)
+{
+    for (bool heroic : {false, true})
+    {
+        auto request = BuildPveRandomFormationRequest(RandomFormationCategory(heroic));
+        ASSERT_TRUE(request);
+        auto party = RandomPartyFixture(heroic);
+        for (auto& candidate : party)
+            candidate.Capacity = Readiness::Unknown;
+        auto backup = party.front();
+        backup.Actor.Ticket.Actor.Guid = 9;
+        backup.Applicant->Actor = backup.Actor.Ticket.Actor;
+        auto& opening = backup.Actor.Spells.emplace_back();
+        opening.RequestedSpell = opening.LearnedSpell = 57755;
+        opening.Knowledge = Readiness::Ready;
+        party.push_back(backup);
+        auto windows = LevelWindows;
+        windows[0].Maximum = 80;
+        auto access = [](PveRandomDungeonSlot const& slot, PveFormationCandidate const& candidate)
+        {
+            return slot.DungeonId == 136 && candidate.Actor.Ticket.Actor.Guid == 9 ? Readiness::NotReady
+                                                                                  : Readiness::Ready;
+        };
+        auto selected = SelectPveRandomLevelCohort(*request, party, windows, 1000, false, access);
+        ASSERT_EQ(selected.size(), 5u);
+        EXPECT_EQ(selected.front().Actor.Ticket.Actor.Guid, 9u);
+        EXPECT_EQ(selected.front().Capacity, Readiness::Unknown);
+        EXPECT_FALSE(PlanPveFormation(*request, selected, 1000).Proposal);
+        windows[1].Enabled = false;
+        selected = SelectPveRandomLevelCohort(*request, party, windows, 1000, false, access);
+        ASSERT_EQ(selected.size(), 5u);
+        EXPECT_EQ(selected.front().Actor.Ticket.Actor.Guid, 1u);
+    }
+}
+
 TEST(PveFormationPlannerTest, UkCastFloorUsesCurrentCommitmentsAndRoundedReserveOnly)
 {
     auto party = RandomPartyFixture(false);

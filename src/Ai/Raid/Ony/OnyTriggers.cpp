@@ -17,32 +17,7 @@ OnyxiaDeepBreathTrigger::OnyxiaDeepBreathTrigger(PlayerbotAI* botAI) : Trigger(b
 
 bool OnyxiaDeepBreathTrigger::IsActive()
 {
-    Unit* boss = OnyxiaHelpers::FindOnyxia(bot);
-    if (!boss || !boss->HasUnitState(UNIT_STATE_CASTING))
-        return false;
-
-    // Check if Onyxia is casting
-    Spell* currentSpell = boss->GetCurrentSpell(CURRENT_GENERIC_SPELL);
-
-    if (!currentSpell || !currentSpell->m_spellInfo)
-        return false;
-
-    uint32 spellId = currentSpell->m_spellInfo->Id;
-
-    if (spellId == 17086 ||  // North to South
-        spellId == 18351 ||  // South to North
-        spellId == 18576 ||  // East to West
-        spellId == 18609 ||  // West to East
-        spellId == 18584 ||  // Southeast to Northwest
-        spellId == 18617 ||  // Northwest to Southeast
-        spellId == 18596 ||  // Southwest to Northeast
-        spellId == 18564     // Northeast to Southwest
-    )
-    {
-        return true;
-    }
-
-    return false;
+    return OnyxiaHelpers::CurrentBreathDestination(bot).has_value();
 }
 
 OnyxiaNearTailTrigger::OnyxiaNearTailTrigger(PlayerbotAI* botAI) : Trigger(botAI, "ony near tail") {}

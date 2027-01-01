@@ -736,6 +736,18 @@ TEST(PveOrderedPackGoalsTest, ReverseProbeIsBoundToTheDistantPauseAndTheObstruct
     EXPECT_FALSE(PveFirstForgeWorkerProbe(4, "periodic-assistance", 125907, 125900, true, pause, worker));
 }
 
+TEST(PveOrderedPackGoalsTest, ReverseWorkerThrowRejectsChangedPackAtDispatch)
+{
+    std::array worker{125900u};
+    EXPECT_TRUE(PveFirstForgeWorkerIsolated(false, 0, 0, worker));
+    EXPECT_FALSE(PveFirstForgeWorkerIsolated(true, 0, 0, worker));
+    EXPECT_FALSE(PveFirstForgeWorkerIsolated(false, 1, 0, worker));
+    EXPECT_FALSE(PveFirstForgeWorkerIsolated(false, 0, 73, worker));
+    EXPECT_FALSE(PveFirstForgeWorkerIsolated(false, 0, 0, {}));
+    EXPECT_FALSE(PveFirstForgeWorkerIsolated(false, 0, 0, std::array{125907u}));
+    EXPECT_FALSE(PveFirstForgeWorkerIsolated(false, 0, 0, std::array{125900u, 125907u}));
+}
+
 TEST(PveOrderedPackGoalsTest, APartyAtTheNextBlockerMayRebuildObservationAfterCombat)
 {
     PveRunMapReadiness report;

@@ -323,3 +323,47 @@ TEST(AutomaticManaSupportTest, ExpiredDemandReleasesBothTideAndWaterSlotOnlyWhen
     task.Recipients.clear();
     EXPECT_FALSE(UnspentDemandTide(task));
 }
+
+TEST(AutomaticManaSupportTest, HumanTideEndAllowsOneDeferredRetryOnlyForEarlierUnspentDemand)
+{
+    SupportTask task;
+    task.Family = AbilityFamily::ManaTide;
+    task.State = TaskState::Expired;
+    task.Outcome = TaskOutcome::Failed;
+    task.Token = ManaToken();
+    task.TargetGuid = task.Token.Actor.Guid;
+    task.TargetSessionEpoch = task.Token.Actor.SessionEpoch;
+    task.Recipients = {20};
+    task.CastWindow = {1000, 2500};
+    task.EffectWindow = {1000, 17500};
+
+    ManaPressureEpisodes episodes;
+    ASSERT_TRUE(episodes.Begin(ManaContext(), true, 2500));
+    ASSERT_TRUE(episodes.Observe(0, {true, true, false}));
+    ASSERT_TRUE(episodes.Record(0, task.Token));
+    ASSERT_TRUE(episodes.ReconcileAssignment(0, &task, 2500));
+    ASSERT_TRUE(episodes.RecordExistingTotem(0, 99));
+    EXPECT_FALSE(episodes.CanRetryAfterTotem(0, task));
+    ASSERT_TRUE(episodes.Begin(ManaContext(), true, 12000));
+    ASSERT_TRUE(episodes.ReconcileExistingTotem(0, 99, false));
+    ASSERT_TRUE(episodes.Observe(0, {true, true, false}));
+    ASSERT_TRUE(episodes.Begin(ManaContext(), true, 13500));
+    ASSERT_TRUE(episodes.Observe(0, {true, true, false}));
+    EXPECT_TRUE(episodes.CanRetryAfterTotem(0, task));
+    ASSERT_TRUE(episodes.Observe(1, {true, true, false}));
+    EXPECT_FALSE(episodes.CanRetryAfterTotem(1, task));
+    task.PreparedIncarnation = 1;
+    EXPECT_FALSE(episodes.CanRetryAfterTotem(0, task));
+    task.PreparedIncarnation = 0;
+    auto unrelated = task;
+    ++unrelated.Token.Id;
+    EXPECT_FALSE(episodes.CanRetryAfterTotem(0, unrelated));
+    auto retry = task;
+    ++retry.Token.Id;
+    retry.CastWindow = {13500, 15000};
+    ASSERT_TRUE(episodes.Record(0, retry.Token));
+    ASSERT_TRUE(episodes.Begin(ManaContext(), true, 15000));
+    ASSERT_TRUE(episodes.ReconcileAssignment(0, &retry, 15000));
+    ASSERT_TRUE(episodes.Observe(0, {true, true, false}));
+    EXPECT_FALSE(episodes.CanRetryAfterTotem(0, task));
+}

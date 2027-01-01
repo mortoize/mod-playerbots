@@ -285,13 +285,12 @@ void AutomaticManaSupportPlanner::Update(std::span<Player* const> players, Group
         if (auto assignment = _episodes.AssignedTask(subgroup))
             _episodes.ReconcileAssignment(subgroup, reservations.FindObservation(*assignment), now);
 
-        bool priorTideEnded = false;
         if (auto guid = _episodes.ExistingTotemGuid(subgroup))
         {
             auto* source = ObjectAccessor::GetUnit(*members.front(), ObjectGuid(guid));
             bool active = source && source->IsAlive() && source->HasAura(ManaTidePeriodicAura) &&
                           source->GetUInt32Value(UNIT_CREATED_BY_SPELL) == ManaTideRoot;
-            priorTideEnded = _episodes.ReconcileExistingTotem(subgroup, guid, active);
+            _episodes.ReconcileExistingTotem(subgroup, guid, active);
         }
         std::vector<ManaDemandMember> demandMembers;
         for (auto* player : members)
@@ -357,8 +356,7 @@ void AutomaticManaSupportPlanner::Update(std::span<Player* const> players, Group
                 continue;
 
             // One fresh attempt after the exact passive source ends. Live slots and overlap are still checked below.
-            if (priorTideEnded && task.State == TaskState::Expired && task.Token.Context == reservations.Context() &&
-                UnspentDemandTide(task))
+            if (_episodes.CanRetryAfterTotem(subgroup, task))
                 continue;
 
             failedActors.insert(task.Token.Actor.Guid);

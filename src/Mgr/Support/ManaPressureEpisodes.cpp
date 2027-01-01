@@ -43,6 +43,13 @@ bool ManaPressureEpisodes::Begin(GroupContextKey const& context, bool inCombat, 
         _episodes = {};
         _rotations = {};
     }
+    else if (_context != context)
+        for (auto& episode : _episodes)
+        {
+            episode.UnspentAssignment.reset();
+            episode.PassiveTideEnded = false;
+        }
+
     _context = context;
     _now = now;
     _inCombat = inCombat;
@@ -68,6 +75,7 @@ bool ManaPressureEpisodes::Record(std::uint8_t subgroup, TaskToken const& token)
     if (!token.IsValid() || token.Context != _context || !Consume(subgroup))
         return false;
 
+    _episodes[subgroup].UnspentAssignment.reset();
     _episodes[subgroup].Assignment = token;
     _rotations[subgroup].Record(token.Actor.Guid);
     return true;
@@ -87,6 +95,7 @@ bool ManaPressureEpisodes::Consume(std::uint8_t subgroup)
     if (!_inCombat || subgroup >= _episodes.size() || !_episodes[subgroup].Pressure || _episodes[subgroup].Consumed)
         return false;
 
+    _episodes[subgroup].PassiveTideEnded = false;
     _episodes[subgroup].Consumed = true;
     return true;
 }
@@ -134,6 +143,10 @@ bool ManaPressureEpisodes::ReconcileAssignment(std::uint8_t subgroup, SupportTas
 
     auto& episode = _episodes[subgroup];
     episode.Consumed = false;
+    // Expiration is authoritative in the reservation ledger. A wall clock comparison
+    // with the originally planned cast end cannot identify the interrupted order.
+    if (observed->State == TaskState::Expired && UnspentDemandTide(*observed))
+        episode.UnspentAssignment = observed->Token;
     episode.Assignment.reset();
     return true;
 }
@@ -144,9 +157,21 @@ bool ManaPressureEpisodes::ReconcileExistingTotem(std::uint8_t subgroup, std::ui
         active)
         return false;
 
+    _episodes[subgroup].PassiveTideEnded = true;
     _episodes[subgroup].TotemGuid = 0;
     _episodes[subgroup].Consumed = false;
     return true;
 }
 
+bool ManaPressureEpisodes::CanRetryAfterTotem(std::uint8_t subgroup, SupportTask const& task) const
+{
+    if (!_inCombat || subgroup >= _episodes.size())
+        return false;
+
+    // A global cooldown can outlast the tick on which the human totem disappears.
+    auto const& episode = _episodes[subgroup];
+    return episode.Pressure && !episode.Consumed && episode.PassiveTideEnded && episode.UnspentAssignment == task.Token &&
+           task.Token.Context == _context && task.State == TaskState::Expired && task.CastWindow.IsValid() &&
+           task.EffectWindow.Contains(_now) && UnspentDemandTide(task);
+}
 }  // namespace PlayerbotPve

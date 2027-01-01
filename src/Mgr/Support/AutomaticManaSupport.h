@@ -68,6 +68,7 @@ public:
     SupportCasterRotation Rotation(std::uint8_t subgroup) const;
     bool ReconcileAssignment(std::uint8_t subgroup, SupportTask const* observed, Milliseconds now);
     bool ReconcileExistingTotem(std::uint8_t subgroup, std::uint64_t sourceGuid, bool active);
+    bool CanRetryAfterTotem(std::uint8_t subgroup, SupportTask const& task) const;
     bool ReopenUncoveredPressure(std::uint8_t subgroup, std::uint64_t sourceGuid)
     {
         // Only a passive coverage marker may yield. Never release an assigned caster's pending pulse receipts.
@@ -87,6 +88,8 @@ private:
         bool Consumed = false;
         std::optional<TaskToken> Assignment;
         std::uint64_t TotemGuid = 0;
+        std::optional<TaskToken> UnspentAssignment;
+        bool PassiveTideEnded = false;
     };
     GroupContextKey _context;
     Milliseconds _now = 0;

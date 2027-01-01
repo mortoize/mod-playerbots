@@ -8,6 +8,7 @@
 #define PLAYERBOTS_ONY_PHASE_H
 
 #include <cstdint>
+#include <optional>
 
 namespace OnyxiaHelpers
 {
@@ -144,6 +145,51 @@ constexpr bool GuardClaimedByCast(bool pending, bool directTaunt, bool targetsGu
 {
     // 31789 uses a friendly recipient, not the mob's GUID.
     return pending && ((directTaunt && targetsGuard) || (righteousDefense && targetsVictim));
+}
+
+struct BreathRefuge
+{
+    float X;
+    float Y;
+    float Z;
+
+    constexpr float DistanceSquared(float x, float y) const { return (X - x) * (X - x) + (Y - y) * (Y - y); }
+};
+
+// Kalimdor/OnyxiasLair/boss_onyxia.cpp OnyxiaMoveData pairs opposite casts.
+// Keep the original module's two refuges per axis. A queued movement action
+// must recheck the current spell before it can interrupt an ongoing heal.
+constexpr std::optional<BreathRefuge> BreathDestination(std::uint32_t spell, bool casting, float x, float y)
+{
+    if (!casting)
+        return std::nullopt;
+
+    auto nearest = [x, y](BreathRefuge a, BreathRefuge b) -> std::optional<BreathRefuge>
+    {
+        float const da = a.DistanceSquared(x, y);
+        float const db = b.DistanceSquared(x, y);
+        if (!(da > 25.0f && db > 25.0f))
+            return std::nullopt;
+        return da <= db ? a : b;
+    };
+
+    switch (spell)
+    {
+        case 17086:
+        case 18351:
+            return nearest({-10.0f, -180.0f, -87.0f}, {-20.0f, -250.0f, -88.0f});
+        case 18576:
+        case 18609:
+            return nearest({20.0f, -210.0f, -85.5f}, {-75.0f, -210.0f, -83.4f});
+        case 18584:
+        case 18617:
+            return nearest({-60.0f, -195.0f, -85.0f}, {10.0f, -240.0f, -85.9f});
+        case 18596:
+        case 18564:
+            return nearest({7.0f, -185.0f, -86.2f}, {-60.0f, -240.0f, -85.2f});
+        default:
+            return std::nullopt;
+    }
 }
 
 // Paired SpellDifficulty.dbc records 1242 and 1262.

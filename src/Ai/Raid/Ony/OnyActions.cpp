@@ -73,47 +73,14 @@ bool RaidOnyxiaSpreadOutAction::Execute(Event /*event*/)
 
 bool RaidOnyxiaMoveToSafeZoneAction::Execute(Event /*event*/)
 {
-    Unit* boss = OnyxiaHelpers::FindOnyxia(bot);
-    if (!boss)
+    auto const refuge = OnyxiaHelpers::CurrentBreathDestination(bot);
+    if (!refuge)
         return false;
 
-    Spell* currentSpell = boss->GetCurrentSpell(CURRENT_GENERIC_SPELL);
-    if (!currentSpell || !currentSpell->m_spellInfo)
-        return false;
-
-    uint32 spellId = currentSpell->m_spellInfo->Id;
-
-    std::vector<SafeZone> safeZones = GetSafeZonesForBreath(spellId);
-    if (safeZones.empty())
-        return false;
-
-    // Find closest safe zone
-    SafeZone* bestZone = nullptr;
-    float bestDist = std::numeric_limits<float>::max();
-
-    for (auto& zone : safeZones)
-    {
-        float dist = bot->GetExactDist2d(zone.pos.GetPositionX(), zone.pos.GetPositionY());
-        if (dist < bestDist)
-        {
-            bestDist = dist;
-            bestZone = &zone;
-        }
-    }
-
-    if (!bestZone)
-        return false;
-
-    if (bot->IsWithinDist2d(bestZone->pos.GetPositionX(), bestZone->pos.GetPositionY(), bestZone->radius))
-        return false;  // Already safe
-
-    // Stop channeling spell first
     bot->AttackStop();
     bot->CastStop();
-
-    // bot->Yell("Moving to Safe Zone!", LANG_UNIVERSAL);
-    return MoveTo(bot->GetMapId(), bestZone->pos.GetPositionX(), bestZone->pos.GetPositionY(), bestZone->pos.GetPositionZ(),
-                  false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
+    return MoveTo(bot->GetMapId(), refuge->X, refuge->Y, refuge->Z, false, false, false, false,
+                  MovementPriority::MOVEMENT_COMBAT);
 }
 
 Unit* RaidOnyxiaKillWhelpsAction::GetTarget() { return OnyxiaHelpers::SelectCombatTarget(botAI); }
