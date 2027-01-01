@@ -1,6 +1,12 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2027-01-01 08:59 UTC
+Frissítve 2027-01-01 09:06 UTC
+
+## Nexus – szerverpróba előkészítése
+
+A 122. változatban a `verify_full_world.py` a `--corpse-auto-cycle --nexus-corpse normal` és a `--corpse-auto-cycle --nexus-corpse heroic` kapcsolókkal vizsgálja a halál utáni visszatérést. A teszt adja a csoportot, a belépést és a halálos esést. A társak reakcióját késlelteti. Az AI-ra marad a várakozás a feltámasztásra, a lélek elengedése, a gyalogút és az eredeti példányba való visszalépés. A szerverpróba elfogadásához a portál, a térkép, a nehézség és a példányazonosító egyezése is kell.
+
+A fordítás, az 1868 különböző C++-teszt és a 47 Python-teszt sikeres. Ez az ellenőrzés még nem tartalmazza a két teljes szerverpróba eredményét.
 
 ## Nexus – a szellem saját AI-val jut el a portálig
 

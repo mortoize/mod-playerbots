@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2027-01-01T08:59:20.751280+00:00",
+  "at": "2027-01-01T09:06:51.834225+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "uk_raid_and_externals_log121",
+  "latest_verified_checkpoint": "uk_raid_and_externals_log122",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -66268,6 +66268,304 @@
     ],
     "limits": [
       "Supplied graveyard start. Bot-initiated entry reached native admission veto. No worldport claim. World trial separate. No full dungeon or raid completion verified."
+    ],
+    "full_feature_complete": false
+  },
+  "uk_raid_and_externals_log122": {
+    "at": "2027-01-01T09:06:51.834225+00:00",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20270101T085928118891/validation/receipt.json",
+        "receipt_sha256": "ed4e9db8033e86a8ccbf2fa04a4f2730edaec4b117d7a086c9d4e09407620b6d",
+        "tests": {
+          "tests": 1605,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "32.868s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "hero99",
+        "receipt": "source-native-encounter-debug-20270101T090531778463/validation/receipt.json",
+        "receipt_sha256": "0998ebb4ce9c1b5869963a9f8cce51b6129133c651d62d275b67bf78ef7db91b",
+        "tests": {
+          "tests": 14,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.345s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "hor_next",
+        "receipt": "source-native-encounter-debug-20270101T090252171115/validation/receipt.json",
+        "receipt_sha256": "c75a7a6cfac2bbe5b7d895644c9dd1e50189988f96975f364f83e521359962c5",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.482s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "lfg18",
+        "receipt": "source-native-encounter-debug-20270101T090133937715/validation/receipt.json",
+        "receipt_sha256": "809ea8fde9bd3589a0bc92d925aa91e082e1af91e3d5e3ee8f903be19bb9bcce",
+        "tests": {
+          "tests": 20,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "6.211s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "mimiron_loot_next",
+        "receipt": "source-native-encounter-debug-20270101T090501534697/validation/receipt.json",
+        "receipt_sha256": "d5904347ad472478c14ca3578f087e567e1caebdbee192d52019bc992d992975",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.481s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "mimiron_next",
+        "receipt": "source-native-encounter-debug-20270101T090427650526/validation/receipt.json",
+        "receipt_sha256": "0ef36c0ac6fff7e6b1cec9a0a8182db9d225f5e6bf910d08b55378c051a030dd",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.599s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "nexus_cold_next",
+        "receipt": "source-native-encounter-debug-20270101T090502475890/validation/receipt.json",
+        "receipt_sha256": "5d86f02cd431c59e5a5b19813ded8d1fe07838b563fbe60f591ed12648100d28",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.665s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "nexus_ghost110",
+        "receipt": "source-native-encounter-debug-20270101T090133962608/validation/receipt.json",
+        "receipt_sha256": "81fc9dff182ac8fdf79bf74509dcc31f3a536a2b81ea8decc0b2c53efa85f792",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.786s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "nexus_next",
+        "receipt": "source-native-encounter-debug-20270101T090539823901/validation/receipt.json",
+        "receipt_sha256": "74aa4bc0b9f56c826b15984cfe329bfa1c2b50b0efb9de9207725cd1ba115bd4",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.674s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "nexus_route_next",
+        "receipt": "source-native-encounter-debug-20270101T090502531440/validation/receipt.json",
+        "receipt_sha256": "4e551f60cf935ae6b43de9ebfd71afa2f160bacd9b8bb57df9cb78804490858f",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.635s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "onyxia25",
+        "receipt": "source-native-encounter-debug-20270101T090239484781/validation/receipt.json",
+        "receipt_sha256": "6dfc17d45c146d908899c2a70e1b4e8e268224cf954c8afee960fb8b752a62e1",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.61s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "onyxia_independent",
+        "receipt": "source-native-encounter-debug-20270101T090205629753/validation/receipt.json",
+        "receipt_sha256": "cbda4a8c79a8aeb56cb34646ca41495d0b7cbea53e6b45e271624741c621a657",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.475s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "onyxia_raid_armored",
+        "receipt": "source-native-encounter-debug-20270101T090426160519/validation/receipt.json",
+        "receipt_sha256": "6fb3bf22743cbe045627d287bbda22fac4b3954a905efb63473e2ad059622663",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.798s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "onyxia_raid_budgeted",
+        "receipt": "source-native-encounter-debug-20270101T090356894642/validation/receipt.json",
+        "receipt_sha256": "2590059db6aa0e79a136d93348bfd8014104d03fb206ff55d4ae42e71f03f7fd",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "7.437s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "onyxia_raid_healing",
+        "receipt": "source-native-encounter-debug-20270101T090347658930/validation/receipt.json",
+        "receipt_sha256": "a90b5bfaf3dfb81adf295577a305737049f93d630eaa5222ea7153704b15c255",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "14.003s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "onyxia_raid_rotation",
+        "receipt": "source-native-encounter-debug-20270101T090422824523/validation/receipt.json",
+        "receipt_sha256": "cfc1e153061d4b9fdb71c16afe1873fe552a2223a7e15226531bc907b0f4e461",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "7.269s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "onyxia_throw",
+        "receipt": "source-native-encounter-debug-20270101T090329551836/validation/receipt.json",
+        "receipt_sha256": "445d5cf7c2e8a22d5aa529200dfaf7a5e9f5fc7fbd3ad2c5ee99f039fbf61f0b",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.745s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "repo_raid73",
+        "receipt": "source-pve-repository-raid-20270101T090156420655/validation/receipt.json",
+        "receipt_sha256": "df67e985cf1b1cbe882c0cbc759e5f2fdb2036987bd3006e5688e063885c6df1",
+        "tests": {
+          "tests": 100,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "9.309s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "tocr_next",
+        "receipt": "source-native-encounter-debug-20270101T090309722385/validation/receipt.json",
+        "receipt_sha256": "638af2027b349bff8e5debdc06ca9eef6ab545f0ec9069e1df1a5bd55af1cd96",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.215s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "uk94",
+        "receipt": "source-native-encounter-debug-20270101T090134956323/validation/receipt.json",
+        "receipt_sha256": "d734c5e322fa141b4c81fc9d5a3615f1008f5d94b8bf7afb77143f85e66db04f",
+        "tests": {
+          "tests": 103,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "140.207s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      },
+      {
+        "kind": "uk98_quick",
+        "receipt": "source-native-encounter-debug-20270101T090543727139/validation/receipt.json",
+        "receipt_sha256": "fad26bd5208092169bfc169f39aa0dc82635f569f73096c00f64fe32a5cf0bf6",
+        "tests": {
+          "tests": 17,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.162s"
+        },
+        "binary_sha256": "53d114574756ad37af88d2873289b60626da3e0974338e4f73accee5eaebb1c5"
+      }
+    ],
+    "source_files": 2013,
+    "distinct_cpp_tests": 1868,
+    "python_tests": 47,
+    "scope": "World harness supports distinguishing UK and normal/heroic Nexus auto-return by trigger, map and difficulty.",
+    "nexus_ground_survey": [
+      {
+        "name": "NativeNexusNormalSphereInteractions",
+        "native_nexus_corpse_steps": "22",
+        "native_nexus_corpse_yards": "375.341705"
+      },
+      {
+        "name": "NativeNexusHeroicSphereInteractions",
+        "native_nexus_corpse_steps": "22",
+        "native_nexus_corpse_yards": "375.341705"
+      }
+    ],
+    "limits": [
+      "Graveyard placement supplied in the headless mixed-group test. Full-world cases tracked separately. World trial separate. No full dungeon or raid completion verified."
     ],
     "full_feature_complete": false
   }

@@ -4351,8 +4351,22 @@ protected:
         bool const owned = static_cast<bool>(updateOwner);
         auto wait = [&](auto ready, std::chrono::seconds timeout)
         { return WaitUntil([&] { return (!updateOwner || updateOwner()) && ready(); }, timeout); };
-        auto const* entrance = sObjectMgr->GetAreaTriggerTeleport(4745);
-        ASSERT_TRUE(entrance && entrance->target_mapId == 574);
+        auto const* mode = std::getenv("PLAYERBOTS_NATIVE_NEXUS_CORPSE");
+        bool const nexus = mode != nullptr;
+        bool const heroic = nexus && std::string(mode) == "heroic";
+        ASSERT_TRUE(!nexus || heroic || std::string(mode) == "normal");
+        auto const difficulty = heroic ? DUNGEON_DIFFICULTY_HEROIC : DUNGEON_DIFFICULTY_NORMAL;
+        ASSERT_FALSE(nexus && (!automatic || owned || walk));
+        if (nexus)
+        {
+            auto* group = sGroupMgr->GetGroupByGUID(_group.GetCounter());
+            ASSERT_TRUE(group);
+            group->SetDungeonDifficulty(difficulty);
+        }
+        auto const corpseMap = nexus ? 576u : 574u;
+        auto const trigger = nexus ? 4983u : 4745u;
+        auto const* entrance = sObjectMgr->GetAreaTriggerTeleport(trigger);
+        ASSERT_TRUE(entrance && entrance->target_mapId == corpseMap);
         struct RestorePauses
         {
             std::vector<std::pair<ObjectGuid, bool>> Actors;
@@ -4383,6 +4397,8 @@ protected:
             auto* player = ObjectAccessor::FindConnectedPlayer(guid);
             auto* ai = sPlayerbotsMgr.GetLifecycleAI(player);
             ASSERT_TRUE(player && ai);
+            if (nexus)
+                player->SetDungeonDifficulty(difficulty);
             pauses.Actors.emplace_back(guid, ai->GetSupportState().IsPaused());
             if (!owned)
                 ai->GetSupportState().SetPaused(true);  // Support coordinator only; ordinary class AI remains active.
@@ -4392,12 +4408,12 @@ protected:
         {
             auto* player = ObjectAccessor::FindConnectedPlayer(guid);
             if (!owned)
-                ASSERT_TRUE(player->TeleportTo(574, entrance->target_X, entrance->target_Y, entrance->target_Z,
+                ASSERT_TRUE(player->TeleportTo(corpseMap, entrance->target_X, entrance->target_Y, entrance->target_Z,
                                                entrance->target_Orientation));
             else
             {
                 ASSERT_TRUE(player->IsInWorld() && !player->IsBeingTeleported());
-                ASSERT_EQ(player->GetMapId(), 574u);
+                ASSERT_EQ(player->GetMapId(), corpseMap);
                 ASSERT_FALSE(sPlayerbotsMgr.GetLifecycleAI(player)->GetSupportState().IsPaused());
             }
             ASSERT_TRUE(wait(
@@ -4405,10 +4421,11 @@ protected:
                 {
                     auto* current = ObjectAccessor::FindConnectedPlayer(guid);
                     return current && current->IsInWorld() && !current->IsBeingTeleported() &&
-                           current->GetMapId() == 574 && current->GetInstanceId();
+                           current->GetMapId() == corpseMap && current->GetInstanceId();
                 },
                 std::chrono::seconds(30)));
             player = ObjectAccessor::FindConnectedPlayer(guid);
+            ASSERT_EQ(player->GetMap()->GetDifficulty(), difficulty);
             if (!instance)
                 instance = player->GetInstanceId();
             ASSERT_EQ(player->GetInstanceId(), instance);
@@ -4478,6 +4495,8 @@ protected:
         ASSERT_TRUE(victim && ai);
         auto portal = ObservePveCorpseEntrance(*victim);
         ASSERT_TRUE(portal);
+        ASSERT_EQ(portal->Trigger, trigger);
+        ASSERT_EQ(portal->CorpseMap, corpseMap);
         if (!walk && !automatic)
         {
             // Supplied portal placement isolates actual portal/worldport behavior, not a corpse route.
@@ -4546,7 +4565,7 @@ protected:
             victim = ObjectAccessor::FindConnectedPlayer(victimGuid);
             ai = sPlayerbotsMgr.GetLifecycleAI(victim);
             ASSERT_TRUE(victim && ai && groundMoved);
-            EXPECT_EQ(victim->GetMapId(), 574u);
+            EXPECT_EQ(victim->GetMapId(), corpseMap);
             EXPECT_EQ(victim->GetInstanceId(), instance);
             EXPECT_EQ(victim->GetGroup()->GetGUID(), _group);
             EXPECT_FALSE(victim->HasCorpse());
@@ -4554,6 +4573,10 @@ protected:
             EXPECT_LT(victim->GetHealth(), victim->GetMaxHealth());
             EXPECT_EQ(IsPveActorClaimed(victimGuid.GetRawValue()), owned);
             EXPECT_EQ(CheckPveCorpseWorldport(*ai), PveCorpseWorldportStatus::Unmanaged);
+            ASSERT_EQ(victim->GetMap()->GetDifficulty(), difficulty);
+            RecordProperty("native_corpse_return_heroic", victim->GetMap()->IsHeroic() ? 1 : 0);
+            RecordProperty("native_corpse_return_map", victim->GetMapId());
+            RecordProperty("native_corpse_return_trigger", portal->Trigger);
             RecordProperty("native_corpse_return_automatic", 1);
             RecordProperty("native_corpse_return_ground_moved", 1);
             RecordProperty("native_corpse_return_original_instance", instance);

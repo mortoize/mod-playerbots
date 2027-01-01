@@ -64,6 +64,7 @@ parser.add_argument('--controller-rdf-native-return', action='store_true', help=
 parser.add_argument('--controller-rdf-completion-observation', action='store_true', help='Owned original RDF reward and independently supplied native UK boss states must drive actual durable Completed/Returning; no autonomous boss-clear or native exit claim')
 parser.add_argument('--controller-rdf-party-wipe', action='store_true', help='Actual current RDF controller with five simultaneous native deaths, automatic release and ground return; no wipe-phase AI delays or support pauses')
 parser.add_argument('--controller-rdf-corpse-transfer-stall', action='store_true', help='Actual current RDF corpse cycle or full-party wipe with a real11s stall on one original return-worldport packet; require fresh native continuation to original instance')
+parser.add_argument('--nexus-corpse', choices=('normal', 'heroic'), help='Exercise automatic ghost return in The Nexus instead of Utgarde Keep')
 parser.add_argument('--corpse-transfer-stall', action='store_true', help='One real11s scheduling stall on an automatic native corpse return-worldport; works with unclaimed or current-controller recovery')
 parser.add_argument('--controller-lost-reservation-ack', action='store_true', help='Lose one successful private reservation COMMIT ACK, require cleanup while RAM admission revision remains zero')
 parser.add_argument('--controller-cancel-before-create', action='store_true', help='Stop the actual controller at reservation ACK, require no native group and exact DB/RAM cleanup')
@@ -126,6 +127,8 @@ if args.controller_rdf_owned_opening:
             args.corpse_transfer_stall]):
         parser.error('Owned opening uses a separate fresh combat episode, without supplied completion/engagement/recovery')
     args.controller_rdf_corpse_cycle = True
+if args.nexus_corpse and not (args.corpse_auto_return or args.corpse_auto_cycle):
+    parser.error('--nexus-corpse requires --corpse-auto-return or --corpse-auto-cycle')
 if args.corpse_transfer_stall and not any([args.corpse_auto_return, args.corpse_auto_cycle, args.controller_rdf_corpse_cycle, args.controller_rdf_party_wipe, args.controller_rdf_corpse_transfer_stall]):
     parser.error('--corpse-transfer-stall requires an automatic corpse-return or current RDF recovery mode')
 if args.fresh_actor_databases and any([args.controller_recovery_receipt, args.controller_initial_recovery_receipt, args.controller_preserve_initial_reservation]):
@@ -350,6 +353,7 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
         report['native_party_corpse_recovery_requested'] = args.party_corpse_recovery
         report['native_corpse_portal_requested'] = args.corpse_portal
         report['native_corpse_route_requested'] = args.corpse_route
+        report['native_nexus_corpse_requested'] = args.nexus_corpse
         report['native_corpse_auto_return_requested'] = args.corpse_auto_return
         report['native_corpse_auto_cycle_requested'] = args.corpse_auto_cycle
         combat_environment = ['--env', 'PLAYERBOTS_NATIVE_KELESETH_NORMAL=1'] if args.keleseth_normal else []
@@ -367,6 +371,8 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
             combat_environment = ['--env', 'PLAYERBOTS_NATIVE_CORPSE_PORTAL=1', '--env', 'PLAYERBOTS_NATIVE_CORPSE_ROUTE=1']
         if args.corpse_auto_return or args.corpse_auto_cycle:
             combat_environment = ['--env', 'PLAYERBOTS_NATIVE_CORPSE_PORTAL=1', '--env', 'PLAYERBOTS_NATIVE_CORPSE_AUTO_RETURN=1']
+        if args.nexus_corpse:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_NEXUS_CORPSE=' + args.nexus_corpse]
         if args.corpse_auto_cycle:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CORPSE_AUTO_CYCLE=1']
         if args.corpse_transfer_stall:
@@ -669,6 +675,9 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
                     'Requested actual graveyard ground route/native corpse entry was not observed'
             if args.corpse_auto_return or args.corpse_auto_cycle or (args.controller_rdf_corpse_cycle and not args.controller_rdf_party_wipe and not args.controller_rdf_route_approach and not args.controller_rdf_owned_opening):
                 assert any(test.get('native_corpse_return_automatic') == '1' and
+                           test.get('native_corpse_return_heroic') == ('1' if args.nexus_corpse == 'heroic' else '0') and
+                           test.get('native_corpse_return_map') == ('576' if args.nexus_corpse else '574') and
+                           test.get('native_corpse_return_trigger') == ('4983' if args.nexus_corpse else '4745') and
                            test.get('native_corpse_return_ground_moved') == '1' and
                            test.get('native_corpse_return_supplied_portal_placement') == '0' and
                            test.get('native_corpse_return_supplied_issuer') == '0' and
