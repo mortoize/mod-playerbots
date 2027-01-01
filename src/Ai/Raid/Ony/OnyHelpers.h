@@ -42,6 +42,7 @@ inline constexpr float THREAT_LEAD_KEEP = THREAT_LEAD / 2;
 inline constexpr uint32 HOLD_LIMIT_MS = 10 * IN_MILLISECONDS;
 
 Observation ObserveBoss(Player* bot);
+Player* CurrentFireballTarget(Player* bot);
 std::optional<BreathRefuge> CurrentBreathDestination(Player* bot);
 Unit* SelectCombatTarget(PlayerbotAI* ai);
 Unit* SelectGuardPickup(PlayerbotAI* ai);

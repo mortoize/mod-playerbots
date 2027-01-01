@@ -7,6 +7,7 @@
 #ifndef PLAYERBOTS_ONY_PHASE_H
 #define PLAYERBOTS_ONY_PHASE_H
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 
@@ -196,6 +197,65 @@ constexpr std::optional<BreathRefuge> BreathDestination(std::uint32_t spell, boo
 inline bool Fireball(std::uint32_t spell, std::uint32_t difficulty)
 {
     return (difficulty == 0 && spell == 18392) || (difficulty == 1 && spell == 68926);
+}
+
+// Paired Spell.dbc 18392/68926 use TARGET_DEST_TARGET_ENEMY and TARGET_UNIT_DEST_AREA_ENEMY.
+// SpellRadius.dbc 14 is 8 yards. Spell.cpp includes players exactly on the boundary.
+inline constexpr float SplashRadius = 8.0f;
+inline constexpr float SpreadDistance = 9.0f;
+
+inline bool LiveFireball(std::uint32_t spell, std::uint32_t mode, bool preparing)
+{
+    return preparing && Fireball(spell, mode);
+}
+
+inline bool InSplash(float distance) { return distance >= 0.0f && distance <= SplashRadius; }
+
+enum class Spread : std::uint8_t
+{
+    Stay,
+    Isolate,
+    LeaveTarget
+};
+
+inline bool CanSpread(Assignment role, bool available, bool casting)
+{
+    return available && !casting && role != Assignment::MainTank && role != Assignment::OffTank;
+}
+
+inline Spread SpreadDuty(bool self, bool movable, bool mobileTarget)
+{
+    if (!movable)
+        return Spread::Stay;
+    if (self)
+        return mobileTarget ? Spread::Isolate : Spread::Stay;
+    return mobileTarget ? Spread::Stay : Spread::LeaveTarget;
+}
+
+inline constexpr float EggClearance = 5.0f;
+
+inline bool AvoidEgg(float x, float y, float endX, float endY, float eggX, float eggY)
+{
+    float const dx = endX - x;
+    float const dy = endY - y;
+    float const lengthSquared = dx * dx + dy * dy;
+    if (!(lengthSquared > 0.0f))
+        return false;
+    float const along = std::clamp(((eggX - x) * dx + (eggY - y) * dy) / lengthSquared, 0.0f, 1.0f);
+    float const gapX = x + along * dx - eggX;
+    float const gapY = y + along * dy - eggY;
+    return gapX * gapX + gapY * gapY > EggClearance * EggClearance;
+}
+
+inline bool SpreadEndpoint(float x, float y, float avoidX, float avoidY, float travel)
+{
+    // instance_onyxias_lair.cpp defines this boss boundary. Keep short steps within the chamber.
+    float const dx = x + 10.6155f;
+    float const dy = y + 219.357f;
+    float const ox = x - avoidX;
+    float const oy = y - avoidY;
+    return travel > 0.0f && travel <= SpreadDistance + 0.1f && dx * dx + dy * dy < 113.0f * 113.0f &&
+           ox * ox + oy * oy > SplashRadius * SplashRadius;
 }
 
 inline bool IgniteWeapon(std::uint32_t spell, std::uint32_t difficulty)

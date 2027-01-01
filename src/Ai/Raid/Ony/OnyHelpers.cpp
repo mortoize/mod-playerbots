@@ -168,6 +168,29 @@ Observation ObserveBoss(Player* bot)
     return stage == Stage::Unknown ? Observation{} : Observation{boss->GetGUID().GetRawValue(), stage};
 }
 
+Player* CurrentFireballTarget(Player* bot)
+{
+    auto* boss = FindOnyxia(bot);
+    if (!boss || !boss->HasUnitState(UNIT_STATE_CASTING) || !bot->GetGroup())
+        return nullptr;
+    auto* spell = boss->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+    if (!spell || spell->GetCaster() != boss || !spell->GetSpellInfo() ||
+        !LiveFireball(spell->GetSpellInfo()->Id, bot->GetMap()->GetDifficulty(),
+                      spell->getState() == SPELL_STATE_PREPARING))
+        return nullptr;
+
+    auto* target = ObjectAccessor::GetPlayer(*bot, spell->m_targets.GetUnitTargetGUID());
+    if (!target || !target->IsAlive() || !target->IsInWorld() || target->IsDuringRemoveFromWorld() ||
+        target->IsBeingTeleported() || target->GetGroup() != bot->GetGroup() || !target->InSamePhase(bot))
+        return nullptr;
+    if (boss->GetEntry() == Id(OnyNpcs::NPC_ONYXIA_40))
+        return target == bot ? target : nullptr;
+    if (BossStage(boss) != Stage::Flight || !bot->GetGroup()->isRaidGroup() ||
+        (target != bot && !InSplash(bot->GetExactDist(target))))
+        return nullptr;
+    return target;
+}
+
 std::optional<BreathRefuge> CurrentBreathDestination(Player* bot)
 {
     auto* boss = FindOnyxia(bot);

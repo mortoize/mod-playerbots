@@ -66,6 +66,19 @@ inline bool PveFirstForgeCorner(std::array<float, 3> tank, float gap, float tank
            memberToGoal > tankToGoal;
 }
 
+// creature.sql 125899: the south pocket is closer to the master but on the
+// worker's side of the blind corner. Only nominate a return to the tank.
+// The original native clearance and outward-only spline checks still apply.
+inline bool PveFirstForgeSouthReturn(std::array<float, 3> tank, std::array<float, 3> member)
+{
+    auto range = [](auto const& p)
+    { return std::hypot(p[0] - 268.927f, p[1] + 73.4635f, p[2] - 24.7641f); };
+    auto gap = std::hypot(tank[0] - member[0], tank[1] - member[1], tank[2] - member[2]);
+    return tank[0] >= 260 && tank[0] <= 270 && tank[1] >= -58 && tank[1] <= -54 && tank[2] >= 24 && tank[2] <= 25 &&
+           member[2] >= 24 && member[2] <= 25 && member[1] < tank[1] && member[0] > tank[0] && gap > 5 && gap <= 12 &&
+           range(member) <= 16 && range(tank) > range(member) + 2;
+}
+
 // If the direct approach clips a worker margin, try short planar
 // alternatives. None grants movement without a native path and clearance.
 inline constexpr std::array<float, 6> PveForgeOffsets{-1.0f, -2.0f, -3.0f, 1.0f, 2.0f, 3.0f};
@@ -74,7 +87,8 @@ inline std::optional<std::array<float, 3>> PveForgeSideStep(std::array<float, 3>
 {
     float dx = tank[0] - start[0], dy = tank[1] - start[1];
     float gap = std::hypot(dx, dy);
-    if (side >= PveForgeOffsets.size() || !std::isfinite(gap) || gap <= 10 || gap > 35 || !std::isfinite(start[2]) ||
+    if (side >= PveForgeOffsets.size() || !std::isfinite(gap) || (gap <= 10 && !PveFirstForgeSouthReturn(tank, start)) ||
+        gap > 35 || !std::isfinite(start[2]) ||
         !std::isfinite(tank[2]) || std::abs(tank[2] - start[2]) > 0.75f)
         return {};
     float lateral = PveForgeOffsets[side];

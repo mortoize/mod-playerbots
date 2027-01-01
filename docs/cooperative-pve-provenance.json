@@ -9544,6 +9544,102 @@
         "src/Mgr/Pve/PveUkForgeBudget.h"
       ],
       "behavior": "Use the native assistance test and centre-to-centre distances on the incoming NPC lane. Keep independent stationary player aggro checks, cooldown, resource, support and sight gates. The World130 party walk was denied near both handlers, while a throw from rest had line of sight to 1971384 only."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Random category admission for a premade and five independent heroic requests",
+      "paths": [
+        "src/server/game/DungeonFinding/LFGQueue.cpp",
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/Handlers/LFGHandler.cpp"
+      ],
+      "destinations": [
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/verify_full_world.py"
+      ],
+      "behavior": "Exercise real proposal matching and entry. One FindGroups per solo queue entry, capture the outbound offer and use server opcodes for the AI-free priest in the mixed fixture. No socket or change to the module proposal hook."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Utgarde Keep first forge return from the southern worker",
+      "paths": [
+        "data/sql/base/db_world/creature.sql",
+        "src/server/game/Entities/Creature/Creature.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkForgeBudget.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "tests/PveOrderedPackGoalsTest.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "The four World136 supports were ahead of their tank by distance to the master, close to stationary spawn 125899. Nominate short outward returns to tank cover at this one blind corner, retaining native path and aggro checks."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Onyxia Fireball separation in 10/25 and client-led groups",
+      "paths": [
+        "src/server/scripts/Kalimdor/OnyxiasLair/boss_onyxia.cpp",
+        "src/server/scripts/Kalimdor/OnyxiasLair/instance_onyxias_lair.cpp",
+        "src/server/scripts/Kalimdor/OnyxiasLair/onyxias_lair.h",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Maps/Map.cpp",
+        "src/server/shared/SharedDefines.h"
+      ],
+      "destinations": [
+        "src/Ai/Raid/Ony/OnyActions.cpp",
+        "src/Ai/Raid/Ony/OnyTriggers.cpp",
+        "src/Ai/Raid/Ony/OnyHelpers.h",
+        "src/Ai/Raid/Ony/OnyHelpers.cpp",
+        "src/Ai/Raid/Ony/OnyPhase.h",
+        "tests/AutomaticThreatSupportTest.cpp"
+      ],
+      "behavior": "The paired boss selects a player in flight. Spell.dbc 18392/68926 use destination 53 and area target 16, radius 14 in SpellRadius.dbc equals 8 yards. The core includes the boundary in the exact player distance test. Use the existing module nine-yard separation and five-yard egg margins, one mobile target or nearby free bystanders, native boss boundary, terrain and collision checks. Preserve tank positions and active casts. No changes to automatic run authorization or profile status."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Premade random admission after a delayed journal write and native access exclusions",
+      "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/Handlers/LFGHandler.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveNativeRdfQueue.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp"
+      ],
+      "behavior": "Re-plan the first join when its original readiness expired. Require identical leader, role and role-check nonce plus fresh ownership, readiness and all five idle native states. Match only unconditional per-slot level, quest, gear and item exclusions of GetCompatibleDungeons. Compare exclusions across portal checks. Do not ignore RAID_LOCKED or alter native selection."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Onyxia client-targeted Fireball observation in an isolated mixed two-character raid on map 249, difficulties 0/1",
+      "paths": [
+        "src/server/scripts/Kalimdor/OnyxiasLair/boss_onyxia.cpp",
+        "src/server/scripts/Kalimdor/OnyxiasLair/instance_onyxias_lair.cpp",
+        "src/server/scripts/Kalimdor/OnyxiasLair/onyxias_lair.h",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Maps/Map.cpp",
+        "src/server/shared/SharedDefines.h",
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/creature_template.sql",
+        "data/sql/base/db_world/creature_template_model.sql",
+        "data/sql/base/db_world/creature_template_addon.sql",
+        "data/sql/base/db_world/creature_model_info.sql",
+        "data/sql/base/db_world/creature_immunities.sql",
+        "data/sql/updates/db_world/2026_06_16_00.sql"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Supply combat, flight flags, player positions and target. Exercise original DB spawn 47572 and trigger using non-triggered CastSpell, SpellDifficulty.dbc 1242, Spell.dbc 18392 and 68926, SpellRadius.dbc 14 (8 yards), SpellCastTimes.dbc 14 (3000 ms). Verify radius boundary, departure from raid mode and interruption. No claims about movement or boss scheduling."
     }
   ],
   "external_modules_added": [],

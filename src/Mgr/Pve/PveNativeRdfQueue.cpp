@@ -5,10 +5,12 @@
  */
 
 #include <set>
+#include <tuple>
 
 #include "Group.h"
 #include "LFGMgr.h"
 #include "LFGPackets.h"
+#include "Log.h"
 #include "ObjectAccessor.h"
 #include "Opcodes.h"
 #include "Player.h"
@@ -60,21 +62,23 @@ bool ExactRoleSource(PveRunProposal const& proposal, PveLfgRoleReceipt const& so
                        });
 }
 
-struct NativeLevelPreflight
+struct NativeSlotPreflight
 {
     std::set<std::uint32_t> Maps;
     std::vector<std::pair<PveActorIdentity, std::uint8_t>> Actors;
-    bool operator==(NativeLevelPreflight const&) const = default;
+    std::vector<std::tuple<std::uint64_t, std::uint32_t, std::uint32_t>> Exclusions;
+    bool operator==(NativeSlotPreflight const&) const = default;
 };
 
-// Native level exclusions only. Other lock/admission failures must retain their original guards.
+// LFGMgr::GetCompatibleDungeons removes a slot if any member has a native access lock.
+// Never infer exclusion from RAID_LOCKED (CONFIG_LFG_ALLOW_COMPLETED), a missing row or an unknown reason.
 // This never edits the conservative category or its required content/role coverage.
-std::optional<NativeLevelPreflight> CaptureNativeLevelPreflight(PveRunProposal const& proposal)
+std::optional<NativeSlotPreflight> CaptureNativeSlotPreflight(PveRunProposal const& proposal)
 {
     if (!proposal.Random || proposal.Reservation.Participants.size() != 5 || proposal.Random->Category.Slots.empty() ||
         proposal.Random->Category.Slots.size() > 64)
         return std::nullopt;
-    NativeLevelPreflight result;
+    NativeSlotPreflight result;
     for (auto const& member : proposal.Reservation.Participants)
     {
         auto* player = ObjectAccessor::FindConnectedPlayer(ObjectGuid(member.Guid));
@@ -88,16 +92,22 @@ std::optional<NativeLevelPreflight> CaptureNativeLevelPreflight(PveRunProposal c
         auto const* native = sLFGMgr->GetLFGDungeon(slot.DungeonId);
         if (!native || native->map != slot.MapId || native->difficulty != slot.Difficulty)
             return std::nullopt;
-        bool levelExcluded = false;
+        bool excluded = false;
         for (auto const& member : proposal.Reservation.Participants)
         {
             auto const& locks = sLFGMgr->GetLockedDungeons(ObjectGuid(member.Guid));
             auto lock = locks.find(native->Entry());
             if (lock != locks.end() && (lock->second == lfg::LFG_LOCKSTATUS_TOO_LOW_LEVEL ||
-                                        lock->second == lfg::LFG_LOCKSTATUS_TOO_HIGH_LEVEL))
-                levelExcluded = true;
+                                        lock->second == lfg::LFG_LOCKSTATUS_TOO_HIGH_LEVEL ||
+                                        lock->second == lfg::LFG_LOCKSTATUS_QUEST_NOT_COMPLETED ||
+                                        lock->second == lfg::LFG_LOCKSTATUS_MISSING_ITEM ||
+                                        lock->second == lfg::LFG_LOCKSTATUS_TOO_LOW_GEAR_SCORE))
+            {
+                result.Exclusions.emplace_back(member.Guid, slot.DungeonId, lock->second);
+                excluded = true;
+            }
         }
-        if (!levelExcluded)
+        if (!excluded)
             result.Maps.insert(slot.MapId);
     }
     return result;
@@ -193,17 +203,29 @@ PveRdfNativeResult PveNativeRunBridge::ApplyRdfOperation(PveRunProposal const& p
         return {};
     if (now - operation.PlannedAt > PveReadinessStore::MaximumAge)
     {
-        // The intent write can outlast the readiness snapshot. Re-read all five current
-        // native proposal sources before the first dispatch. Never renew a queue join,
-        // a role response, a replaced generation or a previously answered proposal.
-        if (operation.Kind != PveRdfOperationKind::AnswerProposal || !operation.ProposalSource ||
-            operation.ProposalSource->ReceivedAt > operation.PlannedAt)
-            return {};
-        auto fresh = PlanRdfProposal(proposal, group, operation.CommittedAnswers, now);
-        if (!fresh || fresh->Kind != operation.Kind || fresh->Actor != operation.Actor ||
-            fresh->Role != operation.Role || fresh->ProposalSource != operation.ProposalSource ||
-            fresh->CommittedAnswers != operation.CommittedAnswers)
-            return {};
+        // The controller dispatches each durable intent at most once. A slow intent write
+        // requires a new native observation, never a retry of an attempted join.
+        if (operation.Kind == PveRdfOperationKind::JoinQueue)
+        {
+            auto fresh = PlanRdfOperation(proposal, group, false, false, now);
+            if (!fresh || fresh->Kind != operation.Kind || fresh->Actor != operation.Actor ||
+                fresh->Role != operation.Role || fresh->PreviousRoleNonce != operation.PreviousRoleNonce ||
+                operation.QueuePreviouslyObserved || operation.RoleSource || operation.ProposalSource ||
+                !operation.CommittedAnswers.empty())
+                return {};
+            // ValidateRdf below requires all five actors and their group to still be idle.
+        }
+        else
+        {
+            if (operation.Kind != PveRdfOperationKind::AnswerProposal || !operation.ProposalSource ||
+                operation.ProposalSource->ReceivedAt > operation.PlannedAt)
+                return {};
+            auto fresh = PlanRdfProposal(proposal, group, operation.CommittedAnswers, now);
+            if (!fresh || fresh->Kind != operation.Kind || fresh->Actor != operation.Actor ||
+                fresh->Role != operation.Role || fresh->ProposalSource != operation.ProposalSource ||
+                fresh->CommittedAnswers != operation.CommittedAnswers)
+                return {};
+        }
         // Preserve the durable operation ID. The normal permit, readiness, ownership,
         // exact source and acknowledgement checks below are still mandatory.
     }
@@ -253,21 +275,27 @@ PveRdfNativeResult PveNativeRunBridge::ApplyRdfOperation(PveRunProposal const& p
                 return {};
             sLFGMgr->InitializeLockedDungeons(current, current->GetGroup());
         }
-        auto levels = CaptureNativeLevelPreflight(proposal);
-        if (!levels || levels->Maps.empty())
+        auto slots = CaptureNativeSlotPreflight(proposal);
+        if (!slots || slots->Maps.empty())
             return {};
-        // Preflight every native level-eligible target, while preserving the original category,
+        // Preflight every potentially selectable target, while preserving the original category,
         // full content coverage and all binding/progress fences in ValidateRdf.
         std::size_t preflighted = 0;
         for (auto const& binding : proposal.FormationBindings)
-            if (levels->Maps.contains(binding.Map))
+            if (slots->Maps.contains(binding.Map))
             {
                 ++preflighted;
-                if (CheckPveNativeAdmission(binding, group).State != Readiness::Ready)
+                auto const admission = CheckPveNativeAdmission(binding, group);
+                if (admission.State != Readiness::Ready)
+                {
+                    LOG_WARN("playerbots", "PvE RDF preflight group={} map={} difficulty={} checked={} reason={}",
+                             group, binding.Map, static_cast<unsigned>(binding.RequestedDifficulty),
+                             admission.Members.size(), admission.Members.empty() ? -1 : admission.Members.back().NativeReason);
                     return {};
+                }
             }
-        auto currentLevels = CaptureNativeLevelPreflight(proposal);
-        if (preflighted != levels->Maps.size() || !currentLevels || *currentLevels != *levels)
+        auto currentSlots = CaptureNativeSlotPreflight(proposal);
+        if (preflighted != slots->Maps.size() || !currentSlots || *currentSlots != *slots)
             return {};
         permit = ValidateRdf(proposal, group, run, MonotonicNow(), false);
         if (!permit || !permit->IsValid())

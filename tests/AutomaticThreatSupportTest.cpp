@@ -197,6 +197,53 @@ TEST(AutomaticThreatSupportTest, OnyxiaDeepBreathPrefersTheNearerSideAndStopsWit
     }
 }
 
+TEST(AutomaticThreatSupportTest, OnyxiaFireballAnchorsHumanTargetsAndTanksInEitherRaidSize)
+{
+    using namespace OnyxiaHelpers;
+    for (unsigned mode : {0u, 1u})
+    {
+        auto const spell = mode ? 68926u : 18392u;
+        EXPECT_TRUE(LiveFireball(spell, mode, true));
+        EXPECT_FALSE(LiveFireball(spell, mode, false));
+        EXPECT_FALSE(LiveFireball(spell, 1 - mode, true));
+    }
+    EXPECT_FALSE(LiveFireball(68926, 3, true));
+    EXPECT_FALSE(LiveFireball(17086, 0, true));
+    EXPECT_FALSE(CanSpread(Assignment::MainTank, true, false));
+    EXPECT_FALSE(CanSpread(Assignment::OffTank, true, false));
+    EXPECT_FALSE(CanSpread(Assignment::Healer, true, true));
+    EXPECT_TRUE(CanSpread(Assignment::Healer, true, false));
+    EXPECT_FALSE(CanSpread(Assignment::Ranged, false, false));
+    EXPECT_TRUE(CanSpread(Assignment::Melee, true, false));
+    EXPECT_EQ(SpreadDuty(false, true, false), Spread::LeaveTarget);
+    EXPECT_EQ(SpreadDuty(false, false, false), Spread::Stay);
+    EXPECT_EQ(SpreadDuty(true, false, false), Spread::Stay);
+}
+
+TEST(AutomaticThreatSupportTest, OnyxiaMobileTargetSeparatesWithoutASecondRaidMovement)
+{
+    using namespace OnyxiaHelpers;
+    EXPECT_EQ(SpreadDuty(true, true, true), Spread::Isolate);
+    EXPECT_EQ(SpreadDuty(false, true, true), Spread::Stay);
+    EXPECT_EQ(SpreadDuty(true, false, true), Spread::Stay);
+    EXPECT_TRUE(InSplash(8.0f));
+    EXPECT_FALSE(InSplash(8.01f));
+    EXPECT_FALSE(InSplash(-1.0f));
+}
+
+TEST(AutomaticThreatSupportTest, OnyxiaFireballPathsLeaveSplashAndRespectTheOriginalChamber)
+{
+    using namespace OnyxiaHelpers;
+    EXPECT_TRUE(SpreadEndpoint(-10.0f, -219.0f, -19.0f, -219.0f, 9.0f));
+    EXPECT_FALSE(SpreadEndpoint(-10.0f, -219.0f, -18.0f, -219.0f, 8.0f));
+    EXPECT_FALSE(SpreadEndpoint(-124.0f, -219.0f, -115.0f, -219.0f, 9.0f));
+    EXPECT_FALSE(SpreadEndpoint(-10.0f, -219.0f, -19.0f, -219.0f, 12.0f));
+    EXPECT_FALSE(AvoidEgg(0, 0, 9, 0, 4.5f, 3));
+    EXPECT_FALSE(AvoidEgg(0, 0, 9, 0, 9, 5));
+    EXPECT_TRUE(AvoidEgg(0, 0, 9, 0, 4.5f, 6));
+    EXPECT_TRUE(AvoidEgg(0, 0, 9, 0, 15, 0));
+}
+
 TEST(AutomaticThreatSupportTest, OnyxiaGuardPickupIsReservedForFirstOffTankAtBothSizes)
 {
     using namespace OnyxiaHelpers;

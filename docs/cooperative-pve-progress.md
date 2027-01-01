@@ -1,6 +1,22 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2027-01-01 10:28 UTC
+Frissítve 2027-01-01 10:57 UTC
+
+## Ötbotos normal és heroic belépés, vegyes heroic csapat
+
+Öt felszerelt 80-as bot a modul saját vezérlőjén keresztül jelentkezett. A szerver 12 közösen elérhető célból Utgarde Keepet választotta. Mind az öt bot a 574-es térkép 1-es heroic példányába érkezett. Az összeállítást és a tartalomra vonatkozó alkalmassági döntést a teszt adta meg. A próba a belépés után leállította a vezérlőt, majd lebontotta a csapatot.
+
+A vegyes próbában a szerver külön jelentkezésekből állította össze a csapatot. Négy bot a saját műveleteivel válaszolt. Az AI nélküli pap kliensüzeneteit és a jelentkezés alapján a keresleti lista feltöltését a teszt végezte. Mind az öten beléptek a heroic Gundrakba, majd külön visszatértek az eredeti helyükre. Nem csatlakozott külső kliens.
+
+Az első heroic kérésnél a naplózás ideje alatt elévült a felmérés. A vezérlő első elküldés előtt újra egyezteti a szerepet, a vezetőt és a szerepegyeztetés azonosítóját. Az összes tag állapotát és jogosultságát továbbra is ellenőrzi. Az előzetes bejáratvizsgálat kihagyja azokat a célokat, amelyeket a natív kereső szint, tárgy, felszereltség vagy küldetés miatt kizár. Az első módosított normal próba négy válasz után elérte a teszt 30 másodperces határát. Azonos programmal és időkorláttal az ismétlés 10 622 ms alatt sikerült. A szerver 14 közös célból a Violet Holdot választotta, mind az öt bot ugyanabba a normál példányba érkezett.
+
+## Utgarde Keep és Onyxia
+
+A műhelyben 227 másodperces várakozásnál állítottuk le a futást. A tank nem látta a 125899-es munkást, a társai a következő mesterhez mérve előtte álltak. Mind a négy rögzített pozícióból sikerült a tankhoz közeledő, a munkástól távolodó útvonalat ellenőrizni a natív térképen.
+
+Onyxia 10 és 25 fős módjában a bot a kliensnek jelölt célpont körüli 8 yardos határon is érzékelte a Fireballt. A 18392 és 68926 változatot az eredeti szervervarázslat adta. Két tesztkarakterrel, előkészített harccal és célponttal mértünk. A teljes raid és a kitérés végrehajtása további ellenőrzést igényel.
+
+23 sikeres jegyzőkönyvben 1885 különböző C++-teszt 1908 futása és 49 Python-teszt sikerült. Az Onyxia előtti őr tízfős próbájának első futása nulla sebzést és fenyegetést mért sikeres induló dobás után. A változatlan ismétlés átment. Az első eltérés oka nyitott.
 
 ## Heroic RDF felszerelt jelentkezővel
 

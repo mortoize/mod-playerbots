@@ -41,29 +41,7 @@ RaidOnyxiaFireballSplashTrigger::RaidOnyxiaFireballSplashTrigger(PlayerbotAI* bo
 
 bool RaidOnyxiaFireballSplashTrigger::IsActive()
 {
-    Unit* boss = OnyxiaHelpers::FindOnyxia(bot);
-    if (!boss || !boss->HasUnitState(UNIT_STATE_CASTING))
-        return false;
-
-    // Check if Onyxia is casting Fireball
-    Spell* currentSpell = boss->GetCurrentSpell(CURRENT_GENERIC_SPELL);
-    if (!currentSpell || !currentSpell->m_spellInfo ||
-        !OnyxiaHelpers::Fireball(currentSpell->m_spellInfo->Id, bot->GetMap()->GetDifficulty()))
-        return false;
-
-    GuidVector nearbyUnits = AI_VALUE(GuidVector, "nearest friendly players");
-
-    for (ObjectGuid guid : nearbyUnits)
-    {
-        Unit* unit = botAI->GetUnit(guid);
-        if (!unit || unit == bot || !unit->IsAlive())
-            continue;
-
-        if (bot->GetDistance(unit) < 8.0f)
-            return true;
-    }
-
-    return false;
+    return OnyxiaHelpers::CurrentFireballTarget(bot) != nullptr;
 }
 
 RaidOnyxiaWhelpsSpawnTrigger::RaidOnyxiaWhelpsSpawnTrigger(PlayerbotAI* botAI) : Trigger(botAI, "ony whelps spawn") {}

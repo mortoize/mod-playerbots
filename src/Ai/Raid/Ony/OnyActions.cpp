@@ -6,13 +6,25 @@
 
 #include "OnyActions.h"
 
+#include <algorithm>
+#include <cmath>
+#include <list>
+#include <numbers>
+
 #include "EncounterTank.h"
+#include "GameObject.h"
 #include "GenericSpellActions.h"
 #include "LastMovementValue.h"
+#include "Map.h"
 #include "MovementActions.h"
+#include "NativeMapParty.h"
 #include "OnyHelpers.h"
+#include "PlayerbotAdminMgr.h"
+#include "PlayerbotMgr.h"
 #include "Playerbots.h"
 #include "PositionAction.h"
+#include "SupportExecutionPolicy.h"
+#include "WorldSession.h"
 
 bool RaidOnyxiaMoveToSideAction::Execute(Event /*event*/)
 {
@@ -45,30 +57,108 @@ bool RaidOnyxiaMoveToSideAction::Execute(Event /*event*/)
     return false;
 }
 
+namespace
+{
+bool FireballMover(Player& member, ObjectGuid main)
+{
+    using namespace OnyxiaHelpers;
+    auto* ai = sPlayerbotsMgr.GetLifecycleAI(&member);
+    auto* session = member.GetSession();
+    auto const guid = member.GetGUID();
+    if (!session || session->GetSessionOrigin() != SessionOrigin::Headless || session->IsLoggingOut() || !ai ||
+        !ai->HasStrategy("onyxia", BOT_STATE_COMBAT) || !member.IsInCombat() || member.GetVehicle() ||
+        member.GetCharmerGUID() || !ai->CanMove())
+        return false;
+
+    auto const& state = ai->GetSupportState();
+    bool const available = !state.IsPaused() && !state.Intent() && !state.DueIntent() &&
+                           !PlayerbotAdmin::IsBlocked(guid) && !PlayerbotAdmin::IsHeld(guid) &&
+                           !PlayerbotAdmin::IsSaving(guid);
+    auto role = guid == main                    ? Assignment::MainTank
+                : PlayerbotAI::IsTank(&member)   ? Assignment::OffTank
+                : PlayerbotAI::IsHeal(&member)   ? Assignment::Healer
+                : PlayerbotAI::IsRanged(&member) ? Assignment::Ranged
+                                                 : Assignment::Melee;
+    return CanSpread(role, available, member.IsNonMeleeSpellCast(false, false, true));
+}
+}  // namespace
+
 bool RaidOnyxiaSpreadOutAction::Execute(Event /*event*/)
 {
-    Unit* boss = OnyxiaHelpers::FindOnyxia(bot);
-
+    using namespace OnyxiaHelpers;
+    auto* target = CurrentFireballTarget(bot);
+    if (!target || !PlayerbotPve::SupportExecutionPolicy::AllowAction(*botAI, *this))
+        return false;
+    auto* boss = FindOnyxia(bot);
     if (!boss)
         return false;
+    if (boss->GetEntry() == Id(OnyNpcs::NPC_ONYXIA_40))
+        return target == bot && MoveFromGroup(SpreadDistance);
 
-    // Trigger may fire on one tick, but the action can execute on a later tick.
-    // By that time the cast may have finished, so current spell can be null.
-    Spell* currentSpell = boss->GetCurrentSpell(CURRENT_GENERIC_SPELL);
-    if (!currentSpell || !currentSpell->m_spellInfo)
+    auto roster = EncounterHelpers::CurrentNativeTankSource(bot);
+    if (!roster || roster->Members.size() > (bot->GetMap()->Is25ManRaid() ? 25u : 10u))
+        return false;
+    auto const& members = roster->Members;
+    if (std::none_of(members.begin(), members.end(), [target](auto const& row) { return row.Actor == target; }))
+        return false;
+    auto const movable = FireballMover(*bot, roster->Main);
+    bool const mobileTarget = target == bot ? movable : FireballMover(*target, roster->Main);
+    auto const duty = SpreadDuty(target == bot, movable, mobileTarget);
+    if (duty == Spread::Stay)
         return false;
 
-    // Fireball
-    if (!OnyxiaHelpers::Fireball(currentSpell->m_spellInfo->Id, bot->GetMap()->GetDifficulty()))
+    // A mobile target leaves the cluster. Around a client or a locked role, only exposed bystanders move.
+    Player* avoid = target == bot ? nullptr : target;
+    if (!avoid)
+        for (auto const& row : members)
+        {
+            auto* other = row.Actor;
+            if (other != bot && other->IsAlive() && InSplash(bot->GetExactDist(other)) &&
+                (!avoid || bot->GetExactDist(other) < bot->GetExactDist(avoid)))
+                avoid = other;
+        }
+    if (!avoid)
         return false;
 
-    Unit* unitTarget = currentSpell->m_targets.GetUnitTarget();
-    Player* target = unitTarget ? unitTarget->ToPlayer() : nullptr;
-    if (!target || target != bot)
-        return false;
-
-    // bot->Yell("Spreading out — I'm the Fireball target!", LANG_UNIVERSAL);
-    return MoveFromGroup(9.0f);  // move 9 yards
+    constexpr uint32 OnyxiaEgg = 176511;
+    std::list<GameObject*> eggs;
+    bot->GetGameObjectListWithEntryInGrid(eggs, OnyxiaEgg, SpreadDistance + EggClearance + 0.1f);
+    float const distance = bot->GetExactDist2d(avoid);
+    float const angle = distance > 0.01f ? avoid->GetAngle(bot) : bot->GetOrientation();
+    float const step = duty == Spread::Isolate ? SpreadDistance : SpreadDistance - distance;
+    auto clear = [&](float x, float y)
+    {
+        if (!SpreadEndpoint(x, y, avoid->GetPositionX(), avoid->GetPositionY(), bot->GetExactDist2d(x, y)))
+            return false;
+        if (duty == Spread::Isolate)
+            for (auto const& row : members)
+                if (row.Actor != bot && row.Actor->IsAlive() && InSplash(row.Actor->GetExactDist2d(x, y)))
+                    return false;
+        for (auto* egg : eggs)
+            if (egg && egg->isSpawned() &&
+                !AvoidEgg(bot->GetPositionX(), bot->GetPositionY(), x, y, egg->GetPositionX(), egg->GetPositionY()))
+                return false;
+        return true;
+    };
+    for (int offset : {0, 1, -1, 2, -2, 3, -3, 4})
+    {
+        float const turn = offset * std::numbers::pi_v<float> / 4.0f;
+        float x = bot->GetPositionX() + std::cos(angle + turn) * step;
+        float y = bot->GetPositionY() + std::sin(angle + turn) * step;
+        if (!clear(x, y))
+            continue;
+        float z = bot->GetMapWaterOrGroundLevel(x, y, bot->GetPositionZ());
+        if (!std::isfinite(z) || z <= INVALID_HEIGHT ||
+            !bot->GetMap()->CheckCollisionAndGetValidCoords(bot, bot->GetPositionX(), bot->GetPositionY(),
+                                                            bot->GetPositionZ(), x, y, z, true) ||
+            !clear(x, y) || !bot->IsWithinLOS(x, y, z))
+            continue;
+        if (CurrentFireballTarget(bot) != target || !FireballMover(*bot, roster->Main) ||
+            !PlayerbotPve::SupportExecutionPolicy::AllowAction(*botAI, *this))
+            return false;
+        return MoveTo(bot->GetMapId(), x, y, z, false, false, false, false, MovementPriority::MOVEMENT_COMBAT);
+    }
+    return false;
 }
 
 bool RaidOnyxiaMoveToSafeZoneAction::Execute(Event /*event*/)

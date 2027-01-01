@@ -85,8 +85,12 @@ combat.add_argument('--uk-bosses-normal', action='store_true', help='Same native
 combat.add_argument('--uk-bosses-heroic', action='store_true', help='Same native party/instance through all original heroic UK encounters; not autonomous route acceptance')
 parser.add_argument('--compare-raid-gear', action='store_true',
                     help='Compare the private owned-prince scenario with raid gear from the original catalogue.')
+parser.add_argument('--controller-rdf-entry', choices=['normal', 'heroic'],
+                    help='Level 80 bot-only protocol probe through native random selection and entry.')
 parser.add_argument('--mixed-heroic-demand', action='store_true',
                     help='Level-80 native geared priest fixture request and solo bot queued for heroic RDF; no client or match')
+parser.add_argument('--mixed-heroic-party', action='store_true',
+                    help='Five solo heroic RDF joins, four bot answers, one priest fixture answer and native entry; no client')
 args = parser.parse_args()
 if args.compare_raid_gear and not args.controller_rdf_owned_prince:
     parser.error('--compare-raid-gear requires --controller-rdf-owned-prince')
@@ -146,10 +150,17 @@ if args.controller_rdf_corpse_cycle:
             args.controller_lost_reservation_ack, args.controller_preserve_initial_reservation]):
         parser.error('--controller-rdf-corpse-cycle uses a fresh current controller namespace')
     args.controller_group = True
-if args.mixed_heroic_demand and (not args.fresh_actor_databases or any([
+if args.controller_rdf_entry:
+    if not args.fresh_actor_databases or any([args.controller_rdf_corpse_cycle, args.controller_current_cleanup,
+            args.controller_cancel_before_create, args.controller_lost_reservation_ack, args.compare_raid_gear]):
+        parser.error('--controller-rdf-entry requires a standalone fresh level-80 controller scene')
+    args.controller_group = True
+if args.mixed_heroic_demand and args.mixed_heroic_party:
+    parser.error('Choose one mixed heroic scene')
+if (args.mixed_heroic_demand or args.mixed_heroic_party) and (not args.fresh_actor_databases or any([
         args.controller_group, args.corpse_portal, args.corpse_route, args.corpse_auto_return, args.corpse_auto_cycle,
         args.keleseth_normal, args.keleseth_heroic, args.uk_bosses_normal, args.uk_bosses_heroic])):
-    parser.error('--mixed-heroic-demand needs --fresh-actor-databases and a standalone level-80 scene')
+    parser.error('A mixed heroic probe needs --fresh-actor-databases and a standalone level-80 scene')
 if args.party_corpse_recovery and not any([args.keleseth_normal, args.keleseth_heroic, args.uk_bosses_normal, args.uk_bosses_heroic]):
     parser.error('--party-corpse-recovery requires a UK combat option')
 if args.controller_group and any([args.keleseth_normal, args.keleseth_heroic, args.uk_bosses_normal, args.uk_bosses_heroic, args.corpse_portal, args.corpse_route, args.corpse_auto_return, args.corpse_auto_cycle]):
@@ -389,7 +400,15 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_NEXUS_CORPSE=' + args.nexus_corpse]
         if args.corpse_auto_cycle:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CORPSE_AUTO_CYCLE=1']
+        if args.controller_rdf_entry:
+            report['five_entry_mode'] = args.controller_rdf_entry
+            report['five_entry_inputs'] = ('Level 80 equipped actors, leader difficulty and explicit content/capacity '
+                                           'inputs. No destination override or automatic discovery claim.')
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_ENTRY=' + args.controller_rdf_entry]
         report['native_mixed_heroic_requested'] = args.mixed_heroic_demand
+        report['native_mixed_party_requested'] = args.mixed_heroic_party
+        if args.mixed_heroic_party:
+            combat_environment += ['--env', 'PLAYERBOTS_NATIVE_MIXED_HEROIC_PARTY=1']
         if args.mixed_heroic_demand:
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_MIXED_HEROIC=1']
         if args.corpse_transfer_stall:
@@ -614,6 +633,29 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
                 capture=capture.name, metadata=metadata, decoded=decoded.name,
                 sha256={path.name: sha(path) for path in [capture, metadata_path, decoded]}))
         if result is not None:
+            if args.controller_rdf_entry:
+                entry, = [{k: v for k, v in test.items() if k.startswith('native_five_entry_') or
+                           k == 'native_controller_rdf_original_instance'}
+                          for suite in result['testsuites'] for test in suite['testsuite']
+                          if 'native_five_entry_bots' in test]
+                report['native_five_entry'] = entry
+                heroic = args.controller_rdf_entry == 'heroic'
+                assert entry['native_five_entry_bots'] == '5'
+                assert int(entry['native_five_entry_category']) == (262 if heroic else 261)
+                assert int(entry['native_five_entry_difficulty']) == int(heroic)
+                assert min(int(entry[key]) for key in ('native_five_entry_dungeon', 'native_five_entry_map',
+                           'native_five_entry_candidates', 'native_controller_rdf_original_instance')) > 0
+            if args.mixed_heroic_party:
+                probe, = [{k: v for k, v in test.items() if k.startswith('native_mixed_party_') or k == 'client_connections'}
+                          for suite in result['testsuites'] for test in suite['testsuite']
+                          if 'native_mixed_party_proposal' in test]
+                report['native_mixed_party'] = probe
+                assert probe['client_connections'] == '0' and probe['native_mixed_party_category'] == '262'
+                assert probe['native_mixed_party_ai_free_healer'] == '1'
+                assert probe['native_mixed_party_bot_answers'] == '4' and probe['native_mixed_party_human_fixture_answers'] == '1'
+                assert probe['native_mixed_party_entered'] == probe['native_mixed_party_returned'] == '5'
+                assert min(int(probe['native_mixed_party_' + key])
+                           for key in ('common', 'proposal', 'dungeon', 'map', 'instance')) > 0
             if args.mixed_heroic_demand:
                 probe, = [{k: v for k, v in test.items() if k.startswith('native_mixed_heroic_')}
                           for suite in result['testsuites'] for test in suite['testsuite']

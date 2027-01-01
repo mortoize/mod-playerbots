@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2027-01-01T10:28:20.649725+00:00",
+  "at": "2027-01-01T10:57:29.649496+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "uk_raid_and_externals_log136",
+  "latest_verified_checkpoint": "uk_raid_and_externals_log140",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -68160,5 +68160,423 @@
       "mysql_ready_ms": 202091,
       "limits": "Native level 80 equipment. Priest session tagged as human for the request, demand cache supplied from selected category. Actual bot action and server queue. No live client, match or entry."
     }
+  },
+  "uk_raid_and_externals_log140": {
+    "at": "2027-01-01T10:57:29.649496+00:00",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20270101T104706807440/validation/receipt.json",
+        "receipt_sha256": "78932be4eb149651748b3fee3de0a0fa3d01c8247ba2891aa91e2068da6a914f",
+        "tests": {
+          "tests": 1617,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "32.669s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "hero99",
+        "receipt": "source-native-encounter-debug-20270101T105515694490/validation/receipt.json",
+        "receipt_sha256": "efa87ccccb68199cc034e0eb991b72fe3186a80f73ed107f3ba0c3af945559a8",
+        "tests": {
+          "tests": 14,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.565s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "hor_next",
+        "receipt": "source-native-encounter-debug-20270101T105217514260/validation/receipt.json",
+        "receipt_sha256": "35d299441c9dc52bca6f2deb6a14751c37cec00341b5f05ca65c4f22fe80e51e",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.505s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "ldw135",
+        "receipt": "source-native-encounter-debug-20270101T104957287323/validation/receipt.json",
+        "receipt_sha256": "5a6ced31cfdc97cb90bb4f5a2f74218da05a67f16869c35d476f669a9ae4ab97",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.438s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "lfg18",
+        "receipt": "source-native-encounter-debug-20270101T104956816717/validation/receipt.json",
+        "receipt_sha256": "aa64a940a6ab44db7767c583032853a180dbfd3e13a4b047fb714c4a0e131bc2",
+        "tests": {
+          "tests": 20,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "19.14s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "mimiron_loot_next",
+        "receipt": "source-native-encounter-debug-20270101T105439989046/validation/receipt.json",
+        "receipt_sha256": "cf60d71722acd8dc32619013e4675caa5d92e8957ff2c22e4f202c9eb941323a",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.641s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "mimiron_next",
+        "receipt": "source-native-encounter-debug-20270101T105430465462/validation/receipt.json",
+        "receipt_sha256": "eb1ffc726b33cea1701d35fe4544bc2d3809ca14065efeb36a8dc291b7091ff0",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.816s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "nexus_cold_next",
+        "receipt": "source-native-encounter-debug-20270101T105510107187/validation/receipt.json",
+        "receipt_sha256": "60bc78c34d07d5f6a71bfe2f68a7eb7b305222e73c328e1b1fb69d00fc88e0d3",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.834s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "nexus_ghost110",
+        "receipt": "source-native-encounter-debug-20270101T105047919355/validation/receipt.json",
+        "receipt_sha256": "c5921dd97a1bc4d76311a5ed4129e92759933542ac036871586aa3ccb83b61a1",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.86s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "nexus_next",
+        "receipt": "source-native-encounter-debug-20270101T105524863747/validation/receipt.json",
+        "receipt_sha256": "da3ab5e6256fb69cc0ac83fd98cbe0e4a3bb2f98af8be4d1770f02137a3a66ab",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.524s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "nexus_route_next",
+        "receipt": "source-native-encounter-debug-20270101T105442004133/validation/receipt.json",
+        "receipt_sha256": "1ce56c9a8db1be48547da0379b68e7f4f515bd26960f8bea68084eab279be418",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.581s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "ony139",
+        "receipt": "source-native-encounter-debug-20270101T104959399801/validation/receipt.json",
+        "receipt_sha256": "f684c46296e90894020cb044b479f8a52faeb6a0ff17ba78498b60630d614040",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.554s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "onyxia25",
+        "receipt": "source-native-encounter-debug-20270101T105141964540/validation/receipt.json",
+        "receipt_sha256": "5f0592ee830ae0a890f2d02ff47ebc36bb950dce3cb8b0576ce6b879736f5fcb",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.763s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "onyxia_independent",
+        "receipt": "source-native-encounter-debug-20270101T105101025020/validation/receipt.json",
+        "receipt_sha256": "995a8f5d78be3b9f9fcde1c5c808594954b6e38bfe18f8b235984fd20043d993",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.628s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "onyxia_raid_armored",
+        "receipt": "source-native-encounter-debug-20270101T105403779143/validation/receipt.json",
+        "receipt_sha256": "fa569d5a52ba0bf3384faf18696436da4f300136051f4e1da1578444bfe7bbeb",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.794s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "onyxia_raid_budgeted",
+        "receipt": "source-native-encounter-debug-20270101T105353474313/validation/receipt.json",
+        "receipt_sha256": "829cb751f2bdd235eb8c4a6281fea9221d02affd5baf5862c7e53eb0eaf134bf",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "7.646s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "onyxia_raid_healing",
+        "receipt": "source-native-encounter-debug-20270101T105302115303/validation/receipt.json",
+        "receipt_sha256": "562574521f9666145c379043361e17ad33262317594f9bf67d55e0fa14c843ee",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "16.772s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "onyxia_throw",
+        "receipt": "source-native-encounter-debug-20270101T105302389915/validation/receipt.json",
+        "receipt_sha256": "e02572d040ce4461ca362d25bf42a148c82e08727dbfd6014417945e76efe8dd",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.184s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "repo_raid73",
+        "receipt": "source-pve-repository-raid-20270101T105110404917/validation/receipt.json",
+        "receipt_sha256": "b50183d4853b2c973270de17e80651c5ee8bc17ee8cb35337394bb9f754010f5",
+        "tests": {
+          "tests": 100,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "9.607s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "rotation_repeat",
+        "receipt": "source-native-encounter-debug-20270101T105625756862/validation/receipt.json",
+        "receipt_sha256": "23431522bf2fe63550175f70fda5e5da143c7b14a9e7a75774c904f29f1c6f96",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "7.517s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "tocr_next",
+        "receipt": "source-native-encounter-debug-20270101T105217923053/validation/receipt.json",
+        "receipt_sha256": "ef1e577c5a6a95425ea3c346d4da4ec86c63d50719382c3f44c588f673f75a99",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.559s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "uk94",
+        "receipt": "source-native-encounter-debug-20270101T105050940775/validation/receipt.json",
+        "receipt_sha256": "65900d0d7eca92790fba65168d0c55f2f661fa73904c6cb6eca46e1704024fb9",
+        "tests": {
+          "tests": 104,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "142.191s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      },
+      {
+        "kind": "uk98_quick",
+        "receipt": "source-native-encounter-debug-20270101T105601398277/validation/receipt.json",
+        "receipt_sha256": "959a245803288326f61b062a1d990ca4a2254842d9b7cf89ff7b9c00a8b0535b",
+        "tests": {
+          "tests": 17,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.148s"
+        },
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8"
+      }
+    ],
+    "source_files": 2014,
+    "distinct_cpp_tests": 1885,
+    "python_tests": 49,
+    "scope": "Five bot random heroic entry, mixed party join and return, Onyxia 10/25 Fireball trigger, first forge regroup.",
+    "world_runs": [
+      {
+        "receipt": "native-full-world-integration-20270101T102804449509/receipt.json",
+        "receipt_sha256": "536f62cb0217c98427a41f06cb803e3d9aaac95523af15741fbbce698cea7a58",
+        "binary_sha256": "0b3242f82f6b3c7ed1b198696106616f5a7644ea1e853517666e7702bc7e07ac",
+        "status": "failed",
+        "exit_code": 137,
+        "inputs": null,
+        "observed": null,
+        "limit": "Stopped after 227150 ms waiting at the blind corner of spawn 125899. Five alive. No hall arrival."
+      },
+      {
+        "receipt": "native-full-world-integration-20270101T103442653119/receipt.json",
+        "receipt_sha256": "398f30902d272682e61adc2e2b5cac1ef3ded618ed4db68f6dee73840703a0ed",
+        "binary_sha256": "411aff3e70193706780aeb1201c54f3b38001bb58324236871718243703e34d5",
+        "status": "failed",
+        "exit_code": 1,
+        "inputs": "Level 80 equipped actors, leader difficulty and explicit content/capacity inputs. No destination override or automatic discovery claim.",
+        "observed": null,
+        "limit": "Heroic before refresh. Journal age 1958 ms, original readiness limit 1500 ms. No entry."
+      },
+      {
+        "receipt": "native-full-world-integration-20270101T104149887282/receipt.json",
+        "receipt_sha256": "13f2e0c05930f456f5ef207c4e103947703fc6b4762578242db6655b4e1c20cf",
+        "binary_sha256": "9abbb4d1df70ff4368a868f2f47b389e0066f666da748e862de66901c719fc04",
+        "status": "failed",
+        "exit_code": 1,
+        "inputs": "Level 80 equipped actors, leader difficulty and explicit content/capacity inputs. No destination override or automatic discovery claim.",
+        "observed": null,
+        "limit": "Normal before lock-aware portal preflight. Journal age 189 ms, no entry. The precise gate was not logged."
+      },
+      {
+        "receipt": "native-full-world-integration-20270101T104536288512/receipt.json",
+        "receipt_sha256": "a53d0819237158c2abc8bfcb6703b94f3b5c01efc372a69969ca11c783593fe8",
+        "binary_sha256": "97bef449cb1ebe7f3e1a51deab1c2d534eae35ffaf9ae9bdf8bcf25f2ea4aa55",
+        "status": "passed",
+        "exit_code": 0,
+        "inputs": null,
+        "observed": {
+          "native_mixed_party_ai_free_healer": "1",
+          "native_mixed_party_category": "262",
+          "native_mixed_party_proposal": "2",
+          "native_mixed_party_bot_answers": "4",
+          "native_mixed_party_human_fixture_answers": "1",
+          "native_mixed_party_common": "12",
+          "native_mixed_party_dungeon": "217",
+          "native_mixed_party_map": "604",
+          "native_mixed_party_instance": "1",
+          "native_mixed_party_entered": "5",
+          "native_mixed_party_returned": "5",
+          "client_connections": "0"
+        },
+        "limit": "One AI-free priest fixture, four headless responders, actual native arrival and return. Human demand cache seeded from the healer request. No client, combat or clear."
+      },
+      {
+        "receipt": "native-full-world-integration-20270101T104934860600/receipt.json",
+        "receipt_sha256": "8c173eaacb48848793a8c9ace429e9a4bd9d60378791d8b4c99b96a177b104d5",
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8",
+        "status": "failed",
+        "exit_code": 1,
+        "inputs": "Level 80 equipped actors, leader difficulty and explicit content/capacity inputs. No destination override or automatic discovery claim.",
+        "observed": null,
+        "limit": "Normal admission fixture reached the 30s observation bound with 4 answers. No entry."
+      },
+      {
+        "receipt": "native-full-world-integration-20270101T104933006166/receipt.json",
+        "receipt_sha256": "0ebba575e2db995704b0952bcf04127915ffa594ed6db56359da10de53d14ae7",
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8",
+        "status": "passed",
+        "exit_code": 0,
+        "inputs": "Level 80 equipped actors, leader difficulty and explicit content/capacity inputs. No destination override or automatic discovery claim.",
+        "observed": {
+          "native_five_entry_category": "262",
+          "native_five_entry_candidates": "12",
+          "native_five_entry_dungeon": "242",
+          "native_five_entry_map": "574",
+          "native_five_entry_difficulty": "1",
+          "native_five_entry_bots": "5",
+          "native_controller_rdf_original_instance": "1"
+        },
+        "limit": "Five equipped level 80 actors with supplied content and capacity, controller to RDF staged. Explicit fixture stop and cleanup. No combat."
+      },
+      {
+        "receipt": "native-full-world-integration-20270101T105444318210/receipt.json",
+        "receipt_sha256": "aaccea687f4ea70255d23d790e4e4cde5243127b9ec15713025fb40af4672277",
+        "binary_sha256": "3c526d91eeb5c7bc482740968453190a9777ae71c40cead6fc29e66b7b7fdec8",
+        "status": "passed",
+        "exit_code": 0,
+        "inputs": "Level 80 equipped actors, leader difficulty and explicit content/capacity inputs. No destination override or automatic discovery claim.",
+        "observed": {
+          "native_five_entry_category": "261",
+          "native_five_entry_candidates": "14",
+          "native_five_entry_dungeon": "220",
+          "native_five_entry_map": "608",
+          "native_five_entry_difficulty": "0",
+          "native_five_entry_bots": "5",
+          "native_controller_rdf_original_instance": "1"
+        },
+        "limit": "Normal admission with supplied readiness and equipped actors, no combat. Same binary and time limit, 10622 ms."
+      }
+    ],
+    "first_rotation_failure": {
+      "receipt": "source-native-encounter-debug-20270101T105401364799/validation/receipt.json",
+      "sha256": "81ce19da2adb7718048dd82666eeb23daa1eb166ba05dbaede59fd45dd9a9286",
+      "observation": "Warder10 Heroic Throw: launch roll 0, damage and threat 0. Unchanged repeat passed. Impact cause unresolved."
+    },
+    "limits": [
+      "Mixed session is an AI-free simulated client. Supplied candidates and capacity in owned RDF. Fireball cast supplied, no movement proof. First forge regroup verified only as a native path test. No dungeon or raid clear."
+    ],
+    "full_feature_complete": false
   }
 }

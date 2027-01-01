@@ -76,6 +76,8 @@
 #include "NexKeristrasza.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
+#include "OnyHelpers.h"
+#include "OnyTriggers.h"
 #include "PartyMemberSnaredTargetValue.h"
 #include "PartyMemberToHeal.h"
 #include "PartyMemberToResurrect.h"
@@ -197,6 +199,7 @@
 void AddPlayerbotsPveResurrectObserverScript();
 void AddSC_boss_lady_deathwhisper();
 void AddSC_instance_icecrown_citadel();
+void AddSC_boss_onyxia();
 void AddSC_instance_onyxias_lair();
 void AddSC_instance_utgarde_keep();
 void AddSC_instance_trial_of_the_crusader();
@@ -1060,6 +1063,8 @@ public:
         catalogSpells.insert({69410, 871});
         if (std::getenv("PLAYERBOTS_NATIVE_BQL_TEST"))
             catalogSpells.insert(QueenSpells.begin(), QueenSpells.end());
+        if (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_FIREBALL"))
+            catalogSpells.insert({18392, 68926});
         if (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_WARDERS"))
             catalogSpells.insert({57755, 20203, 68969, 18958, 69308, 15284, 12097});
         if (std::getenv("PLAYERBOTS_NATIVE_WARDER_HEAL"))
@@ -1150,6 +1155,7 @@ public:
                     (std::getenv("PLAYERBOTS_NATIVE_BQL_TEST") &&
                      std::find(QueenSpells.begin(), QueenSpells.end(), spell) != QueenSpells.end()) ||
                     std::find(PungentVariants.begin(), PungentVariants.end(), spell) != PungentVariants.end() ||
+                    (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_FIREBALL") && (spell == 18392 || spell == 68926)) ||
                     (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_WARDERS") &&
                      (spell == 20203 || spell == 68969 || spell == 18958 || spell == 69308)) ||
                     tocrSpells.contains(spell) || horSpells.contains(spell) || spell == 43667 || spell == 59389 ||
@@ -1200,6 +1206,8 @@ public:
                 names.push_back(name);
         if (std::getenv("PLAYERBOTS_NATIVE_LDW_TEST"))
             names.push_back("npc_vengeful_shade");
+        if (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_FIREBALL"))
+            names.push_back("boss_onyxia");
         std::sort(names.begin(), names.end());  // Native GetScriptId uses sorted names, before any registration.
         sObjectMgr->LoadInstanceTemplate();
         ASSERT_TRUE(sObjectMgr->GetInstanceTemplate(631));
@@ -1209,6 +1217,8 @@ public:
         if (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_TRIAL"))
         {
             ASSERT_TRUE(sObjectMgr->GetInstanceTemplate(249));
+            if (std::getenv("PLAYERBOTS_NATIVE_ONYXIA_FIREBALL"))
+                AddSC_boss_onyxia();
             AddSC_instance_onyxias_lair();
         }
         if (std::getenv("PLAYERBOTS_NATIVE_NEXUS_TEST"))
@@ -1808,6 +1818,123 @@ protected:
             RecordProperty("native_quiet_healer_rest_automatic_consumed", consumed);
             RecordProperty("native_quiet_healer_rest_manual_positive_control", manualPositiveControl ? 1 : 0);
         }
+    }
+
+    void CheckNativeOnyxiaFireball(std::uint8_t mode)
+    {
+        if (!std::getenv("PLAYERBOTS_NATIVE_ONYXIA_FIREBALL"))
+            GTEST_SKIP() << "Requires the isolated Onyxia spawn, script and paired spells";
+        ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_ONYXIA_TRIAL"));
+        EnableSupport();
+        if (!sMovementGeneratorRegistry->HasItem(IDLE_MOTION_TYPE))
+            std::make_unique<IdleMovementFactory>().release()->RegisterSelf();
+
+        NativeUkPopulation scene;
+        sSpellMgr->LoadCreatureImmunities();
+        sObjectMgr->LoadCreatureModelInfo();
+        sObjectMgr->LoadCreatureClassLevelStats();
+        sObjectMgr->LoadCreatureTemplates();
+        sObjectMgr->LoadEquipmentTemplates();
+        ASSERT_TRUE(sObjectMgr->GetAllCreatureData().empty());
+        sObjectMgr->LoadCreatures();
+        for (auto const& [spawn, data] : sObjectMgr->GetAllCreatureData())
+            scene.Spawns.push_back(spawn);
+        sObjectMgr->LoadCreatureTemplateAddons();
+        _base = std::make_unique<Map>(249, 0, REGULAR_DIFFICULTY, nullptr);
+        _map = std::make_unique<NativeSupportInstanceMap>(249, 975510 + mode, mode, _base.get());
+        _map->CreateInstanceScript(false, {}, 0);
+        _instance = _map->GetInstanceScript();
+        ASSERT_TRUE(_instance);
+        ASSERT_EQ(_map->GetScriptName(), "instance_onyxias_lair");
+        auto& boss = *scene.Creatures.emplace_back(std::make_unique<Creature>());
+        ASSERT_TRUE(boss.LoadCreatureFromDB(47572, _map.get(), false, false));
+        _map->InsertFixtureObject<Creature>(boss);
+        boss.AddToWorld();
+        ASSERT_EQ(_instance->GetCreature(0), &boss);
+        ASSERT_EQ(boss.GetScriptName(), "boss_onyxia");
+        ASSERT_TRUE(boss.IsAIEnabled && boss.AI());
+        ASSERT_EQ(boss.GetEntry(), 10184u);
+        ASSERT_TRUE(boss.GetCreatureTemplate());
+        ASSERT_EQ(boss.GetCreatureTemplate()->Entry, mode ? 36538u : 10184u);
+
+        // A two-member mixed raid in the real difficulty. No socket or full roster is required by the trigger.
+        for (unsigned index = 0; index < 2; ++index)
+        {
+            auto* p = CreateTestPlayer(975520 + 10 * mode + index, index ? "OnyObserver" : "OnyClient");
+            p->RemoveFromWorld();
+            p->ResetMap();
+            p->SetMap(_map.get());
+            p->GetSession()->SetSessionOrigin(index ? SessionOrigin::Headless : SessionOrigin::HumanClient);
+            p->SetRaceForTest(RACE_HUMAN);
+            p->SetByteValue(UNIT_FIELD_BYTES_0, 1, index ? CLASS_MAGE : CLASS_WARRIOR);
+            p->SetFaction(TEST_FACTION_HOSTILE_TO_MONSTERS);
+            p->SetLevel(80);
+            p->SetMaxHealth(30000);
+            p->SetFullHealth();
+            p->SetRaidDifficulty(static_cast<Difficulty>(mode));
+            p->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
+            p->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
+            p->SetObjectScale(1.0f);
+            p->Relocate(-36.0f, -219.0f + index, boss.GetPositionZ(), 0.0f);
+            _map->InsertFixtureObject<Player>(*p);
+            p->AddToWorld();
+            p->GetMapRef().link(_map.get(), p);
+            ObjectAccessor::AddObject<Player>(p);
+            p->GetMotionMaster()->Initialize();
+            _supportPlayers.push_back(p);
+        }
+        auto* client = _supportPlayers.front();
+        auto* observer = _supportPlayers.back();
+        _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers, 975530 + mode);
+        _supportGroup->SetFixtureRaid(true);
+        for (auto* p : _supportPlayers)
+            p->SetGroup(_supportGroup.get(), 0);
+        sPlayerbotsMgr.AddPlayerbotData(observer, true);
+        _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(observer));
+        ASSERT_TRUE(_supportAis.back());
+        RaidOnyxiaFireballSplashTrigger trigger(_supportAis.back().get());
+
+        // Supply combat, the airborne state from EVENT_LIFTOFF and the selected victim, not a spell object.
+        boss.GetThreatMgr().AddThreat(client, 100.0f);
+        boss.GetThreatMgr().AddThreat(observer, 10.0f);
+        if (_instance->GetBossState(0) == NOT_STARTED)
+            ASSERT_TRUE(_instance->SetBossState(0, IN_PROGRESS));
+        ASSERT_EQ(_instance->GetBossState(0), IN_PROGRESS);
+        boss.AttackStop();
+        boss.SetReactState(REACT_PASSIVE);
+        boss.SetCanFly(true);
+        boss.SetDisableGravity(true);
+        ASSERT_TRUE(boss.IsFlying());
+        ASSERT_EQ(OnyxiaHelpers::FindOnyxia(observer), &boss);
+        ASSERT_FALSE(trigger.IsActive());
+        ASSERT_EQ(boss.CastSpell(client, 18392, TRIGGERED_NONE), SPELL_CAST_OK);
+        auto* cast = boss.GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        ASSERT_TRUE(cast && cast->GetSpellInfo());
+        ASSERT_EQ(cast->getState(), SPELL_STATE_PREPARING);
+        ASSERT_EQ(cast->GetSpellInfo()->Id, mode ? 68926u : 18392u);
+        ASSERT_EQ(cast->m_targets.GetUnitTargetGUID(), client->GetGUID());
+        auto const& effect = cast->GetSpellInfo()->Effects[0];
+        ASSERT_EQ(effect.TargetA.GetTarget(), TARGET_DEST_TARGET_ENEMY);
+        ASSERT_EQ(effect.TargetB.GetTarget(), TARGET_UNIT_DEST_AREA_ENEMY);
+        ASSERT_FLOAT_EQ(effect.CalcRadius(&boss), 8.0f);
+        ASSERT_EQ(client->GetSession()->GetSessionOrigin(), SessionOrigin::HumanClient);
+        ASSERT_EQ(observer->GetSession()->GetSessionOrigin(), SessionOrigin::Headless);
+        for (auto distance : {1.0f, 8.0f, 8.125f, 7.875f})
+        {
+            SCOPED_TRACE(distance);
+            observer->Relocate(client->GetPositionX(), client->GetPositionY() + distance, client->GetPositionZ(), 0);
+            ASSERT_FLOAT_EQ(observer->GetExactDist(client), distance);
+            EXPECT_EQ(OnyxiaHelpers::CurrentFireballTarget(observer), distance <= 8.0f ? client : nullptr);
+            EXPECT_EQ(trigger.IsActive(), distance <= 8.0f);
+        }
+        _supportGroup->SetFixtureRaid(false);
+        EXPECT_FALSE(trigger.IsActive());
+        _supportGroup->SetFixtureRaid(true);
+        EXPECT_TRUE(trigger.IsActive());
+        boss.InterruptNonMeleeSpells(true);
+        ASSERT_FALSE(boss.GetCurrentSpell(CURRENT_GENERIC_SPELL));
+        EXPECT_FALSE(trigger.IsActive());
+        RecordProperty("native_onyxia_fireball", mode ? 68926 : 18392);
     }
 
     void CheckOriginalOnyxiaWarders(std::uint8_t difficulty, bool approach = false, bool raid = false,
@@ -4792,6 +4919,48 @@ protected:
                     ++checked;
                 }
                 EXPECT_GE(cursor[0], 268.0f);
+            }
+            // World136 at 219858ms. Every supporter was closer to 125904 than the tank.
+            // Reproduce the two distinct starts and the three coincident party members.
+            {
+                std::array lead{260.504f, -54.182f, 24.6786f};
+                std::array hidden{268.927f, -73.4635f, 24.7641f};
+                std::array priest{264.882f, -61.5569f, 24.6786f};
+                std::array mage{264.176f, -58.5149f, 24.6786f};
+                unsigned returned = 0;
+                for (auto pos : {priest, priest, mage, priest})
+                {
+                    ASSERT_LT(distance(pos, master), distance(lead, master));
+                    ASSERT_TRUE(PveFirstForgeSouthReturn(lead, pos));
+                    for (int i = 0; i < 4 && PveFirstForgeSouthReturn(lead, pos); ++i)
+                    {
+                        _player->Relocate(pos[0], pos[1], pos[2], 0);
+                        auto check = [&](auto const& point)
+                        {
+                            auto leg = ObservePveLivingRouteStep(*_player, point);
+                            if (!leg || leg->Length <= 1 || leg->Length > 6 ||
+                                distance(leg->Destination, lead) + 0.25f >= distance(pos, lead) ||
+                                !PveForgeOutwardRegroup(hidden, 10, pos, leg->Points))
+                                return false;
+                            pos = leg->Destination;
+                            return true;
+                        };
+                        bool clear = check(lead);
+                        for (unsigned side = 0; !clear && side < PveForgeOffsets.size(); ++side)
+                            if (auto q = PveForgeSideStep(pos, lead, side))
+                            {
+                                (*q)[2] = _map->GetHeight(_player->GetPhaseMask(), (*q)[0], (*q)[1], pos[2] + 2,
+                                                          true, 4);
+                                if (std::abs((*q)[2] - pos[2]) <= 0.75f)
+                                    clear = check(*q);
+                            }
+                        ASSERT_TRUE(clear) << pos[0] << "/" << pos[1];
+                    }
+                    EXPECT_FALSE(PveFirstForgeSouthReturn(lead, pos));
+                    EXPECT_GT(distance(pos, hidden), 15.0f);
+                    ++returned;
+                }
+                RecordProperty("native_uk_world136_support_returns", returned);
             }
             // World south corner: a priest and two mages remained inside the
             // planning margin of 125899 while the tank had no sight on it.
@@ -21728,6 +21897,16 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTwentyFiveOriginalWarderRaidA
     if (!std::getenv("PLAYERBOTS_NATIVE_WARDER_PARTY"))
         GTEST_SKIP() << "Requires the isolated full party warder fixture";
     CheckOriginalOnyxiaWarders(RAID_DIFFICULTY_25MAN_NORMAL, true, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTenFireballAroundClient)
+{
+    CheckNativeOnyxiaFireball(RAID_DIFFICULTY_10MAN_NORMAL);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTwentyFiveFireballAroundClient)
+{
+    CheckNativeOnyxiaFireball(RAID_DIFFICULTY_25MAN_NORMAL);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTenOriginalWarderApproachAndHeroicThrow)

@@ -949,8 +949,22 @@ TEST_F(PveNativeLfgDatabaseTest, AnOwnedNormalQueueUsesNativeRoleSourcesAndExclu
     ASSERT_TRUE(permit && permit->IsValid());
     auto admission = CheckPveNativeAdmission(proposal.FormationBindings.front(), group);
     ASSERT_EQ(admission.State, Readiness::Ready);
+    // Delay the first dispatch beyond the original readiness snapshot. A different
+    // role-check generation or evidence of an earlier queue must not be re-used.
+    std::this_thread::sleep_for(std::chrono::milliseconds(PveReadinessStore::MaximumAge + 20));
+    for (auto* player : _players)
+        PublishRequestedPveReadiness(player);
+    ASSERT_GT(MonotonicNow() - join->PlannedAt, PveReadinessStore::MaximumAge);
+    auto replaced = *join;
+    ++replaced.PreviousRoleNonce;
+    EXPECT_FALSE(_bridge.ApplyRdfOperation(proposal, replaced, group, _authority.Capture(), MonotonicNow()).Acknowledged);
+    replaced = *join;
+    replaced.QueuePreviouslyObserved = true;
+    EXPECT_FALSE(_bridge.ApplyRdfOperation(proposal, replaced, group, _authority.Capture(), MonotonicNow()).Acknowledged);
+    ASSERT_EQ(sLFGMgr->GetState(_group->GetGUID()), lfg::LFG_STATE_NONE);
     auto result = _bridge.ApplyRdfOperation(proposal, *join, group, _authority.Capture(), MonotonicNow());
     ASSERT_TRUE(result.Acknowledged);
+    EXPECT_FALSE(_bridge.ApplyRdfOperation(proposal, *join, group, _authority.Capture(), MonotonicNow()).Acknowledged);
     EXPECT_FALSE(result.QueueObserved);
     EXPECT_FALSE(LfgJoinAction(_ais.front().get()).Execute(Event()));
     bool queued = false;

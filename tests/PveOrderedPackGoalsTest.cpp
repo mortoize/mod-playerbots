@@ -140,6 +140,24 @@ TEST(PveOrderedPackGoalsTest, SecondArchSightRepairRequiresClearedMasterAndTheSa
     EXPECT_FALSE(PveSecondForgeArch(6, {375, -30, std::numeric_limits<float>::quiet_NaN()}));
 }
 
+TEST(PveOrderedPackGoalsTest, SouthernForgeReturnsForwardSupportFromTheHiddenWorkersSide)
+{
+    std::array tank{260.504f, -54.182f, 24.6786f};
+    std::array priest{264.882f, -61.5569f, 24.6786f};
+    std::array mage{264.176f, -58.5149f, 24.6786f};
+    EXPECT_FALSE(PveFirstForgeCorner(tank, 8.576f, 90.28f, 87.54f));
+    EXPECT_TRUE(PveFirstForgeSouthReturn(tank, priest));
+    EXPECT_TRUE(PveFirstForgeSouthReturn(tank, mage));
+    EXPECT_TRUE(PveForgeSideStep(priest, tank, 0));
+    EXPECT_FALSE(PveFirstForgeSouthReturn(tank, {263, -58, 24.68f}));
+    EXPECT_FALSE(PveFirstForgeSouthReturn(tank, {268, -54, 24.68f}));
+    EXPECT_FALSE(PveFirstForgeSouthReturn(tank, {264, -61, 26}));
+    EXPECT_FALSE(PveFirstForgeSouthReturn({259, -54, 24}, priest));
+    EXPECT_FALSE(PveFirstForgeSouthReturn(tank, {269, -69, 24.68f}));
+    EXPECT_FALSE(PveFirstForgeSouthReturn(priest, tank));
+    EXPECT_FALSE(PveFirstForgeSouthReturn(tank, {264, -61, std::numeric_limits<float>::quiet_NaN()}));
+}
+
 TEST(PveOrderedPackGoalsTest, SouthernForgeRegroupsOnlyTheTrailingSideOfTheBlindCorner)
 {
     std::array lead{266.019f, -55.958f, 24.6786f};

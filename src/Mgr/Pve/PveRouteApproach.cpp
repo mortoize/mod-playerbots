@@ -4465,7 +4465,9 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
             if (m.Role != Role::Tank && gap > farthest &&
                 (postDrake ? PveUkFirstDrakeRegroupGap(gap, repair && occluded[i])
                             : repair ? (occluded[i] && gap > 1.0f)
-                        : (routeGoal == 4 && PveFirstForgeCorner(rally, gap, distance(*tank), distance(*p))) ||
+                        : (routeGoal == 4 &&
+                           (PveFirstForgeCorner(rally, gap, distance(*tank), distance(*p)) ||
+                            PveFirstForgeSouthReturn(rally, {p->GetPositionX(), p->GetPositionY(), p->GetPositionZ()}))) ||
                               PveForgeTrailingSupport(gap, distance(*tank), distance(*p),
                                                       routeGoal == 4 ? p->GetPositionZ() - rally[2] : 0.0f)))
             {

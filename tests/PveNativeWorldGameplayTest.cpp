@@ -84,6 +84,7 @@
 #include "PveGroundPath.h"
 #include "PveLfgCategory.h"
 #include "PveLfgDemand.h"
+#include "PveLfgProposal.h"
 #include "PveLfgReward.h"
 #include "PveMusterClearance.h"
 #include "PveNativeBindings.h"
@@ -401,6 +402,34 @@ private:
     std::shared_ptr<NativeWaterCreations> _state;
 };
 
+// Only observe actual outgoing server packets. The human-origin fixture has no socket.
+class NativeMixedProposalProbe : public ServerScript
+{
+public:
+    NativeMixedProposalProbe() : ServerScript("pve_mixed_proposal_probe", {SERVERHOOK_ON_PACKET_SENT}) {}
+
+    void OnPacketSent(WorldSession* session, WorldPacket const& packet) override
+    {
+        if (packet.GetOpcode() != SMSG_LFG_PROPOSAL_UPDATE || !session || !session->GetPlayer())
+            return;
+        std::lock_guard lock(_mutex);
+        _last.insert_or_assign(session->GetPlayer()->GetGUID(), packet);
+    }
+
+    std::optional<WorldPacket> Last(ObjectGuid guid)
+    {
+        std::lock_guard lock(_mutex);
+        auto it = _last.find(guid);
+        if (it == _last.end())
+            return std::nullopt;
+        return it->second;
+    }
+
+private:
+    std::mutex _mutex;
+    std::map<ObjectGuid, WorldPacket> _last;
+};
+
 struct NativeCorpseWorldportDelay
 {
     std::atomic<std::uint64_t> Actor{0};
@@ -491,6 +520,8 @@ protected:
         _combatCapture = std::make_shared<NativeCombatPacketCapture>();
         _priestCapture = std::make_shared<NativeCombatPacketCapture>();
         new NativeCombatPacketProbe(_combatCapture, _priestCapture);
+        if (std::getenv("PLAYERBOTS_NATIVE_MIXED_HEROIC_PARTY"))
+            _mixedProbe = new NativeMixedProposalProbe();
         _corpseWorldportDelay = std::make_shared<NativeCorpseWorldportDelay>();
         new NativeCorpseWorldportDelayProbe(_corpseWorldportDelay);
         _waterCreations = std::make_shared<NativeWaterCreations>();
@@ -1009,7 +1040,11 @@ protected:
     void CheckNativeControllerGroup()
     {
         using namespace PlayerbotPve;
-        bool const ownedRdfCycle = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE");
+        auto const* entryMode = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_ENTRY");
+        bool const heroicEntry = entryMode && std::string_view(entryMode) == "heroic";
+        bool const ownedRdfCycle = entryMode || std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE");
+        auto const categoryId = heroicEntry ? lfg::RANDOM_DUNGEON_HEROIC_WOTLK : lfg::RANDOM_DUNGEON_NORMAL_WOTLK;
+        std::set<std::uint32_t> commonDungeons;
         bool const partyWipe = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_PARTY_WIPE");
         bool const routeApproach = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_ROUTE_APPROACH");
         bool const ownedOpening = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_OPENING");
@@ -1152,12 +1187,15 @@ protected:
         PveAuthoritySource policy;
         PveRunProposal proposal;
         proposal.Reservation.Run.Control = {42, GeneratePveId(), boot, 1, 1};
-        proposal.Reservation.Run.Profile = ownedRdfCycle ? "rdf-random-normal" : "utgarde-keep-normal";
+        proposal.Reservation.Run.Profile = heroicEntry ? "random-heroic-wotlk"
+                                          : ownedRdfCycle ? "rdf-random-normal"
+                                                          : "utgarde-keep-normal";
+        proposal.Reservation.Run.Difficulty = heroicEntry ? DUNGEON_DIFFICULTY_HEROIC : DUNGEON_DIFFICULTY_NORMAL;
         proposal.Reservation.Run.ProfileVersion = 1;
         proposal.Reservation.Run.Map = ownedRdfCycle ? 0 : 574;
         proposal.Reservation.Event.Operation = GeneratePveId();
         proposal.Reservation.Event.Step = "reserve";
-        proposal.ProfileId = ownedRdfCycle ? lfg::RANDOM_DUNGEON_NORMAL_WOTLK : 574;
+        proposal.ProfileId = ownedRdfCycle ? categoryId : 574;
         proposal.LeaderGuid = _characters.front().GetRawValue();
         proposal.CreateOperation = GeneratePveId();
         proposal.Policy = policy.Capture();
@@ -1177,6 +1215,9 @@ protected:
                 << ";group=" << (player && player->GetGroup() ? player->GetGroup()->GetGUID().GetRawValue() : 0)
                 << ";alive=" << (player && player->IsAlive()) << ";combat=" << (player && player->IsInCombat())
                 << ";map=" << (player ? player->GetMapId() : 0);
+            // Supply a selected difficulty on the leader before forming the party.
+            if (entryMode && index == 0)
+                player->SetDungeonDifficulty(static_cast<Difficulty>(proposal.Reservation.Run.Difficulty));
             if (ownedRdfCycle)
                 ai->SetNextCheckDelay(1000);  // Fixture scheduling; no captured control/strategy mutation.
             else
@@ -1196,7 +1237,7 @@ protected:
             auto facts = CapturePveReadiness(*player, ai, *ticket);
             auto role = index == 0 ? Role::Tank : index == 1 ? Role::Healer : Role::Damage;
             ASSERT_EQ(facts.CandidateRole, role);
-            ASSERT_EQ(facts.ActiveTalentPoints, ownedRdfCycle ? 59u : 71u);
+            ASSERT_EQ(facts.ActiveTalentPoints, ownedRdfCycle && !entryMode ? 59u : 71u);
             ASSERT_TRUE(store.Publish(facts, now));
             auto slot = static_cast<std::uint16_t>(index + 1);
             proposal.Roles.push_back({slot, role, {}, 0});
@@ -1207,37 +1248,40 @@ protected:
         }
         if (ownedRdfCycle)
         {
-            auto category = CapturePveRandomCategory(lfg::RANDOM_DUNGEON_NORMAL_WOTLK);
+            auto category = CapturePveRandomCategory(categoryId);
             ASSERT_TRUE(category);
-            // Observe the actual L68 solo actors before any fixture slot override.
-            // No second sampling request, no transfer of the supplied capacity.
-            auto uk = std::find_if(category->Slots.begin(), category->Slots.end(),
-                                   [](auto const& slot) { return slot.MapId == 574 && slot.Difficulty == 0; });
-            ASSERT_NE(uk, category->Slots.end());
-            auto measured = MeasurePveRandomParty(*uk, formationCandidates, MonotonicNow());
-            ASSERT_TRUE(measured && measured->UkOpening);
-            auto const& opening = *measured->UkOpening;
-            EXPECT_EQ(opening.TankKnowledge, Readiness::Unknown);
-            EXPECT_EQ(opening.NormalResources, Readiness::Unknown);
-            EXPECT_EQ(measured->Assessment.Mechanics, Readiness::Unknown);
-            for (std::size_t i = 0; i < formationCandidates.size(); ++i)
+            if (!entryMode)
             {
-                EXPECT_EQ(measured->Members[i].Actor, formationCandidates[i].Actor.Ticket.Actor);
-                EXPECT_NE(measured->Assessment.Capacity[i], Readiness::Ready);
+                // Observe the actual L68 solo actors before any fixture slot override.
+                // No second sampling request, no transfer of the supplied capacity.
+                auto uk = std::find_if(category->Slots.begin(), category->Slots.end(),
+                                       [](auto const& slot) { return slot.MapId == 574 && slot.Difficulty == 0; });
+                ASSERT_NE(uk, category->Slots.end());
+                auto measured = MeasurePveRandomParty(*uk, formationCandidates, MonotonicNow());
+                ASSERT_TRUE(measured && measured->UkOpening);
+                auto const& opening = *measured->UkOpening;
+                EXPECT_EQ(opening.TankKnowledge, Readiness::Unknown);
+                EXPECT_EQ(opening.NormalResources, Readiness::Unknown);
+                EXPECT_EQ(measured->Assessment.Mechanics, Readiness::Unknown);
+                for (std::size_t i = 0; i < formationCandidates.size(); ++i)
+                {
+                    EXPECT_EQ(measured->Members[i].Actor, formationCandidates[i].Actor.Ticket.Actor);
+                    EXPECT_NE(measured->Assessment.Capacity[i], Readiness::Ready);
+                }
+                auto const& window = measured->UkManaWindow;
+                if (window && window->FirstCycle)
+                {
+                    EXPECT_TRUE(opening.HealCost && opening.FirstHealMs);
+                    EXPECT_EQ(opening.CasterMana, window->FirstCycle->Funded() ? Readiness::Ready : Readiness::NotReady);
+                }
+                else
+                    EXPECT_EQ(opening.CasterMana, Readiness::Unknown);
+                RecordProperty("native_rdf_l68_uk_caster_mana", int(opening.CasterMana));
+                RecordProperty("native_rdf_l68_uk_first_heal_ms", int(opening.FirstHealMs.value_or(0)));
+                RecordProperty("native_rdf_l68_uk_heal_cost", std::to_string(opening.HealCost.value_or(0)));
+                RecordProperty("native_rdf_l68_uk_first_cycle_ms",
+                               int(window && window->FirstCycle ? window->FirstCycle->CompletionMs : 0));
             }
-            auto const& window = measured->UkManaWindow;
-            if (window && window->FirstCycle)
-            {
-                EXPECT_TRUE(opening.HealCost && opening.FirstHealMs);
-                EXPECT_EQ(opening.CasterMana, window->FirstCycle->Funded() ? Readiness::Ready : Readiness::NotReady);
-            }
-            else
-                EXPECT_EQ(opening.CasterMana, Readiness::Unknown);
-            RecordProperty("native_rdf_l68_uk_caster_mana", int(opening.CasterMana));
-            RecordProperty("native_rdf_l68_uk_first_heal_ms", int(opening.FirstHealMs.value_or(0)));
-            RecordProperty("native_rdf_l68_uk_heal_cost", std::to_string(opening.HealCost.value_or(0)));
-            RecordProperty("native_rdf_l68_uk_first_cycle_ms",
-                           int(window && window->FirstCycle ? window->FirstCycle->CompletionMs : 0));
             proposal.Random = PveRdfPlan{*category, {}};
             std::set<std::uint32_t> maps;
             for (auto& slot : proposal.Random->Category.Slots)
@@ -1255,7 +1299,7 @@ protected:
             for (auto guid : _characters)
             {
                 auto* player = ObjectAccessor::FindConnectedPlayer(guid);
-                ASSERT_EQ(player->GetLevel(), 68u);
+                ASSERT_EQ(player->GetLevel(), entryMode ? 80u : 68u);
                 sLFGMgr->InitializeLockedDungeons(player);
                 auto const& locks = sLFGMgr->GetLockedDungeons(guid);
                 std::vector<std::uint32_t> eligible;
@@ -1264,9 +1308,17 @@ protected:
                     auto const* native = sLFGMgr->GetLFGDungeon(slot.DungeonId);
                     ASSERT_TRUE(native);
                     if (!locks.contains(native->Entry()))
-                        eligible.push_back(native->map);
+                        eligible.push_back(entryMode ? slot.DungeonId : native->map);
                 }
-                ASSERT_EQ(eligible, (std::vector<std::uint32_t>{574}));
+                if (!entryMode)
+                    ASSERT_EQ(eligible, (std::vector<std::uint32_t>{574}));
+                ASSERT_FALSE(eligible.empty());
+                if (guid == _characters.front())
+                    commonDungeons.insert(eligible.begin(), eligible.end());
+                else
+                    std::erase_if(commonDungeons, [&](auto id)
+                    { return std::find(eligible.begin(), eligible.end(), id) == eligible.end(); });
+                ASSERT_FALSE(commonDungeons.empty());
             }
         }
         else
@@ -1294,6 +1346,7 @@ protected:
         formation.ProfileVersion = proposal.Reservation.Run.ProfileVersion;
         formation.Profile = proposal.Reservation.Run.Profile;
         formation.Map = proposal.Reservation.Run.Map;
+        formation.Difficulty = proposal.Reservation.Run.Difficulty;
         formation.Content = Readiness::Ready;  // Fixture decision; production profiles remain Declared.
         formation.Roles = proposal.Roles;
         formation.Random = proposal.Random;
@@ -1428,7 +1481,37 @@ protected:
         {
             ASSERT_TRUE(assembled && progress) << trace.str();
             ASSERT_EQ(progress->Phase, PveAdmissionPhase::RdfStaged);
-            ASSERT_EQ(progress->Run.Map, 574u);
+            if (entryMode)
+            {
+                ASSERT_FALSE(commonDungeons.empty());
+                ASSERT_EQ(progress->Run.Difficulty, proposal.Reservation.Run.Difficulty);
+                for (auto guid : _characters)
+                {
+                    auto* member = ObjectAccessor::FindConnectedPlayer(guid);
+                    ASSERT_TRUE(member && member->IsAlive() && member->IsInWorld() && !member->IsBeingTeleported());
+                    ASSERT_EQ(member->GetLevel(), 80u);
+                    ASSERT_TRUE(member->GetGroup() && member->GetGroup()->isLFGGroup());
+                    ASSERT_EQ(member->GetGroup()->GetGUID(), _group);
+                    ASSERT_EQ(member->GetMapId(), progress->Run.Map);
+                    ASSERT_EQ(member->GetInstanceId(), progress->Run.Instance);
+                    ASSERT_EQ(member->GetMap()->GetDifficulty(), progress->Run.Difficulty);
+                    ASSERT_EQ(sLFGMgr->GetState(guid), lfg::LFG_STATE_DUNGEON);
+                }
+                auto dungeon = sLFGMgr->GetDungeon(_group);
+                ASSERT_TRUE(commonDungeons.contains(dungeon));
+                auto const* destination = sLFGMgr->GetLFGDungeon(dungeon);
+                ASSERT_TRUE(destination);
+                ASSERT_EQ(destination->map, progress->Run.Map);
+                ASSERT_EQ(destination->difficulty, progress->Run.Difficulty);
+                RecordProperty("native_five_entry_category", int(categoryId));
+                RecordProperty("native_five_entry_candidates", int(commonDungeons.size()));
+                RecordProperty("native_five_entry_dungeon", int(dungeon));
+                RecordProperty("native_five_entry_map", int(progress->Run.Map));
+                RecordProperty("native_five_entry_difficulty", int(progress->Run.Difficulty));
+                RecordProperty("native_five_entry_bots", int(_characters.size()));
+            }
+            else
+                ASSERT_EQ(progress->Run.Map, 574u);
             ASSERT_NE(progress->Run.Instance, 0u);
             ASSERT_EQ(progress->Run.Revision, 45u);
             auto originalInstance = progress->Run.Instance;
@@ -1464,7 +1547,7 @@ protected:
             }
             else if (partyWipe)
                 ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedPartyWipe(updateOwner));
-            else
+            else if (!entryMode)
                 ASSERT_NO_FATAL_FAILURE(CheckNativeCorpsePortal(true, true, true, updateOwner));
             if (routeApproach)
                 ASSERT_NO_FATAL_FAILURE(CheckNativeLfgRewardNotifications(updateOwner));
@@ -1485,7 +1568,7 @@ protected:
                 for (auto guid : _characters)
                     EXPECT_TRUE(controller.Holds(guid.GetRawValue()));
             }
-            RecordProperty("native_controller_rdf_corpse_cycle", partyWipe || routeApproach || ownedOpening ? 0 : 1);
+            RecordProperty("native_controller_rdf_corpse_cycle", entryMode || partyWipe || routeApproach || ownedOpening ? 0 : 1);
             RecordProperty("native_controller_rdf_owned_opening", ownedOpening ? 1 : 0);
             RecordProperty("native_controller_rdf_route_approach", routeApproach ? 1 : 0);
             RecordProperty("native_controller_rdf_party_wipe", partyWipe ? 1 : 0);
@@ -1748,6 +1831,259 @@ protected:
         EXPECT_FALSE(CanFillPveRandomDemand(*applicant, category, lfg::PLAYER_ROLE_DAMAGE));
         RecordProperty("native_mixed_heroic_queued", int(category));
         RecordProperty("native_mixed_heroic_common_map", int(native->map));
+    }
+
+    void LogoutNativeParty()
+    {
+        // Logout remains the real asynchronous persistence fence, before map/DB teardown.
+        for (auto guid : _characters)
+            PlayerbotAdmin::RequestLogout(guid);
+        ASSERT_TRUE(WaitUntil(
+            [&]
+            {
+                return std::all_of(_characters.begin(), _characters.end(),
+                                   [](auto guid) { return !PlayerbotHolder::GetOwnedSession(guid); });
+            },
+            std::chrono::seconds(60)));
+    }
+
+    // Standalone fresh world. One supplied human-origin input, four automatic solo applicants.
+    // No world tick while the priest carries that temporary origin. No destination is supplied.
+    void CheckMixedHeroicParty()
+    {
+        using namespace PlayerbotPve;
+        constexpr uint32 category = lfg::RANDOM_DUNGEON_HEROIC_WOTLK;
+        constexpr std::array<uint8, 5> roles{lfg::PLAYER_ROLE_TANK, lfg::PLAYER_ROLE_HEALER, lfg::PLAYER_ROLE_DAMAGE,
+                                             lfg::PLAYER_ROLE_DAMAGE, lfg::PLAYER_ROLE_DAMAGE};
+        ASSERT_TRUE(_mixedProbe && sPlayerbotAIConfig.RandomBotJoinLfg);
+        ASSERT_TRUE(PlayerbotWorldThreadProcessor::instance().IsEnabled());
+        ASSERT_EQ(_characters.size(), roles.size());
+        std::array<Player*, 5> players{};
+        std::set<ObjectGuid> distinct;
+        for (size_t i = 0; i < players.size(); ++i)
+        {
+            auto* p = players[i] = ObjectAccessor::FindConnectedPlayer(_characters[i]);
+            ASSERT_TRUE(p && distinct.insert(p->GetGUID()).second);
+            ASSERT_TRUE(p->GetSession() && p->GetSocial() && p->IsInWorld() && !p->GetGroup());
+            ASSERT_EQ(p->GetSession()->GetSessionOrigin(), SessionOrigin::Headless);
+            ASSERT_EQ(p->GetTeamId(), players.front()->GetTeamId());
+            ASSERT_EQ(p->getClass(), i == 0 ? CLASS_WARRIOR : i == 1 ? CLASS_PRIEST : CLASS_MAGE);
+            ASSERT_EQ(p->GetLevel(), 80u);
+            ASSERT_GT(p->GetAverageItemLevelForDF(), 0u);
+            ASSERT_EQ(sLFGMgr->GetState(p->GetGUID()), lfg::LFG_STATE_NONE);
+            sLFGMgr->InitializeLockedDungeons(p);
+        }
+        auto slots = CapturePveRandomCategory(category);
+        ASSERT_TRUE(slots);
+        auto windows = CapturePveRandomLevelWindows(*slots);
+        ASSERT_TRUE(windows);
+        std::map<uint32, uint32> common;
+        for (auto const& slot : slots->Slots)
+        {
+            auto const* native = sLFGMgr->GetLFGDungeon(slot.DungeonId);
+            ASSERT_TRUE(native);
+            auto it = std::find_if(windows->begin(), windows->end(),
+                                   [&](auto const& w) { return w.DungeonId == slot.DungeonId; });
+            ASSERT_NE(it, windows->end());
+            if (it->Enabled && slot.Difficulty == DUNGEON_DIFFICULTY_HEROIC &&
+                std::all_of(players.begin(), players.end(), [&](Player* p)
+                {
+                    return p->GetLevel() >= it->Minimum && (!it->Maximum || p->GetLevel() <= it->Maximum) &&
+                           p->GetAverageItemLevelForDF() >= it->MinimumItemLevel &&
+                           !sLFGMgr->GetLockedDungeons(p->GetGUID()).contains(native->Entry());
+                }))
+                common.emplace(slot.DungeonId, slot.MapId);
+        }
+        ASSERT_FALSE(common.empty());
+        auto* healer = players[1];
+        auto& demand = sRandomPlayerbotMgr.LfgDungeons[healer->GetTeamId()];
+        ASSERT_TRUE(demand.empty());
+        struct Restore
+        {
+            std::array<Player*, 5> const& Players;
+            std::vector<uint32>& Demand;
+            ~Restore()
+            {
+                for (auto state : {lfg::LFG_STATE_PROPOSAL, lfg::LFG_STATE_QUEUED})
+                    for (auto* p : Players)
+                        if (sLFGMgr->GetState(p->GetGUID()) == state)
+                            sLFGMgr->LeaveLfg(p->GetGUID());
+                PlayerbotPve::ClearPveRandomDemand();
+                Demand.clear();
+                Players[1]->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+                if (!sPlayerbotsMgr.GetLifecycleAI(Players[1]))
+                    sPlayerbotsMgr.AddPlayerbotData(Players[1], true);
+            }
+        } restore{players, demand};
+
+        // CanCreateLfgProposal checks actual AI ownership. Use an AI-free session during
+        // this synchronous opcode sequence, restoring ownership before the next world tick.
+        auto* healerAI = sPlayerbotsMgr.GetLifecycleAI(healer);
+        ASSERT_TRUE(healerAI && healerAI == sPlayerbotsMgr.GetPlayerbotAI(healer));
+        delete healerAI;
+        healer->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        ASSERT_FALSE(sPlayerbotsMgr.GetLifecycleAI(healer));
+        ASSERT_TRUE(IsRealPlayer(healer));
+        WorldPackets::LFG::LFGJoin packet{WorldPacket(CMSG_LFG_JOIN)};
+        packet.Roles = lfg::PLAYER_ROLE_HEALER;
+        packet.Slots.push_back(category);
+        healer->GetSession()->HandleLfgJoinOpcode(packet);
+        ASSERT_EQ(sLFGMgr->GetState(healer->GetGUID()), lfg::LFG_STATE_QUEUED);
+        auto const selected = sLFGMgr->GetSelectedDungeons(healer->GetGUID());
+        ASSERT_EQ(selected, lfg::LfgDungeonSet({category}));
+        demand.assign(selected.begin(), selected.end());
+        ObservePveRandomDemand(*healer, category);
+        for (size_t i = 0; i < players.size(); ++i)
+        {
+            auto* p = players[i];
+            if (p != healer)
+            {
+                auto* ai = sPlayerbotsMgr.GetPlayerbotAI(p);
+                ASSERT_TRUE(ai);
+                ASSERT_EQ(NativeLfgRoleProbe(ai).GetRoles(), roles[i]);
+                ASSERT_TRUE(CanFillPveRandomDemand(*p, category, roles[i]));
+                ASSERT_TRUE(LfgJoinAction(ai).Execute(Event{}));
+                PlayerbotWorldThreadProcessor::instance().Update(50);
+            }
+            ASSERT_FALSE(p->GetGroup());
+            ASSERT_EQ(sLFGMgr->GetState(p->GetGUID()), lfg::LFG_STATE_QUEUED);
+            ASSERT_EQ(sLFGMgr->GetRoles(p->GetGUID()), roles[i]);
+            ASSERT_EQ(sLFGMgr->GetSelectedDungeons(p->GetGUID()), selected);
+        }
+
+        // LFGQueue::FindGroups processes one new queue entry per update, including solo joins.
+        for (size_t i = 0; i < players.size(); ++i)
+        {
+            sLFGMgr->Update(0, 1);
+            sLFGMgr->Update(0, 2);
+            if (_mixedProbe->Last(healer->GetGUID()))
+                break;
+        }
+        auto offer = _mixedProbe->Last(healer->GetGUID());
+        ASSERT_TRUE(offer && offer->size() == 15 + MAXGROUPSIZE * 9);
+        offer->rpos(0);
+        uint32 displayed, proposal, encounters;
+        uint8 state, silent, count;
+        *offer >> displayed >> state >> proposal >> encounters >> silent >> count;
+        ASSERT_EQ(displayed & 0xFFFFFFu, category);
+        ASSERT_EQ(state, lfg::LFG_PROPOSAL_INITIATING);
+        ASSERT_GT(proposal, 0u);
+        ASSERT_EQ(encounters, 0u);
+        ASSERT_FALSE(silent);
+        ASSERT_EQ(count, players.size());
+        unsigned selfCount = 0;
+        for (unsigned i = 0; i < count; ++i)
+        {
+            uint32 role;
+            uint8 self, inside, together, answered, accepted;
+            *offer >> role >> self >> inside >> together >> answered >> accepted;
+            ASSERT_FALSE(inside || together || answered || accepted);
+            if (self)
+            {
+                ASSERT_EQ(role & ~lfg::PLAYER_ROLE_LEADER, lfg::PLAYER_ROLE_HEALER);
+                ++selfCount;
+            }
+        }
+        ASSERT_EQ(selfCount, 1u);
+        unsigned botAnswers = 0;
+        for (size_t i = 0; i < players.size(); ++i)
+        {
+            auto* p = players[i];
+            ASSERT_EQ(sLFGMgr->GetState(p->GetGUID()), lfg::LFG_STATE_PROPOSAL);
+            ASSERT_FALSE(p->GetGroup());
+            if (p == healer)
+                continue;
+            auto* ai = sPlayerbotsMgr.GetPlayerbotAI(p);
+            ASSERT_TRUE(ai);
+            auto source = ReadLatestPveLfgProposal(CapturePveActor(p, ai), MonotonicNow());
+            ASSERT_TRUE(source && !source->GroupGuid && !source->SameGroupMembers && !source->Silent);
+            ASSERT_EQ(source->Id, proposal);
+            ASSERT_EQ(source->DungeonEntry, displayed);
+            ASSERT_EQ(source->Role & ~lfg::PLAYER_ROLE_LEADER, roles[i]);
+            auto update = _mixedProbe->Last(p->GetGUID());
+            ASSERT_TRUE(update);
+            ASSERT_TRUE(LfgAcceptAction(ai).Execute(Event("lfg proposal", *update)));
+            PlayerbotWorldThreadProcessor::instance().Update(50);
+            ASSERT_TRUE(ObservePveLfgProposalAnswer(*source, true, MonotonicNow()));
+            ++botAnswers;
+        }
+        ASSERT_EQ(sLFGMgr->GetState(healer->GetGUID()), lfg::LFG_STATE_PROPOSAL);
+        WorldPacket answer(CMSG_LFG_PROPOSAL_RESULT);
+        answer << proposal << true;
+        healer->GetSession()->HandleLfgProposalResultOpcode(answer);
+        auto* group = healer->GetGroup();
+        ASSERT_TRUE(group);
+        _group = group->GetGUID();
+        ASSERT_TRUE(group->IsLfgRandomInstance() && group->IsLfgHeroic());
+        ASSERT_EQ(group->GetDungeonDifficulty(), DUNGEON_DIFFICULTY_HEROIC);
+        ASSERT_EQ(group->GetMembersCount(), players.size());
+        ASSERT_EQ(sLFGMgr->GetState(_group), lfg::LFG_STATE_DUNGEON);
+        auto dungeon = sLFGMgr->GetDungeon(_group);
+        ASSERT_TRUE(common.contains(dungeon)) << dungeon;
+        auto map = common.at(dungeon);
+        auto ack = [&](Player* p)
+        {
+            ASSERT_TRUE(p->IsBeingTeleportedFar());
+            if (p == healer)
+                p->GetSession()->HandleMoveWorldportAck();
+            else
+            {
+                auto* ai = sPlayerbotsMgr.GetPlayerbotAI(p);
+                ASSERT_TRUE(ai);
+                ai->HandleTeleportAck();
+            }
+            ASSERT_TRUE(p->IsInWorld() && !p->IsBeingTeleported() && p->IsAlive());
+        };
+        auto* leader = ObjectAccessor::FindConnectedPlayer(group->GetLeaderGUID());
+        ASSERT_TRUE(leader && distinct.contains(leader->GetGUID()));
+        ASSERT_NO_FATAL_FAILURE(ack(leader));
+        auto instance = leader->GetInstanceId();
+        ASSERT_GT(instance, 0u);
+        unsigned entered = 0;
+        for (size_t i = 0; i < players.size(); ++i)
+        {
+            auto* p = players[i];
+            if (p != leader)
+                ASSERT_NO_FATAL_FAILURE(ack(p));
+            ASSERT_EQ(p->GetGroup(), group);
+            auto const& members = group->GetMemberSlots();
+            auto slot = std::find_if(members.begin(), members.end(),
+                                     [&](auto const& m) { return m.guid == p->GetGUID(); });
+            ASSERT_NE(slot, members.end());
+            ASSERT_EQ(slot->roles & ~lfg::PLAYER_ROLE_LEADER, roles[i]);
+            ASSERT_EQ(sLFGMgr->GetState(p->GetGUID()), lfg::LFG_STATE_DUNGEON);
+            ASSERT_EQ(p->GetMapId(), map);
+            ASSERT_EQ(p->GetInstanceId(), instance);
+            ASSERT_EQ(p->GetMap()->GetDifficulty(), DUNGEON_DIFFICULTY_HEROIC);
+            ++entered;
+        }
+        unsigned returned = 0;
+        for (auto* p : players)
+        {
+            auto point = p->GetEntryPoint();
+            ASSERT_NE(point.GetMapId(), MAPID_INVALID);
+            WorldPacket out(CMSG_LFG_TELEPORT);
+            out << true;
+            p->GetSession()->HandleLfgTeleportOpcode(out);
+            ASSERT_NO_FATAL_FAILURE(ack(p));
+            ASSERT_EQ(p->GetMapId(), point.GetMapId());
+            ASSERT_EQ(p->GetInstanceId(), 0u);
+            ASSERT_LT(p->GetDistance(point), 1.1f);
+            ++returned;
+        }
+        ASSERT_TRUE(IsRealPlayer(healer));
+        RecordProperty("native_mixed_party_ai_free_healer", 1);
+        RecordProperty("native_mixed_party_category", int(category));
+        RecordProperty("native_mixed_party_proposal", std::to_string(proposal));
+        RecordProperty("native_mixed_party_bot_answers", int(botAnswers));
+        RecordProperty("native_mixed_party_human_fixture_answers", 1);
+        RecordProperty("native_mixed_party_common", int(common.size()));
+        RecordProperty("native_mixed_party_dungeon", int(dungeon));
+        RecordProperty("native_mixed_party_map", int(map));
+        RecordProperty("native_mixed_party_instance", std::to_string(instance));
+        RecordProperty("native_mixed_party_entered", int(entered));
+        RecordProperty("native_mixed_party_returned", int(returned));
+        RecordProperty("client_connections", 0);
     }
 
     void CheckNativeLfgRewardNotifications(std::function<bool()> const& updateOwner)
@@ -5221,6 +5557,7 @@ protected:
     ObjectGuid _group;
     uint32 _ukProbeInstance = 0;
     std::shared_ptr<NativeCombatPacketCapture> _priestCapture;
+    NativeMixedProposalProbe* _mixedProbe = nullptr;  // Owned by ScriptMgr.
     std::shared_ptr<NativeCombatPacketCapture> _combatCapture;
     std::shared_ptr<NativeCorpseWorldportDelay> _corpseWorldportDelay;
     std::shared_ptr<NativeWaterCreations> _waterCreations;
@@ -5323,6 +5660,42 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
         ASSERT_NO_FATAL_FAILURE(
             ConfigureNativeBot(ObjectAccessor::FindConnectedPlayer(_characters[index]), specs[index],
                                std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_CORPSE_CYCLE") ? 68 : 80));
+    if (std::getenv("PLAYERBOTS_NATIVE_MIXED_HEROIC_PARTY"))
+    {
+        ASSERT_FALSE(std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP"));
+        ASSERT_FALSE(std::getenv("PLAYERBOTS_NATIVE_MIXED_HEROIC"));
+        ASSERT_NO_FATAL_FAILURE(CheckMixedHeroicParty());
+        ASSERT_TRUE(sPlayerbotsMgr.GetLifecycleAI(ObjectAccessor::FindConnectedPlayer(_characters[1])));
+        ASSERT_EQ(ObjectAccessor::FindConnectedPlayer(_characters[1])->GetSession()->GetSessionOrigin(),
+                  SessionOrigin::Headless);
+        auto* nativeGroup = sGroupMgr->GetGroupByGUID(_group.GetCounter());
+        ASSERT_TRUE(nativeGroup);
+        PlayerbotPve::PveStoredRun oldGroup;
+        oldGroup.Run.GroupGuid = nativeGroup->GetGUID().GetRawValue();
+        for (auto guid : _characters)
+        {
+            PlayerbotPve::PveStoredMember member;
+            member.Member.Guid = guid.GetRawValue();
+            oldGroup.Members.push_back(member);
+        }
+        PlayerbotPve::PveAuthoritySource cleanupPolicy;
+        auto cleanupWitness = cleanupPolicy.Capture();
+        EXPECT_EQ(PlayerbotPve::CapturePveNativeRecoveryProof(oldGroup, cleanupWitness).State,
+                  PlayerbotPve::PveRecoveryNativeState::Present);
+        nativeGroup->Disband();
+        _group.Clear();
+        EXPECT_EQ(PlayerbotPve::CapturePveNativeRecoveryProof(oldGroup, cleanupWitness).State,
+                  PlayerbotPve::PveRecoveryNativeState::Cleared);
+        cleanupPolicy.Revoke();
+        EXPECT_EQ(PlayerbotPve::CapturePveNativeRecoveryProof(oldGroup, cleanupWitness).State,
+                  PlayerbotPve::PveRecoveryNativeState::Unknown);
+        oldGroup.Run.GroupGuid = 0;
+        EXPECT_EQ(PlayerbotPve::CapturePveNativeRecoveryProof(oldGroup, cleanupPolicy.Capture()).State,
+                  PlayerbotPve::PveRecoveryNativeState::Unknown);
+        RecordProperty("native_recovery_known_group_absence", 1);
+        ASSERT_NO_FATAL_FAILURE(LogoutNativeParty());
+        return;
+    }
     if (std::getenv("PLAYERBOTS_NATIVE_MIXED_HEROIC"))
     {
         ASSERT_FALSE(std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP"));
@@ -5450,15 +5823,6 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
     EXPECT_TRUE(healerAi->IsActionDurationActive());
     RecordProperty("native_post_disband_strategy_preserves_action_delay", 1);
     RecordProperty("native_random_healer_returns_to_solo_defaults", 1);
-    // Logout remains the real asynchronous persistence fence, before map/DB teardown.
-    for (auto guid : _characters)
-        PlayerbotAdmin::RequestLogout(guid);
-    ASSERT_TRUE(WaitUntil(
-        [&]
-        {
-            return std::all_of(_characters.begin(), _characters.end(),
-                               [](auto guid) { return !PlayerbotHolder::GetOwnedSession(guid); });
-        },
-        std::chrono::seconds(60)));
+    ASSERT_NO_FATAL_FAILURE(LogoutNativeParty());
 }
 }  // namespace

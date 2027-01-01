@@ -8,6 +8,22 @@ server installation is involved. The module command server is explicitly disable
 The feature remains in development. A successful fixture initialization, login or role transition is not
 an encounter clear, calibrated role capacity, complete dungeon/raid support or performance acceptance.
 
+## Five level 80 actors
+
+Use a fresh actor database for each run. These modes are mutually exclusive.
+
+* `--fresh-actor-databases --controller-rdf-entry normal` or `heroic` exercises the owned
+  five-bot controller. The fixture supplies the candidates and readiness assessments.
+  The native queue chooses a destination from category 261 or 262. The test checks the
+  actual dungeon ID against all five lock lists, then checks group identity, map,
+  nonzero instance, difficulty and each member's live state. Combat is outside this test.
+* `--fresh-actor-databases --mixed-heroic-party` uses five independent heroic requests.
+  During the synchronous handler sequence the priest has no AI and a simulated client
+  session. The fixture answers the healer's actual outbound proposal. The four bots
+  use their join and acceptance actions. The test checks the resulting group roles,
+  common destination, five arrivals, five returns, AI restoration and logout.
+  No external client connects. The two-actor demand test below only checks queue input.
+
 ## Mixed heroic queue input
 
 Use `--fresh-actor-databases --mixed-heroic-demand` with the standard prepared fixture and
