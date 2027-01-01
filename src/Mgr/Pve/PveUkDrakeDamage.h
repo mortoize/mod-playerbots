@@ -217,6 +217,22 @@ inline std::optional<std::array<float, 3>> PveUkDrakeSpreadSlot(std::array<float
                       (source[1] + rear[1]) * 0.5f + (along * dy + lateral * dx) / distance, rear[2]};
 }
 
+// Keep the healer within reach of the retreat and the mages within
+// reach of the incoming drake, away from the adjacent 125950 pack.
+inline std::optional<std::array<float, 3>> PveUkSecondDrakeSlot(std::array<float, 3> const& source,
+                                                               std::array<float, 3> const& rear, float reach,
+                                                               unsigned slot)
+{
+    auto point = PveUkDrakeSpreadSlot(source, rear, reach, slot, -1, 4);
+    if (!point)
+        return std::nullopt;
+    float dx = source[0] - rear[0], dy = source[1] - rear[1];
+    float scale = (slot ? -6.5f : -4.0f) / std::hypot(dx, dy);
+    (*point)[0] += scale * dx;
+    (*point)[1] += scale * dy;
+    return point;
+}
+
 // Conditional stress estimate using the native stage maxima. Include a second
 // copy of physical and spell hits for crits. No dodge, block or dispel credit.
 inline std::optional<double> PveUkDrakeIncoming(PveUkDrakeStage const& stage)
@@ -422,9 +438,20 @@ std::optional<PveUkFocusExposure> ObservePveUkFocusExposure(Creature& first, Cre
 // NativeUkNormalDrakeFivePlayerSpreadAfterReturnTimingOnly, World56/63/85.
 // These are noncombat staging hints only. Choose the closest measured
 // origin, then project its sample onto current terrain. Never snap a bot.
-inline std::optional<std::array<float, 3>> PveUkTankStageTarget(std::array<float, 3> const& start)
+inline std::optional<std::array<float, 3>> PveUkTankStageTarget(std::array<float, 3> const& start,
+                                                                 std::uint32_t spawn = 125953)
 {
     using Point = std::array<float, 3>;
+    if (spawn == 125949)
+    {
+        // World120. Fresh floor, path, clearance and party checks still gate every move.
+        constexpr Point origin{342.189f, 166.336f, 30.78f};
+        if (std::hypot(start[0] - origin[0], start[1] - origin[1], start[2] - origin[2]) < 1.5f)
+            return Point{origin[0] - 6.0f, origin[1] - 4.0f, origin[2]};
+        return std::nullopt;
+    }
+    if (spawn != 125953)
+        return std::nullopt;
     constexpr std::array origins{Point{359.703f, 127.234f, 30.7468f}, Point{361.445f, 123.115f, 30.7467f},
                                  Point{361.669f, 122.586f, 30.7467f}};
     // Keep the measured float additions, including rounding at y=128.
@@ -444,9 +471,9 @@ inline std::optional<std::array<float, 3>> PveUkTankStageTarget(std::array<float
     return result;
 }
 
-inline bool PveUkTankStagePath(PveGroundPathObservation const& path, float speed)
+inline bool PveUkTankStagePath(PveGroundPathObservation const& path, float speed, std::uint32_t spawn = 125953)
 {
-    auto hint = PveUkTankStageTarget(path.Start);
+    auto hint = PveUkTankStageTarget(path.Start, spawn);
     if (!hint || path.Map != 574 || !path.Instance || !path.Actor || !path.Phase || path.Points.size() < 2 ||
         path.Points.size() > 32 || path.Length > 16 || !PveUkSpreadLegFits(path.Length, speed))
         return false;
@@ -733,6 +760,10 @@ struct PveUkDrakePull
     std::string_view Admission = "not-assessed";
     std::string_view Reason = "source";
 };
+
+// Observation only. Check the original isolated lower drake's incoming lane, never issue a movement.
+std::optional<PveGroundPathObservation> ObserveUkDrakeLane(Player& tank, Creature& drake,
+                                                          PveGroundPathDiagnostic& diagnostic);
 
 // Exact empty native vehicle kit only. Never treats a passenger or the special upper drake as trash.
 bool IsPveUkIdleHallSource(Player& observer, Creature& enemy);

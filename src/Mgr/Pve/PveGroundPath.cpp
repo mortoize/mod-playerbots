@@ -10,6 +10,7 @@
 #include <cmath>
 #include <set>
 
+#include "Creature.h"
 #include "DBCEnums.h"
 #include "DBCStores.h"
 #include "DBCStructure.h"
@@ -45,7 +46,8 @@ std::optional<PveGroundPathObservation> ObserveGroundPathVariant(Player& player,
                                                                  bool corpseReturn,
                                                                  PveGroundPathDiagnostic* diagnostic = nullptr,
                                                                  bool raidApproach = false, bool useCorners = false,
-                                                                 std::array<float, 3> const* projection = nullptr)
+                                                                 std::array<float, 3> const* projection = nullptr,
+                                                                 Creature* incoming = nullptr)
 {
     if (diagnostic)
     {
@@ -58,6 +60,7 @@ std::optional<PveGroundPathObservation> ObserveGroundPathVariant(Player& player,
             diagnostic->Reason = reason;
         return std::optional<PveGroundPathObservation>{};
     };
+    auto const collisionHeight = incoming ? incoming->GetCollisionHeight() : player.GetCollisionHeight();
     auto* map = player.GetMap();
     if (!map || !player.IsInWorld() || player.IsDuringRemoveFromWorld() || player.IsBeingTeleported() ||
         player.GetTransport() || player.GetVehicle() || player.IsInFlight() || player.IsFlying() ||
@@ -104,7 +107,7 @@ std::optional<PveGroundPathObservation> ObserveGroundPathVariant(Player& player,
         !map->GetMapCollisionData().GetMMapData().GetNavMesh() ||
         !map->GetMapCollisionData().GetMMapData().GetNavMeshQuery())
         return fail("ground-native-datasets");
-    PathGenerator path(&player);
+    PathGenerator path(incoming ? static_cast<Unit*>(incoming) : static_cast<Unit*>(&player));
     // Detour smoothing can overshoot a nearby corner and double back on the Onyxia descent.
     // Use native portal corners for short interior legs. Check every yard against the floor and
     // climb predicate as well as each complete segment against collision before spline dispatch.
@@ -183,10 +186,18 @@ std::optional<PveGroundPathObservation> ObserveGroundPathVariant(Player& player,
             {
                 auto floor = map->GetHeight(result.Phase, start[0], start[1], start[2] + 1.0f, true, 3.0f);
                 if (!std::isfinite(floor) || std::abs(floor - current[2]) > 0.05f ||
-                    !map->isInLineOfSight(start[0], start[1], start[2] + player.GetCollisionHeight(), current[0],
+                    !map->isInLineOfSight(start[0], start[1], start[2] + collisionHeight, current[0],
                                           current[1], current[2] + 0.1f, result.Phase, LINEOFSIGHT_ALL_CHECKS,
                                           VMAP::ModelIgnoreFlags::Nothing))
                     return fail("ground-start-floor");
+            }
+            else if (incoming)
+            {
+                // MoveSplineInit replaces the projected point. Prove the real start is on the
+                // same floor and validate the resulting first segment at one-yard intervals.
+                auto floor = map->GetHeight(result.Phase, start[0], start[1], start[2] + 1.0f, true, 3.0f);
+                if (offset > 0.01f || rise > 1.5f || !std::isfinite(floor) || std::abs(floor - start[2]) > 0.25f)
+                    return fail("drake-start-floor");
             }
             else if (rise > 0.5f || offset > 0.5f)
                 return fail("ground-start-projection");
@@ -200,7 +211,7 @@ std::optional<PveGroundPathObservation> ObserveGroundPathVariant(Player& player,
                                   (start[2] + current[2]) * 0.5f};
                 if (!ground(middle, "ground-start-midpoint"))
                     return std::nullopt;
-                for (auto height : {0.25f, player.GetCollisionHeight()})
+                for (auto height : {0.25f, collisionHeight})
                     if (!map->isInLineOfSight(start[0], start[1], start[2] + height, current[0], current[1],
                                               current[2] + height, result.Phase, LINEOFSIGHT_ALL_CHECKS,
                                               VMAP::ModelIgnoreFlags::Nothing))
@@ -214,7 +225,7 @@ std::optional<PveGroundPathObservation> ObserveGroundPathVariant(Player& player,
         if (!std::isfinite(segmentLength) || result.Length + segmentLength > maximumLength)
             return fail("ground-length");
         if (current != previous &&
-            ((corners && segmentLength > 1.0f) ||
+            (((corners || incoming) && segmentLength > 1.0f) ||
              !path.IsWalkableClimb(previous[0], previous[1], previous[2], current[0], current[1], current[2])))
         {
             // PathGenerator documents this predicate for short distances. A smoothed native
@@ -243,8 +254,8 @@ std::optional<PveGroundPathObservation> ObserveGroundPathVariant(Player& player,
                 from = to;
             }
         }
-        if (!map->isInLineOfSight(previous[0], previous[1], previous[2] + player.GetCollisionHeight(), current[0],
-                                  current[1], current[2] + player.GetCollisionHeight(), result.Phase,
+        if (!map->isInLineOfSight(previous[0], previous[1], previous[2] + collisionHeight, current[0],
+                                  current[1], current[2] + collisionHeight, result.Phase,
                                   LINEOFSIGHT_ALL_CHECKS, VMAP::ModelIgnoreFlags::Nothing))
             return fail("ground-los");
         result.Length += segmentLength;
@@ -296,6 +307,32 @@ std::optional<PveGroundPathObservation> ObservePveGroundPath(Player& player, std
                                                              PveGroundPathDiagnostic* diagnostic)
 {
     return ObserveGroundPath(player, destination, false, diagnostic);
+}
+
+std::optional<PveGroundPathObservation> ObserveUkDrakeLane(Player& tank, Creature& drake,
+                                                          PveGroundPathDiagnostic& diagnostic)
+{
+    if (!tank.IsInWorld() || !drake.IsInWorld() || !tank.IsInMap(&drake) || !tank.InSamePhase(&drake) ||
+        tank.GetMapId() != 574 || tank.GetMap()->GetDifficulty() != DUNGEON_DIFFICULTY_NORMAL ||
+        drake.GetSpawnId() != 125949 || !IsPveUnriddenUkDrake(drake) || !drake.IsAlive() || !drake.IsStopped() ||
+        drake.IsInCombat() || !tank.IsStopped() || tank.IsInCombat() || tank.GetExactDist(&drake) > 40.0f)
+    {
+        diagnostic.Reason = "drake-lane-source";
+        return std::nullopt;
+    }
+    std::array source{drake.GetPositionX(), drake.GetPositionY(), drake.GetPositionZ()};
+    // World120: both tank paths end 1.347 yd above this spawn. Check the
+    // incoming creature's own chase path, including the link from its real spawn to
+    // the first polygon. This observation is never issued to a player as a spline.
+    std::array here{tank.GetPositionX(), tank.GetPositionY(), tank.GetPositionZ()};
+    auto lane = ObserveGroundPathVariant(tank, here, false, &diagnostic, false, false, &source, &drake);
+    if (!lane)
+        return std::nullopt;
+    // The consumer checks the approach in tank-to-source order.
+    std::reverse(lane->Points.begin(), lane->Points.end());
+    lane->Start = here;
+    lane->Destination = source;
+    return lane;
 }
 
 std::optional<PveGroundPathObservation> ObserveUkReturnProjection(Player& player, std::array<float, 3> const& landing,

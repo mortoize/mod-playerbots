@@ -1,6 +1,14 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2027-01-01 09:40 UTC
+Frissítve 2027-01-01 09:55 UTC
+
+## A második sárkány megközelítése normál Utgarde Keepben
+
+A 130. változat térképi próbáján a 125949-es sárkánynál az útvonalkereső végpontja 1,347 yarddal magasabb volt a tényleges pozíciónál. Az álló ellenfél saját útvonala a tank felé ellenőrizhető. Ezt csak a támadás várható útjának mérésére használjuk. Az eredeti visszavonulás túl közel vitt volna a 125950-es ellenfélhez.
+
+Az első páros legyőzése után, a korábban mért gyülekezési helyről a tank új pozícióba indulhat. A natív próba ellenőrizte a gyógyító és a három mágus útját, rálátását és hatótávját, valamint a következő lépés kiválasztását. A pozíciókat a próba adta meg. A szerverpróba eredményét külön rögzítjük.
+
+Mind a 21 jegyzőkönyv ugyanazt a 2014 C++- és SQL-forrásfájlt igazolja. 1871 különböző C++-teszt 1894 futása és 47 Python-teszt sikerült.
 
 ## Emberi RDF-kérés és tiltólista
 

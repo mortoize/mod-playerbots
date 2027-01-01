@@ -2069,6 +2069,21 @@ TEST(PveDungeonGoalsTest, DrakeTankStagingIsLocalAndNeverChainsThroughArrival)
         EXPECT_FALSE(PveUkTankStagePath(path, 7));
     }
     EXPECT_FALSE(PveUkTankStageTarget({359, 127, 34}));
+    std::array second{342.189f, 166.336f, 30.78f};
+    auto next = PveUkTankStageTarget(second, 125949);
+    ASSERT_TRUE(next);
+    EXPECT_FALSE(PveUkTankStageTarget(*next, 125949));
+    EXPECT_FALSE(PveUkTankStageTarget(second, 125950));
+    EXPECT_FALSE(PveUkTankStageTarget(second));
+    PveGroundPathObservation lane;
+    lane.Start = second;
+    lane.Destination = *next;
+    lane.Points = {second, *next};
+    lane.Length = std::hypot((*next)[0] - second[0], (*next)[1] - second[1]);
+    lane.Map = 574;
+    lane.Actor = lane.Phase = lane.Instance = 1;
+    EXPECT_TRUE(PveUkTankStagePath(lane, 7, 125949));
+    EXPECT_FALSE(PveUkTankStagePath(lane, 7, 125953));
     EXPECT_FALSE(PveUkTankStageTarget({339, 110, 30.74f}));
 }
 

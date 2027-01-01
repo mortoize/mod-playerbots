@@ -8855,7 +8855,7 @@ protected:
         // Original second drake and the observed tank position after the first pair in World120.
         // Query the actual VMAP and MMAP. The fixture does not establish full-world clearance.
         {
-            Point const tank{342.189f, 166.336f, 30.78f};
+            Point tank{342.189f, 166.336f, 30.78f};
             Point const next{unrelated->GetPositionX(), unrelated->GetPositionY(), unrelated->GetPositionZ()};
             auto rear = PveUkDrakeRearPoint(tank, next, 2);
             ASSERT_TRUE(rear);
@@ -8866,9 +8866,143 @@ protected:
             RecordProperty(key + "_second_los", int(_player->IsWithinLOSInMap(unrelated)));
             RecordProperty(key + "_second_approach", in ? std::to_string(in->Length) : std::string(approach.Reason));
             RecordProperty(key + "_second_rear", out ? std::to_string(out->Length) : std::string(retreat.Reason));
+            PveGroundPathDiagnostic retry;
+            auto corridor = ObserveUkDrakeLane(*_player, *unrelated, retry);
+            RecordProperty(key + "_second_native_offset", std::to_string(distance(approach.Point, next)));
+            RecordProperty(key + "_second_retry", std::string(retry.Reason));
+            RecordProperty(key + "_second_retry_offset", std::to_string(distance(retry.NativeStart, next)));
+            RecordProperty(key + "_second_projection", std::to_string(retry.NativeStart[0]) + "," +
+                           std::to_string(retry.NativeStart[1]) + "," + std::to_string(retry.NativeStart[2]));
+            RecordProperty(key + "_second_observed", std::to_string(retry.Point[0]) + "," +
+                           std::to_string(retry.Point[1]) + "," + std::to_string(retry.Point[2]));
+            RecordProperty(key + "_second_floor", std::to_string(_map->GetHeight(1, next[0], next[1], next[2] + 1, true, 3)));
+            EXPECT_TRUE(corridor) << retry.Reason << " offset=" << distance(retry.NativeStart, next)
+                                  << " smooth=" << distance(approach.Point, next);
+            if (corridor)
+            {
+                EXPECT_LE(distance(corridor->Points.back(), next), 1.0f);
+                EXPECT_LE(corridor->Length, 40.0f);
+                EXPECT_EQ(corridor->Start, tank);
+                EXPECT_EQ(corridor->Destination, next);
+            }
+            if (corridor && out && key == "spread85")
+            {
+                auto obstacle = [&](Player& member, PveGroundPathObservation const& path, bool support)
+                {
+                    for (auto const& mob : scene.Creatures)
+                    {
+                        auto spawn = mob->GetSpawnId();
+                        // Exclude the dead pair from World120. Only the tank evaluates the intended combat lane.
+                        if (spawn == 125953 || spawn == 1971381 || (!support && spawn == 125949) || !mob->IsAlive() ||
+                            !mob->InSamePhase(&member) || (!mob->IsHostileTo(&member) && !member.IsHostileTo(mob.get())))
+                            continue;
+                        float margin = std::max(mob->GetAggroRange(&member), mob->GetAttackDistance(&member)) +
+                                       member.GetCombatReach() + mob->GetCombatReach() + 2.0f;
+                        if (!support || !IsPveUkIdleHallSource(member, *mob))
+                            margin += mob->GetSpeed(MOVE_RUN);
+                        if (distanceTo({mob->GetPositionX(), mob->GetPositionY(), mob->GetPositionZ()}, path) <= margin)
+                            return static_cast<unsigned>(spawn);
+                    }
+                    return 0u;
+                };
+                RecordProperty("second_incoming_obstacle", int(obstacle(*_player, *corridor, false)));
+                RecordProperty("second_rear_obstacle", int(obstacle(*_player, *out, false)));
+                std::array<Point, 5> after{tank, tank, tank, {342.247f, 166.067f, 30.7796f}, tank};
+                float width = 0;
+                for (unsigned i = 1; i < 5; ++i)
+                {
+                    _supportPlayers[i]->Relocate(after[i][0], after[i][1], after[i][2], 0);
+                    width = std::max(width, _supportPlayers[i]->GetCombatReach() + unrelated->GetCombatReach());
+                }
+                auto inspect = [&]() -> std::string
+                {
+                    _player->Relocate(after[0][0], after[0][1], after[0][2], 0);
+                    auto candidate = PveUkTankStageTarget(after[0], 125949);
+                    if (!candidate)
+                        return "origin";
+                    auto floor = ObserveUkSpreadFloor(*_player, *candidate);
+                    if (!floor)
+                        return "floor";
+                    tank = *floor;
+                    auto move = ObservePveGroundPath(*_player, tank);
+                    if (!move || !PveUkTankStagePath(*move, _player->GetSpeed(MOVE_RUN), 125949) || distance(move->Points.back(), tank) > 0.5f ||
+                        !PveUkSpreadLegFits(move->Length, _player->GetSpeed(MOVE_RUN)))
+                        return "move";
+                    if (auto hit = obstacle(*_player, *move, true))
+                        return "approach-" + std::to_string(hit);
+                    _player->Relocate(tank[0], tank[1], tank[2], 0);
+                    if (!_player->IsWithinLOSInMap(unrelated) || !_player->IsWithinCombatRange(unrelated, 29.5f))
+                        return "throw";
+                    rear = PveUkDrakeRearPoint(tank, next, 2);
+                    if (!rear)
+                        return "rear";
+                    out = ObservePveGroundPath(*_player, *rear, &retreat);
+                    if (!out)
+                        return "rear-" + std::string(retreat.Reason);
+                    if (auto hit = obstacle(*_player, *out, false))
+                        return "rear-" + std::to_string(hit);
+                    corridor = ObserveUkDrakeLane(*_player, *unrelated, retry);
+                    if (!corridor || obstacle(*_player, *corridor, false))
+                        return "incoming";
+                    PveGroundPathObservation line;
+                    line.Start = next;
+                    line.Points = {next, *rear};
+                    auto straight = [&](Point const& q)
+                    { return std::abs(q[2] - tank[2]) <= 1 && distanceTo(q, line) <= 1; };
+                    if (!std::all_of(out->Points.begin(), out->Points.end(), straight) ||
+                        !std::all_of(corridor->Points.begin(), corridor->Points.end(), straight))
+                        return "bend";
+                    std::array<PveUkSpreadLegs, 5> plans{};
+                    for (unsigned slot = 0; slot < 4; ++slot)
+                    {
+                        auto& member = *_supportPlayers[slot + 1];
+                        auto dest = PveUkSecondDrakeSlot(next, *rear, width, slot);
+                        if (dest)
+                            dest = ObserveUkSpreadFloor(member, *dest);
+                        if (!dest || !PveUkDrakeSupportOutside(next, *rear, *dest, width))
+                            return "exposure";
+                        bool healer = slot == 0;
+                        Unit& unit = healer ? static_cast<Unit&>(*_player) : static_cast<Unit&>(*unrelated);
+                        auto range = ObserveSupportSpellMaximumRange(member, unit, healer ? *heal : *bolt);
+                        bool behind = false;
+                        auto covers = [&](Point const& pos)
+                        {
+                            float gap = distance(*dest, pos);
+                            if (!los(member, *dest, unit, pos))
+                                behind = true;
+                            return range && (healer ? gap <= *range - 0.5f
+                                                   : PveUkBoltRange(gap, *range, member.GetCombatReach(),
+                                                                    unit.GetCombatReach())) &&
+                                   los(member, *dest, unit, pos);
+                        };
+                        if (!PveUkDrakeCoversLane(healer, tank, *rear, out->Points, next, corridor->Points, covers))
+                            return healer ? behind ? "heal-los" : "heal-range" : behind ? "bolt-los" : "bolt-range";
+                        PveGroundPathDiagnostic details;
+                        auto path = ObservePveGroundPath(member, *dest, &details);
+                        if (!path)
+                            return std::string(details.Reason);
+                        if (auto id = obstacle(member, *path, true))
+                            return std::to_string(id);
+                        auto legs = ObserveUkSpreadLegs(member, *unrelated, *rear, std::move(*path));
+                        if (!legs || legs->Prefix)
+                            return "long";
+                        plans[slot + 1] = std::move(*legs);
+                    }
+                    auto positions = after;
+                    positions[0] = tank;
+                    auto visible = [&](std::size_t j, Point const& a, std::size_t i, Point const& b)
+                    { return los(*_supportPlayers[j], a, *_supportPlayers[i], b); };
+                    return PveUkSpreadNext(plans, positions, visible) ? "covered" : "cohesion";
+                };
+                EXPECT_EQ(inspect(), "covered");
+                for (unsigned i = 1; i < 5; ++i)
+                    _supportPlayers[i]->Relocate(initial[i][0], initial[i][1], initial[i][2], 0);
+            }
+            EXPECT_FALSE(ObserveUkDrakeLane(*_player, drake, retry));
+            EXPECT_EQ(_player->GetExactDist(tank[0], tank[1], tank[2]), 0.0f);
             _player->Relocate(savedLaunch);
         }
-        EXPECT_FALSE(IsPveUkIdleHallSource(*_player, *unrelated));
+        EXPECT_TRUE(IsPveUkIdleHallSource(*_player, *unrelated));
         EXPECT_TRUE(IsPveUkIdleHallSource(*_player, *adjacentDrake));
         EXPECT_TRUE(IsPveUkIdleHallSource(*_player, *adjacentHandler));
         for (auto* npc : {flank, &drake, &handler, adjacentDrake, adjacentHandler})

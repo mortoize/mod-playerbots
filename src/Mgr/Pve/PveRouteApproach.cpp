@@ -1507,6 +1507,8 @@ std::optional<PveUkDrakePull> ObserveDrakePull(Map& map, PveStagedRunFrame const
     PveRouteApproachDiagnostic clearance;
     path = ObservePveGroundPath(tank, {primary->GetPositionX(), primary->GetPositionY(), primary->GetPositionZ()},
                                 &ground);
+    if (!path && ground.Reason == "ground-endpoint" && targets.size() == 1 && primary->GetSpawnId() == 125949)
+        path = ObserveUkDrakeLane(tank, *primary, ground);
     std::optional<std::string_view> rejected;
     if (!path)
         rejected = ground.Reason;
@@ -1606,6 +1608,7 @@ std::optional<PveUkDrakeSpread> ObserveDrakeSpread(Map& map, PveStagedRunFrame c
         if (player != &tank)
             reach = std::max(reach, player->GetCombatReach() + target.GetCombatReach() +
                                         ((pull.Wall.Rear || probe.Required) ? PveUkDrakeWall::Lateral : 0.0f));
+    bool const second = !partner && target.GetSpawnId() == 125949;
     auto plan = [&](int side, unsigned layout) -> std::optional<PveUkDrakeSpread>
     {
         if (party.size() != 5 || frame.Members.size() != 5)
@@ -1628,7 +1631,8 @@ std::optional<PveUkDrakeSpread> ObserveDrakeSpread(Map& map, PveStagedRunFrame c
                 return std::nullopt;
             assignedHealer |= healing;
             unsigned position = healing ? 0 : ++damage;
-            auto point = PveUkDrakeSpreadSlot(source, rear, reach, layout ? position : slot, side, layout);
+            auto point = second ? PveUkSecondDrakeSlot(source, rear, reach, position)
+                                : PveUkDrakeSpreadSlot(source, rear, reach, layout ? position : slot, side, layout);
             if (point && layout >= 4)
                 point = ObserveUkSpreadFloor(player, *point);
             ++slot;
@@ -1749,6 +1753,8 @@ std::optional<PveUkDrakeSpread> ObserveDrakeSpread(Map& map, PveStagedRunFrame c
         }
         return first;
     };
+    if (second)
+        return plan(-1, 4);
     for (unsigned layout = 0; layout < PveUkDrakeLayouts; ++layout)
         for (int side : {1, -1})
         {
@@ -2629,31 +2635,38 @@ std::optional<PveUkDrakeSpread> ObserveDrakeTankStage(Map& map, PveStagedRunFram
                                                       PveUkDrakeSpread const* moving)
 {
     auto const& report = *capture.Report;
-    if (frame.Difficulty != DUNGEON_DIFFICULTY_NORMAL || contact.Blockers.size() != 2 || drake.GetSpawnId() != 125953 ||
+    bool const single = drake.GetSpawnId() == 125949 && contact.Blockers.size() == 1 &&
+                        contact.Blockers.front() == drake.GetGUID().GetRawValue() && FirstDrakePairDown(map, tank);
+    if (frame.Difficulty != DUNGEON_DIFFICULTY_NORMAL ||
+        (!single && (contact.Blockers.size() != 2 || drake.GetSpawnId() != 125953)) ||
         drake.GetEntry() != 24083 || tank.getClass() != CLASS_WARRIOR || report.Cohesion != Readiness::Ready ||
         !contact.RosterAuthority || !contact.RosterAuthority->load(std::memory_order_acquire) ||
         (!moving && !tank.IsStopped()))
         return std::nullopt;
     std::array here{tank.GetPositionX(), tank.GetPositionY(), tank.GetPositionZ()};
-    auto hint = PveUkTankStageTarget(moving ? moving->Tank : here);
+    auto hint = PveUkTankStageTarget(moving ? moving->Tank : here, drake.GetSpawnId());
     if (!hint)
         return std::nullopt;
-    auto* helper = MixedDrakeHelper(map, tank, contact, scene, report.OpeningPackSource->Phase);
-    if (!helper || helper->GetEntry() != 24082 || helper->GetSpawnId() != 1971381 ||
-        !IsPveUkIdleHallSource(tank, drake) || !IsPveUkIdleHallSource(tank, *helper))
+    auto* helper = single ? nullptr : MixedDrakeHelper(map, tank, contact, scene, report.OpeningPackSource->Phase);
+    if (!IsPveUkIdleHallSource(tank, drake) ||
+        (!single && (!helper || helper->GetEntry() != 24082 || helper->GetSpawnId() != 1971381 ||
+                     !IsPveUkIdleHallSource(tank, *helper))))
         return std::nullopt;
+    auto const helperGuid = helper ? helper->GetGUID().GetRawValue() : 0;
     auto dest = ObserveUkSpreadFloor(tank, *hint);
     if (!dest)
         return std::nullopt;
     std::array source{drake.GetPositionX(), drake.GetPositionY(), drake.GetPositionZ()};
-    std::array handler{helper->GetPositionX(), helper->GetPositionY(), helper->GetPositionZ()};
+    std::array<float, 3> handler{};
+    if (helper)
+        handler = {helper->GetPositionX(), helper->GetPositionY(), helper->GetPositionZ()};
     if (moving && (moving->Blocker != contact.Blocker || moving->Move.Actor != contact.Tank ||
-                   moving->Helper != helper->GetGUID().GetRawValue() || moving->HandlerPosition != handler ||
+                   moving->Helper != helperGuid || moving->HandlerPosition != handler ||
                    moving->Source != source || moving->Move.Path.Start != moving->Tank ||
                    moving->Move.Path.Destination != *dest || DistanceToPath(here, moving->Move.Path) > 1.0))
         return std::nullopt;
     auto path = moving ? std::optional{moving->Move.Path} : ObservePveGroundPath(tank, *dest);
-    if (!path || !PveUkTankStagePath(*path, tank.GetSpeed(MOVE_RUN)) || path->Actor != contact.Tank.Guid ||
+    if (!path || !PveUkTankStagePath(*path, tank.GetSpeed(MOVE_RUN), drake.GetSpawnId()) || path->Actor != contact.Tank.Guid ||
         path->Instance != frame.Instance || path->Phase != tank.GetPhaseMask() ||
         !std::all_of(path->Points.begin(), path->Points.end(), UkFirstFloorPoint) ||
         !ClearDrakeStaging(tank, *path, frame.Group))
@@ -2678,7 +2691,7 @@ std::optional<PveUkDrakeSpread> ObserveDrakeTankStage(Map& map, PveStagedRunFram
         return inRange(*dest) && inRange(path->Points.back()) &&
                std::all_of(path->Points.begin(), path->Points.end(), [&](auto const& p) { return sight(unit, p); });
     };
-    if (!works(drake, PveHeroicThrow) || !works(*helper, 355))
+    if (!works(drake, PveHeroicThrow) || (helper && !works(*helper, 355)))
         return std::nullopt;
     unsigned healers = 0, damage = 0;
     for (std::size_t i = 0; i < party.size(); ++i)
@@ -2692,7 +2705,7 @@ std::optional<PveUkDrakeSpread> ObserveDrakeTankStage(Map& map, PveStagedRunFram
             !ForgeMemberReady(player, member, report.Members[i], capture.Members[i]) || !player.GetMaxHealth() ||
             std::uint64_t{player.GetHealth()} * 100 <
                 std::uint64_t{player.GetMaxHealth()} * (member.Role == Role::Damage ? 80 : 90) ||
-            drake.CanStartAttack(&player) || helper->CanStartAttack(&player))
+            drake.CanStartAttack(&player) || (helper && helper->CanStartAttack(&player)))
             return std::nullopt;
         if (&player == &tank)
             continue;
@@ -2715,7 +2728,7 @@ std::optional<PveUkDrakeSpread> ObserveDrakeTankStage(Map& map, PveStagedRunFram
         !contact.RosterAuthority->load(std::memory_order_acquire))
         return std::nullopt;
     return PveUkDrakeSpread{
-        contact.Blocker, source, path->Start, {contact.Tank, std::move(*path)}, helper->GetGUID().GetRawValue(),
+        contact.Blocker, source, path->Start, {contact.Tank, std::move(*path)}, helperGuid,
         handler};
 }
 
@@ -4340,7 +4353,9 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
         // The ordinary route advances with the tank. During this noncombat
         // move recheck the original blocked corridor, not an unrelated next step.
         PveRouteApproachDiagnostic stop;
-        if (!capture || routeGoal != 1 || repair || !PveUkTankStagePath(moving->Move.Path, tank->GetSpeed(MOVE_RUN)) ||
+        auto* blocker = map.GetCreature(ObjectGuid(moving->Blocker));
+        if (!capture || routeGoal != 1 || repair || !blocker ||
+            !PveUkTankStagePath(moving->Move.Path, tank->GetSpeed(MOVE_RUN), blocker->GetSpawnId()) ||
             Clear(*tank, moving->Move.Path, frame.Group, &stop) || stop.Blocker != moving->Blocker ||
             stop.Reason != "native-aggro-clearance")
             return fail("drake-tank-stage-changed");

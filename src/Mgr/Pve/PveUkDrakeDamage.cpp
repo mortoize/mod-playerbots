@@ -255,14 +255,15 @@ bool IsPveUkDrakeDamageSource(Creature const& source, std::uint32_t phase)
                                             !source.GetVehicleKit() && source.GetAIName() == "SmartAI");
 }
 
-// The five original spawns below all have zero wander and an
+// The six original spawns below all have zero wander and an
 // idle generator. This accounts only for independent out-of-combat movement.
 // The full aggro radius, both reaches and the two-yard buffer still apply.
 bool IsPveUkIdleHallSource(Player& observer, Creature& enemy)
 {
     auto spawn = enemy.GetSpawnId();
     auto const* data = enemy.GetCreatureData();
-    if ((spawn != 125950 && spawn != 125951 && spawn != 125953 && spawn != 1971381 && spawn != 1971382) ||
+    if ((spawn != 125949 && spawn != 125950 && spawn != 125951 && spawn != 125953 && spawn != 1971381 &&
+         spawn != 1971382) ||
         !observer.IsInWorld() || observer.IsInCombat() || observer.FindMap() != enemy.FindMap() ||
         !observer.IsAlive() || !IsPveUkDrakeDamageSource(enemy, observer.GetPhaseMask()) || !data ||
         data->movementType != IDLE_MOTION_TYPE || data->wander_distance != 0 ||

@@ -9472,6 +9472,25 @@
         "tests/PveNativeLfgDatabaseTest.cpp"
       ],
       "behavior": "Mirror the cross-entry ignore rejection in CheckCompatibility before committing a bot to the queue. Validate both current social owners and allow an independent compatible request."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Utgarde Keep normal second drake chase and formation",
+      "paths": [
+        "src/server/game/Movement/MovementGenerators/PathGenerator.cpp",
+        "src/server/game/Movement/Spline/MoveSplineInit.cpp",
+        "src/server/scripts/Northrend/UtgardeKeep/UtgardeKeep/utgarde_keep.cpp",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveGroundPath.cpp",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveUkDrakeDamage.h",
+        "src/Mgr/Pve/PveUkDrakeDamage.cpp"
+      ],
+      "behavior": "After the first pair in World120, a player path to spawn 125949 ended above its actual position. Use the stationary creature as the native path source for incoming-lane measurement only. Stage from the observed regroup point and project the healer and ranged slots with native terrain, range and clearance checks."
     }
   ],
   "external_modules_added": [],

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2027-01-01T09:40:43.124284+00:00",
+  "at": "2027-01-01T09:55:01.996482+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "uk_raid_and_externals_log124",
+  "latest_verified_checkpoint": "uk_raid_and_externals_log130",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -67201,5 +67201,304 @@
       "tests/PveNativeLfgDatabaseTest.cpp"
     ],
     "limits": "Focused native random queue checks on a working tree with additional UK observations. No autonomous dungeon completion."
+  },
+  "uk_raid_and_externals_log130": {
+    "at": "2027-01-01T09:55:01.996482+00:00",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20270101T094514593708/validation/receipt.json",
+        "receipt_sha256": "36289543aa7cf1c560a87850ecf234906e0f839a14b9448885e5a0a6afa4dde1",
+        "tests": {
+          "tests": 1608,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "31.02s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "hero99",
+        "receipt": "source-native-encounter-debug-20270101T095352651941/validation/receipt.json",
+        "receipt_sha256": "9934db3f8d9623a0c53e78a240ff2d1305e90114e353a84ca66f0344a3a6295b",
+        "tests": {
+          "tests": 14,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.733s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "hor_next",
+        "receipt": "source-native-encounter-debug-20270101T094957754681/validation/receipt.json",
+        "receipt_sha256": "1add80602be3a68a2e733bac4d55f5d9fda73e0f1fc80971ea97c613ef374e78",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.471s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "lfg18",
+        "receipt": "source-native-encounter-debug-20270101T094841663175/validation/receipt.json",
+        "receipt_sha256": "3ceee43b03943e6446ac55b1e8d329117f73bab32cdafce4f4f325d674e9c19d",
+        "tests": {
+          "tests": 20,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "7.506s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "mimiron_loot_next",
+        "receipt": "source-native-encounter-debug-20270101T095300199940/validation/receipt.json",
+        "receipt_sha256": "8e83e4be5194fe6fcbc9d72643622f01a0cd723054effbc404465b0c2e648a8e",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.481s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "mimiron_next",
+        "receipt": "source-native-encounter-debug-20270101T095258412381/validation/receipt.json",
+        "receipt_sha256": "6adb76213b17327525c35f3d613fa2001e7f2e07e0c61f6d334655850e0eaef9",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.486s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "nexus_cold_next",
+        "receipt": "source-native-encounter-debug-20270101T095352626008/validation/receipt.json",
+        "receipt_sha256": "c2f1cef7e8db699adbba479a9fef1b176e4bf250563807861b225348e4299696",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.805s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "nexus_ghost110",
+        "receipt": "source-native-encounter-debug-20270101T094842908803/validation/receipt.json",
+        "receipt_sha256": "49e2fb2f6e08a6257ba6e09da22d32b9a97e4957464ab08a70b2634ca9e04271",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.967s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "nexus_next",
+        "receipt": "source-native-encounter-debug-20270101T095415769680/validation/receipt.json",
+        "receipt_sha256": "174cbde436e280acf06c7ba2b961c5fafd0c4c17a5a606dbed10e86e488b625b",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.519s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "nexus_route_next",
+        "receipt": "source-native-encounter-debug-20270101T095333958825/validation/receipt.json",
+        "receipt_sha256": "a55462c5fd9655740717471b220517151959b5da9c31b9c50cdd1f3c066b7d1d",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.63s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "onyxia25",
+        "receipt": "source-native-encounter-debug-20270101T094947212915/validation/receipt.json",
+        "receipt_sha256": "199e13c299c3b9729e922259d6a42d07aac2d4ce858c7c0bfe400029c3fe018d",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.554s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "onyxia_independent",
+        "receipt": "source-native-encounter-debug-20270101T094912212674/validation/receipt.json",
+        "receipt_sha256": "3fb5fef8b3c8f028e1f9f14d54d39303a142dcf422b1217aef5e513e96f4f27e",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.561s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "onyxia_raid_armored",
+        "receipt": "source-native-encounter-debug-20270101T095241865110/validation/receipt.json",
+        "receipt_sha256": "9bf87563584f85007ffeabacd804bf11c23502cc39415920532eaf567ad73955",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.185s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "onyxia_raid_budgeted",
+        "receipt": "source-native-encounter-debug-20270101T095152726283/validation/receipt.json",
+        "receipt_sha256": "ce09a1bba8724d24f031b46422ba315d27395289c33547385e1942b0f72fa437",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "7.606s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "onyxia_raid_healing",
+        "receipt": "source-native-encounter-debug-20270101T095138875533/validation/receipt.json",
+        "receipt_sha256": "64df4906d8d4f9922b84d7e5d09c4a6f66f7fae753af342835ae0d1b186025b7",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "14.763s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "onyxia_raid_rotation",
+        "receipt": "source-native-encounter-debug-20270101T095152239815/validation/receipt.json",
+        "receipt_sha256": "c242d337aa7184d12a89c3a0f4dec3f5daa66f8ae0a76f8506546707198d302a",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "7.603s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "onyxia_throw",
+        "receipt": "source-native-encounter-debug-20270101T095059170694/validation/receipt.json",
+        "receipt_sha256": "2b092b9f4a70f6424450f06e94e95b515410fcba15b1dbbdd6b722a57c938990",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.656s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "repo_raid73",
+        "receipt": "source-pve-repository-raid-20270101T094903341629/validation/receipt.json",
+        "receipt_sha256": "d4a9251d3c86279826b521b6847a8722d0795b58ea1db6a07cbb29d60b314025",
+        "tests": {
+          "tests": 100,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "9.231s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "tocr_next",
+        "receipt": "source-native-encounter-debug-20270101T095052395375/validation/receipt.json",
+        "receipt_sha256": "e8b3878ba2e9a9767d4046dd39757711140fd245f65ed11e2abf3f88a7586d8d",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.61s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "uk94",
+        "receipt": "source-native-encounter-debug-20270101T094844753448/validation/receipt.json",
+        "receipt_sha256": "ddbe53498c6331cd3fd60717b33e6c18e8947a2dcc301b560b0b31c6e77b2231",
+        "tests": {
+          "tests": 103,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "138.567s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      },
+      {
+        "kind": "uk98_quick",
+        "receipt": "source-native-encounter-debug-20270101T095444995458/validation/receipt.json",
+        "receipt_sha256": "d9565009fe62d77625f6385270d11cba616cb7e87e4fe9dfe64ee443bdd21cd2",
+        "tests": {
+          "tests": 17,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.894s"
+        },
+        "binary_sha256": "fb7aea4cc266ceb2c77ab7d9dbf002e1c969e4c733c114e304239357b49b4860"
+      }
+    ],
+    "source_files": 2014,
+    "distinct_cpp_tests": 1871,
+    "python_tests": 47,
+    "scope": "Normal Utgarde Keep, isolated second drake. Native chase projection, tank staging, healer and frost mage coverage, adjacent pack clearance and next movement selection.",
+    "second_drake": {
+      "spread85_second_los": "1",
+      "spread85_second_approach": "ground-endpoint",
+      "spread85_second_rear": "32.000038",
+      "spread85_second_native_offset": "1.346529",
+      "spread85_second_retry": "ground-ready",
+      "spread85_second_retry_offset": "1.346529",
+      "spread85_second_projection": "316.362000,170.317993,32.228230",
+      "spread85_second_observed": "342.188995,166.335999,30.780037",
+      "spread85_second_floor": "30.796265",
+      "second_incoming_obstacle": "0",
+      "second_rear_obstacle": "125950"
+    },
+    "limits": [
+      "Measured geometry using supplied World120 regroup coordinates and native map data. No autonomous encounter completion or profile activation."
+    ],
+    "full_feature_complete": false
   }
 }
