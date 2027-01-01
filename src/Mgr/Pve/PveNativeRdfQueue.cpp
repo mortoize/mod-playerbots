@@ -189,9 +189,24 @@ PveRdfNativeResult PveNativeRunBridge::ApplyRdfOperation(PveRunProposal const& p
                                                          PveRdfOperation const& operation, std::uint64_t group,
                                                          PveAuthorityWitness const& run, std::uint64_t now)
 {
-    if (!operation.Id.IsValid() || !operation.PlannedAt || now < operation.PlannedAt ||
-        now - operation.PlannedAt > PveReadinessStore::MaximumAge)
+    if (!operation.Id.IsValid() || !operation.PlannedAt || now < operation.PlannedAt)
         return {};
+    if (now - operation.PlannedAt > PveReadinessStore::MaximumAge)
+    {
+        // The intent write can outlast the readiness snapshot. Re-read all five current
+        // native proposal sources before the first dispatch. Never renew a queue join,
+        // a role response, a replaced generation or a previously answered proposal.
+        if (operation.Kind != PveRdfOperationKind::AnswerProposal || !operation.ProposalSource ||
+            operation.ProposalSource->ReceivedAt > operation.PlannedAt)
+            return {};
+        auto fresh = PlanRdfProposal(proposal, group, operation.CommittedAnswers, now);
+        if (!fresh || fresh->Kind != operation.Kind || fresh->Actor != operation.Actor ||
+            fresh->Role != operation.Role || fresh->ProposalSource != operation.ProposalSource ||
+            fresh->CommittedAnswers != operation.CommittedAnswers)
+            return {};
+        // Preserve the durable operation ID. The normal permit, readiness, ownership,
+        // exact source and acknowledgement checks below are still mandatory.
+    }
     auto permit = ValidateRdf(proposal, group, run, now, operation.Kind != PveRdfOperationKind::JoinQueue);
     if (!permit || !permit->IsValid())
         return {};

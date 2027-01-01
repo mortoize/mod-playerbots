@@ -1,6 +1,14 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2027-01-01 08:23 UTC
+Frissítve 2027-01-01 08:43 UTC
+
+## Késő RDF-válasz, emberi varázslás és a Nexus mozgáspróbája
+
+A 118. változatban a szerver késői RDF-válasz előtt újra lekéri az öt résztvevő állapotát. Csak az eredeti, változatlan és még megválaszolatlan ajánlat folytatható. A vezérlő az eredeti műveletazonosítót használja, és újból ellenőrzi a jogosultságot és az aktuális készenlétet. A belépésre és a szerepválaszra nem terjed ki az újraellenőrzés. A natív próbában az első válasz 1520 ms késést kapott. A módosított csoportverziót és az ismételt választ a szerver elutasította, az öt szabályos választ elfogadta.
+
+Csoportos PvE-harcban a bot vár a Mana Tide, Divine Sacrifice, Misdirection és Tricks of the Trade használatával, ha a közös kiosztás átmenetileg nem elérhető. A natív tesztben az emberi sámán akkor is használhatta a Mana Tide-ot, amikor a karakterhez még tartozott AI, de a megfigyelő még nem indult el. A második sámán a hatótávon kívül lévő gyógyítót látta el.
+
+A Nexus mindkét nehézségén a rendszer már a natív mozgásmotorral futotta végig mind a 22 szakaszt. A teszt minden lépés előtt újra ellenőrizte a teljes szakaszt, majd a szerver által elért pontot legfeljebb 0,1 yard eltéréssel fogadta el. Az induló karaktert és a temetői kezdőpontot a teszt biztosította. A portálátlépést ez a próba nem igazolja.
 
 ## A Nexus külső útja és az első sárkánypáros utáni felzárkózás
 

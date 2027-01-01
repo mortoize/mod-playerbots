@@ -404,10 +404,20 @@ public:
                 result = SPELL_FAILED_NOT_READY;
         }
         else if (strict)
+        {
             if (auto* ai = sPlayerbotsMgr.GetLifecycleAI(caster))
+            {
+                // A client may already control the character while the lifecycle AI still
+                // exists. Mirror SupportEffectObserver::CheckCast for unscoped human casts.
+                auto const& intent = ai->GetSupportState().Intent();
+                if (caster->GetSession() && caster->GetSession()->GetSessionOrigin() == SessionOrigin::HumanClient &&
+                    !intent)
+                    return;
                 if (!SupportExecutionPolicy::AllowSpell(*ai, info->Id, spell->m_targets.GetUnitTarget(),
                                                         spell->m_CastItem))
                     result = SPELL_FAILED_NOT_READY;
+            }
+        }
     }
 
     void OnSpellPrepare(Spell* spell, Unit* caster, SpellInfo const* info) override

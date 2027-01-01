@@ -1160,6 +1160,18 @@ TEST_F(PveNativeLfgDatabaseTest, OwnedNativeProposalOperationsAcknowledgeEachAct
         EXPECT_EQ(operation->Kind, PveRdfOperationKind::AnswerProposal);
         EXPECT_EQ(operation->CommittedAnswers.size(), index);
         operation->Id = Testing::Id(static_cast<std::uint8_t>(181 + index));
+        if (index == 0)
+        {
+            // Simulate a delayed intent commit while the original five offers remain pending.
+            std::this_thread::sleep_for(std::chrono::milliseconds(PveReadinessStore::MaximumAge + 20));
+            for (auto* player : _players)
+                PublishRequestedPveReadiness(player);
+            ASSERT_GT(MonotonicNow() - operation->PlannedAt, PveReadinessStore::MaximumAge);
+            auto replaced = *operation;
+            ++replaced.ProposalSource->RosterRevision;
+            EXPECT_FALSE(_bridge.ApplyRdfOperation(proposal, replaced, group, _authority.Capture(), MonotonicNow())
+                             .Acknowledged);
+        }
         auto malformed = *operation;
         ++malformed.ProposalSource->Generation;
         EXPECT_FALSE(

@@ -6756,7 +6756,7 @@ protected:
         if (nexus)
         {
             // Coldarra GY 1319 and area trigger 4983, paired game_graveyard and areatrigger_teleport.
-            // Survey only. Supply the start and sample each verified endpoint without issuing a spline.
+            // Supply only the graveyard start. This survey does not dispatch the final worldport.
             auto const* grave = sGraveyard->GetGraveyard(1319);
             ASSERT_TRUE(grave);
             ASSERT_EQ(grave->Map, 571u);
@@ -6769,6 +6769,7 @@ protected:
                 fallen->UpdatePositionData();
             };
             sample(grave->x, grave->y, grave->z);
+            fallen->GetMotionMaster()->Initialize();
             unsigned segments = 0;
             float yards = 0;
             while (!IsAtPveCorpseEntrance(*fallen, *portal))
@@ -6808,9 +6809,31 @@ protected:
                 ASSERT_GE(step->Points.size(), 2u);
                 auto const& end = step->Points.back();
                 ASSERT_GT(fallen->GetExactDist(end[0], end[1], end[2]), 0.5f);
+                // Recheck the same corridor used by StartPveGroundMovement, then let
+                // the native movement engine advance the entire leg across grid seams.
+                auto checked = ObservePveCorpseGroundPath(*fallen, step->Destination);
+                ASSERT_TRUE(checked);
+                ASSERT_EQ(checked->Points, step->Points);
+                ::Movement::PointsArray line;
+                for (auto const& point : checked->Points)
+                    line.emplace_back(point[0], point[1], point[2]);
+                ::Movement::MoveSplineInit movement(fallen);
+                movement.MovebyPath(line);
+                movement.SetWalk(false);
+                ASSERT_GT(movement.Launch(), 0);
+                ASSERT_FALSE(fallen->movespline->Finalized());
+                for (unsigned tick = 0; tick < 200 && !fallen->movespline->Finalized(); ++tick)
+                {
+                    GameTime::UpdateGameTimers();
+                    fallen->Unit::Update(25);
+                    ASSERT_TRUE(fallen->HasPlayerFlag(PLAYER_FLAGS_GHOST));
+                    ASSERT_FALSE(fallen->IsBeingTeleported());
+                    ASSERT_TRUE(fallen->HasCorpse());
+                }
+                ASSERT_TRUE(fallen->movespline->Finalized());
+                ASSERT_LE(fallen->GetExactDist(end[0], end[1], end[2]), 0.1f);
                 yards += step->Length;
                 ++segments;
-                sample(end[0], end[1], end[2]);
             }
             ASSERT_GT(segments, 1u);
             RecordProperty("native_nexus_corpse_steps", static_cast<int>(segments));
@@ -18538,6 +18561,11 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHumanDivineSacrificeBlocksOnlyCover
     ASSERT_FALSE(separate->HasAura(64205));
     EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(local, 64205, covered));
     EXPECT_FALSE(local.CastSpell(64205, covered));
+    auto previous = local.GetSupportState().Reservations();
+    local.GetSupportState().Unbind();
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(local, 64205, covered));
+    EXPECT_FALSE(SupportExecutionPolicy::AllowLocationSpell(local, 64205));
+    ASSERT_TRUE(local.GetSupportState().Bind(previous));
     sPlayerbotAIConfig.GroupSupportEnabled = false;
     EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(local, 64205, covered));
     sPlayerbotAIConfig.GroupSupportEnabled = true;
@@ -18698,6 +18726,13 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeHumanTideKeepsItsHealerWhileTheRemo
     ASSERT_TRUE(ledger);
     EXPECT_TRUE(ledger->Snapshot().empty());
     EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 16190, second));
+    ai.GetSupportState().Unbind();
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 16190, second));
+    EXPECT_FALSE(SupportExecutionPolicy::AllowLocationSpell(ai, 16190));
+    sPlayerbotAIConfig.GroupSupportEnabled = false;
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 16190, second));
+    sPlayerbotAIConfig.GroupSupportEnabled = true;
+    ASSERT_TRUE(ai.GetSupportState().Bind(ledger));
 
     second->Relocate(48.0f, 0.0f, 0.0f);
     ASSERT_FALSE(HasExistingManaTide(*human, *second));

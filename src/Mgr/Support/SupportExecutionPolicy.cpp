@@ -225,10 +225,21 @@ bool LostAutomaticCaster(PlayerbotAI& ai, std::uint32_t spell)
         return false;
 
     auto const& state = ai.GetSupportState();
-    if (!state.Reservations() || (state.Intent() && state.Intent()->Origin != ExecutionOrigin::Automatic))
+    if (state.Intent() && state.Intent()->Origin != ExecutionOrigin::Automatic)
         return false;
 
     auto* bot = ai.GetBot();
+    auto const& ledger = state.Reservations();
+    // GroupSupportMgr unbinds a stale roster before its replacement is available.
+    // In grouped PvE combat ordinary class actions cannot spend these cooldowns
+    // without current coordination. An empty but bound ledger remains valid.
+    if ((spell == 16190 || spell == 64205 || spell == 34477 || spell == 57934) && bot && bot->GetGroup() &&
+        bot->GetCombatManager().HasPvECombat() && !bot->GetCombatManager().HasPvPCombat() &&
+        (!ledger || ledger->Context().GroupGuid != bot->GetGroup()->GetGUID().GetRawValue() ||
+         ledger->Context().MapId != bot->GetMapId() || ledger->Context().InstanceId != bot->GetInstanceId()))
+        return true;
+    if (!ledger)
+        return false;
     return !HasHeadlessSupportSession(bot) || bot->GetSession()->GetSessionEpoch() != state.Identity().SessionEpoch;
 }
 
@@ -378,6 +389,7 @@ bool ConflictingClassTide(PlayerbotAI& ai, std::uint32_t spell)
     auto now = MonotonicNow();
     auto roster = GroupRosterStore::Instance().Snapshot(ledger->Context().GroupGuid, now);
     return !roster || roster->Revision != ledger->Context().WorldRosterRevision ||
+           !roster->Authority || !roster->Authority->load(std::memory_order_acquire) ||
            HasConflictingTideOrder(*bot, *roster, ledger->Snapshot(), now) || OverlapsActiveTide(*bot, *roster);
 }
 
