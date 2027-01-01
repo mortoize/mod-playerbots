@@ -597,7 +597,8 @@ void SupportReservations::Expire(Milliseconds now)
             if (((task.Family == AbilityFamily::Rebirth || task.Family == AbilityFamily::Heroism ||
                   IsSharedChannel(task.Family)) &&
                  !task.PreparedIncarnation) ||
-                UnspentThreatOpener(task) || UntouchedEncounterGuardian(task) || UnspentDemandTide(task))
+                UnspentThreatOpener(task) || UntouchedEncounterGuardian(task) || UnspentDemandTide(task) ||
+                UnspentDemandInnervate(task))
                 CancelSource(task, SupportReason::Expired);
 
             task.State = TaskState::Expired;

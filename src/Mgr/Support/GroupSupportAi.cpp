@@ -6,10 +6,12 @@
 
 #include "GroupSupportAi.h"
 
+#include "AiObjectContext.h"
 #include "Creature.h"
 #include "Group.h"
 #include "GroupRosterStore.h"
 #include "GroupSupportMgr.h"
+#include "Item.h"
 #include "LFG.h"
 #include "Map.h"
 #include "ObjectAccessor.h"
@@ -22,6 +24,7 @@
 #include "PveCommand.h"
 #include "PveOnyxiaWarderContact.h"
 #include "Spell.h"
+#include "SpellHistory.h"
 #include "SpellMgr.h"
 #include "SupportCapability.h"
 #include "SupportExecutionPolicy.h"
@@ -42,6 +45,115 @@ SupportTask const* CurrentTask(PlayerbotAI& ai)
                ? state.Reservations()->Find(intent->Token)
                : nullptr;
 }
+
+// GenericTriggers.h waits for 40 rage. Original Shield Slam rank 8 can be ready earlier.
+// Only assist the assigned main tank against its single already-engaged Onyxian Warder.
+constexpr uint32 WarderShieldSlam = 47488;
+
+Creature* WarderSlamTarget(PlayerbotAI& ai)
+{
+    auto* tank = ai.GetBot();
+    if (!tank || tank->getClass() != CLASS_WARRIOR || !tank->IsInWorld() || tank->GetMapId() != 249 ||
+        !sPlayerbotAIConfig.Enabled || !sPlayerbotAIConfig.GroupSupportEnabled || !tank->GetInstanceId() ||
+        !tank->IsAlive() || !tank->IsInCombat() || !tank->GetGroup() || !tank->GetSession() ||
+        tank->GetSession()->GetSessionOrigin() != SessionOrigin::Headless || tank->GetSession()->IsLoggingOut() ||
+        tank->IsDuringRemoveFromWorld() || tank->IsBeingTeleported() || tank->GetCombatManager().HasPvPCombat() ||
+        ai.GetMaster() || !ai.HasStrategy("prot", BOT_STATE_COMBAT) ||
+        !ai.HasStrategy("group support", BOT_STATE_COMBAT) ||
+        ai.HasStrategy("passive", BOT_STATE_COMBAT) || ai.HasStrategy("stay", BOT_STATE_COMBAT) ||
+        ai.HasStrategy("stay", BOT_STATE_NON_COMBAT) || tank->GetVehicle() || tank->GetCharmerGUID() ||
+        tank->IsInFlight() || tank->isMoving() || !tank->IsStandState() || tank->IsNonMeleeSpellCast(false) ||
+        tank->IsCrowdControlled() || tank->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PACIFIED | UNIT_FLAG_DISARMED) ||
+        !tank->HasActiveSpell(WarderShieldSlam))
+        return nullptr;
+    auto* shield = tank->GetShield(true);
+    if (!shield || shield->GetTemplate()->SubClass != ITEM_SUBCLASS_ARMOR_SHIELD)
+        return nullptr;
+    auto guid = tank->GetGUID();
+    auto& state = ai.GetSupportState();
+    if (state.IsPaused() || state.DueIntent() || !state.Reservations() ||
+        (state.Intent() && state.Intent()->Origin != ExecutionOrigin::Automatic) ||
+        PlayerbotAdmin::IsBlocked(guid) || PlayerbotAdmin::IsHeld(guid) || PlayerbotAdmin::IsSaving(guid))
+        return nullptr;
+    for (auto const& task : state.Reservations()->Snapshot(guid.GetRawValue()))
+        if (!IsTerminal(task.State))
+            return nullptr;
+
+    auto const* info = sSpellMgr->GetSpellInfo(WarderShieldSlam);
+    auto* history = tank->GetSpellHistory();
+    if (!info || info->PowerType != POWER_RAGE || !history || !history->IsReady(info) ||
+        history->HasGlobalCooldown(info))
+        return nullptr;
+    auto cost = ForecastSupportPower(*tank, *info);
+    if (!cost || !cost->IsAffordable())
+        return nullptr;
+    auto const& threats = tank->GetThreatMgr().GetThreatenedByMeList();
+    if (threats.size() != 1 || !threats.begin()->second)
+        return nullptr;
+    auto* warder = threats.begin()->second->GetOwner();
+    auto mode = tank->GetMap()->GetSpawnMode();
+    if (!warder || mode > 1 || warder->FindMap() != tank->FindMap() || !warder->InSamePhase(tank) ||
+        !warder->IsInWorld() || warder->IsDuringRemoveFromWorld() || warder->GetEntry() != 12129 ||
+        warder->GetSpawnId() < 12550 || warder->GetSpawnId() > 12553 || !warder->GetCreatureTemplate() ||
+        warder->GetCreatureTemplate()->Entry != (mode ? 36572u : 12129u) || warder->GetCharmerOrOwnerGUID() ||
+        !warder->IsAlive() || warder->IsEvadingAttacks() || !warder->IsInCombatWith(tank) ||
+        warder->GetVictim() != tank || warder->GetThreatMgr().GetLastVictim() != tank ||
+        !tank->IsValidAttackTarget(warder, info) || !tank->IsWithinMeleeRange(warder) ||
+        !tank->HasInArc(float(M_PI), warder) || !tank->IsWithinLOSInMap(warder))
+        return nullptr;
+    auto* current = ai.GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
+    if (current != warder || (tank->GetVictim() && tank->GetVictim() != warder))
+        return nullptr;
+    auto& store = GroupRosterStore::Instance();
+    auto roster = store.Snapshot(tank->GetGroup()->GetGUID().GetRawValue(), MonotonicNow());
+    if (!roster || !roster->Raid || roster->RaidDifficulty != mode || roster->Members.size() > (mode ? 25u : 10u) ||
+        state.Reservations()->Context().WorldRosterRevision != roster->Revision)
+        return nullptr;
+    constexpr auto mask = lfg::PLAYER_ROLE_TANK | lfg::PLAYER_ROLE_HEALER | lfg::PLAYER_ROLE_DAMAGE;
+    bool main = false;
+    for (auto const& member : roster->Members)
+        if (member.Flags & MEMBER_FLAG_MAINTANK)
+        {
+            if (main || member.Guid != guid.GetRawValue() || member.Kind != RosterMemberKind::Bot ||
+                member.SessionEpoch != tank->GetSession()->GetSessionEpoch() ||
+                (member.Roles & mask) != lfg::PLAYER_ROLE_TANK)
+                return nullptr;
+            main = true;
+        }
+    return main && store.IsCurrent(roster->GroupGuid, roster->Revision, MonotonicNow(), roster->Authority)
+               ? warder
+               : nullptr;
+}
+
+class WarderSlamTrigger : public Trigger
+{
+public:
+    explicit WarderSlamTrigger(PlayerbotAI* ai) : Trigger(ai, "warder shield slam", 0) {}
+    bool IsActive() override { return WarderSlamTarget(*botAI) != nullptr; }
+};
+
+class WarderSlamAction : public Action
+{
+public:
+    explicit WarderSlamAction(PlayerbotAI* ai) : Action(ai, "warder shield slam") {}
+    uint32 GetSupportSpellId() override { return WarderShieldSlam; }
+    Unit* GetTarget() override { return WarderSlamTarget(*botAI); }
+    bool isUseful() override { return GetTarget() != nullptr; }
+    bool isPossible() override
+    {
+        auto* target = GetTarget();
+        return target && SupportExecutionPolicy::AllowAction(*botAI, *this) &&
+               SupportExecutionPolicy::AllowSpell(*botAI, WarderShieldSlam, target) &&
+               botAI->CanCastSpell(WarderShieldSlam, target);
+    }
+    bool Execute(Event) override
+    {
+        if (!isPossible())
+            return false;
+        auto* target = GetTarget();
+        return target && botAI->CastSpell(WarderShieldSlam, target);
+    }
+};
 
 constexpr uint32 WarderFlashHeal = 48071;
 
@@ -171,6 +283,8 @@ public:
 };
 }  // namespace
 
+Action* GroupSupportActionContext::WarderSlam(PlayerbotAI* ai) { return new WarderSlamAction(ai); }
+Trigger* GroupSupportTriggerContext::WarderSlam(PlayerbotAI* ai) { return new WarderSlamTrigger(ai); }
 Action* GroupSupportActionContext::WarderHeal(PlayerbotAI* ai) { return new WarderHealAction(ai); }
 Trigger* GroupSupportTriggerContext::WarderHeal(PlayerbotAI* ai) { return new WarderHealTrigger(ai); }
 
@@ -187,6 +301,7 @@ Event AssignedSupportDueTrigger::Check()
 void GroupSupportStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     triggers.push_back(new TriggerNode("assigned support due", {NextAction("assigned support cast", ACTION_RAID)}));
+    triggers.push_back(new TriggerNode("warder shield slam", {NextAction("warder shield slam", ACTION_HIGH + 2)}));
     triggers.push_back(new TriggerNode("warder tank heal", {NextAction("warder tank heal", ACTION_RAID - 1.0f)}));
     triggers.push_back(new TriggerNode("pve entry muster", {NextAction("pve entry muster", 4.0f)}));
     // Verified quiet cohort steps follow provisioning and precede optional party buff cycles.

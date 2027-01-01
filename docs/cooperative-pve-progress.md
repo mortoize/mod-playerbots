@@ -1,6 +1,16 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2027-01-01 12:27 UTC
+Frissítve 2027-01-01 12:42 UTC
+
+## Hat jelentkezőből öt és a harci döntések
+
+A normál RDF-próba hat botból választott ötöt. Tank nélkül az első ötöt elutasította. Egy kiválasztott mágus kihagyásakor a tartalék bekerülhetett a csapatba. Az eredeti öt Drak'Tharon Keepbe lépett, a hatodik Dalaranban maradt. A jelentkezéshez továbbra is a teszt engedélyezte a tartalmat és az ismeretlen kapacitást. A korábbi vegyes heroic próba Ahn'kahetben is sikerült AI nélküli pap és négy bot részvételével.
+
+A támogató AI már közvetlenül az Innervate előtt ellenőrzi a gyógyító manáját és a Mana Tide lefedettségét. Az eredeti és a közben letett totemet vizsgáló eset is átment. Az Onyxia előtti őrnél a főtank mindkét raidméretben kétszer indította el a Shield Slamet a regisztrált AI-akcióval. Tíz főnél az elsőhöz 31,3 rage állt rendelkezésre. A próbában közvetlenül hívtuk az akciót.
+
+Utgarde Keepben a nyitáshoz a tervező már együtt is cserélhet gyógyítót és mágust. Az útvonalpróba eljutott a műhely utáni lépcsőig. Ott 148 mintában, 154 másodpercen át egyetlen karakter sem mozdult. A szerverpróbát leállítottuk, ezért a 1971385-ös ellenfélig való eljutást ebben a futásban nem sikerült ellenőrizni.
+
+27 jegyzőkönyvben 1898 különböző C++-teszt 1925 futása és 56 Python-teszt sikerült. Az automatikus teljes dungeon- és raidfutások még nem engedélyezettek.
 
 ## A második sortűz és a raid szerepei
 

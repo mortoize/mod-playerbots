@@ -13,9 +13,13 @@ an encounter clear, calibrated role capacity, complete dungeon/raid support or p
 Use a fresh actor database for each run. These modes are mutually exclusive.
 
 * `--fresh-actor-databases --controller-rdf-entry normal` or `heroic` exercises the owned
-  five-bot controller. Five fresh level 80 builds (Protection warrior, priest and three Frost mages) are
-  registered with the pool. The module discovers the actors, selects the roster, checks
-  the native lock lists and assigns roles. A negative control omits capacity assessments.
+  five-bot controller. Six fresh level 80 actors (Protection warrior, priest and four Frost mages)
+  enter the pool. The module checks native locks and selects a tank, healer and three damage
+  dealers. The first five candidates without the tank cannot form. A second selection without
+  one chosen mage confirms that the spare is eligible. The spare stays online in the world
+  without an invite, group, queue or claim while the other five enter the dungeon.
+  The manager log must show all six and separate their locations. A negative control
+  omits capacity assessments.
   Only the declared profiles and unknown capacity or mechanics assessments receive test
   approval. Explicitly rejected assessments cannot be promoted.
   The native queue chooses a destination from category 261 or 262. The test checks the

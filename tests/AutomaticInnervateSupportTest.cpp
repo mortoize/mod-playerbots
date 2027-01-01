@@ -17,6 +17,31 @@ GroupContextKey InnervateContext() { return {1, 631, 7, 9, 1, 1, 1, 1, 1}; }
 TaskToken InnervateToken(std::uint64_t id = 1) { return {InnervateContext(), {10, 1, 1}, id, 1, 1, 1}; }
 }  // namespace
 
+TEST(AutomaticInnervateSupportTest, OnlyAnUntouchedAutomaticHealerOrderReleasesItsCooldownOnExpiry)
+{
+    SupportTask task;
+    task.Token = InnervateToken();
+    task.Family = AbilityFamily::Innervate;
+    task.TargetGuid = 20;
+    task.TargetSessionEpoch = 5;
+    task.Recipients = {20};
+    ASSERT_TRUE(UnspentDemandInnervate(task));
+    task.Recipients = {21};
+    EXPECT_FALSE(UnspentDemandInnervate(task));
+    task.Recipients = {20};
+    task.AssignmentAuthority = std::make_shared<ExecutionIntent>();
+    EXPECT_FALSE(UnspentDemandInnervate(task));
+    task.AssignmentAuthority.reset();
+    task.PreparedIncarnation = 1;
+    EXPECT_FALSE(UnspentDemandInnervate(task));
+    task.PreparedIncarnation = 0;
+    task.CastIncarnation = 2;
+    EXPECT_FALSE(UnspentDemandInnervate(task));
+    task.CastIncarnation = 0;
+    task.ObservedRecipients.push_back(20);
+    EXPECT_FALSE(UnspentDemandInnervate(task));
+}
+
 TEST(AutomaticInnervateSupportTest, ActualRecoveryRearmsOnlyTheObservedRecipient)
 {
     ManaRecipientEpisodes episodes;

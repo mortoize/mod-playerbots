@@ -221,7 +221,7 @@ bool LostAutomaticCaster(PlayerbotAI& ai, std::uint32_t spell)
     auto const resource = SupportResourceForSpell(spell);
     if (spell != 16190 && spell != 34477 && spell != 57934 && spell != 64205 && !IsHeroismSpell(spell) &&
         !IsSharedChannel(SupportChannelFamily(spell)) && resource != 33206 && resource != 47788 && resource != 6940 &&
-        resource != 48788 && resource != 48477 && resource != 10060)
+        resource != 48788 && resource != 48477 && resource != 10060 && resource != 29166)
         return false;
 
     auto const& state = ai.GetSupportState();
@@ -233,8 +233,9 @@ bool LostAutomaticCaster(PlayerbotAI& ai, std::uint32_t spell)
     // GroupSupportMgr unbinds a stale roster before its replacement is available.
     // In grouped PvE combat ordinary class actions cannot spend these cooldowns
     // without current coordination. An empty but bound ledger remains valid.
-    if ((spell == 16190 || spell == 64205 || spell == 34477 || spell == 57934 || resource == 10060) && bot &&
-        bot->GetGroup() && bot->GetCombatManager().HasPvECombat() && !bot->GetCombatManager().HasPvPCombat())
+    if ((spell == 16190 || spell == 64205 || spell == 34477 || spell == 57934 || resource == 10060 ||
+         resource == 29166) && bot && bot->GetGroup() && bot->GetCombatManager().HasPvECombat() &&
+        !bot->GetCombatManager().HasPvPCombat())
     {
         if (!ledger || ledger->Context().GroupGuid != bot->GetGroup()->GetGUID().GetRawValue() ||
             ledger->Context().MapId != bot->GetMapId() || ledger->Context().InstanceId != bot->GetInstanceId())
@@ -247,6 +248,38 @@ bool LostAutomaticCaster(PlayerbotAI& ai, std::uint32_t spell)
     if (!ledger)
         return false;
     return !HasHeadlessSupportSession(bot) || bot->GetSession()->GetSessionEpoch() != state.Identity().SessionEpoch;
+}
+
+// A Tide can appear after AutomaticInnervateSupportPlanner sampled the healer.
+// Observe the recipient's subgroup and the live totem radius, even if the owner moved.
+bool InnervateUncovered(Player& caster, Player& target, GroupContextKey const& context, bool requireHealer)
+{
+    auto roster = GroupRosterStore::Instance().Snapshot(context.GroupGuid, MonotonicNow());
+    if (!roster || roster->Revision != context.WorldRosterRevision || !roster->Authority ||
+        !roster->Authority->load(std::memory_order_acquire) || !caster.GetGroup() ||
+        caster.GetGroup() != target.GetGroup() || caster.GetMap() != target.GetMap() ||
+        !caster.InSamePhase(&target) || target.HasAura(29166))
+        return false;
+    auto member = std::find_if(roster->Members.begin(), roster->Members.end(),
+                               [&](auto const& m) { return m.Guid == target.GetGUID().GetRawValue(); });
+    if (member == roster->Members.end() || !CurrentChannelMember(target, *member, *roster))
+        return false;
+    if (requireHealer)
+    {
+        if (!IsAssignedManaHealer(target, *roster) || !target.HasActivePowerType(POWER_MANA) ||
+            !target.GetMaxPower(POWER_MANA) || uint64(target.GetPower(POWER_MANA)) * 100 >
+                                                  uint64(target.GetMaxPower(POWER_MANA)) * sPlayerbotAIConfig.MediumMana)
+            return false;
+    }
+    for (auto const& owner : roster->Members)
+    {
+        if (owner.Subgroup != member->Subgroup)
+            continue;
+        auto* player = ObjectAccessor::GetPlayer(caster, ObjectGuid(owner.Guid));
+        if (player && ObserveExistingManaTideCoverage(*player, target).value_or(true))
+            return false;
+    }
+    return roster->Authority->load(std::memory_order_acquire);
 }
 
 bool ConflictingClassGuardian(PlayerbotAI& ai, std::uint32_t spell)
@@ -741,6 +774,13 @@ SupportDecision SupportExecutionPolicy::CheckNativeContext(PlayerbotAI& ai, Exec
                 !CanDeliverHeroism(*bot, KnownSupportSpell(*bot, task->Family), *roster, task->Recipients))
                 return SupportDecision::Reject(SupportReason::NativeUnavailable);
         }
+        if (intent.Origin == ExecutionOrigin::AssignedTask && !task->CastIncarnation && IsDemandInnervate(*task))
+        {
+            auto* target = ObjectAccessor::GetPlayer(*bot, ObjectGuid(task->TargetGuid));
+            if (!target || !target->GetSession() || target->GetSession()->GetSessionEpoch() != task->TargetSessionEpoch ||
+                !InnervateUncovered(*bot, *target, context, true))
+                return SupportDecision::Reject(SupportReason::NativeUnavailable);
+        }
         if (intent.Origin == ExecutionOrigin::AssignedTask && task->Family == AbilityFamily::ManaTide)
         {
             auto roster = GroupRosterStore::Instance().Snapshot(context.GroupGuid, MonotonicNow());
@@ -991,6 +1031,19 @@ bool SupportExecutionPolicy::AllowSpell(PlayerbotAI& ai, std::uint32_t spell, Un
                                           tank->GetSession()->GetSessionEpoch(), now))
                     return false;
         }
+    }
+
+    // The Druid class strategy can issue its own self/healer cast even when the
+    // planner deferred to a human Tide and there are no outstanding reservations.
+    if (spell == 29166 && sPlayerbotAIConfig.GroupSupportEnabled)
+    {
+        auto const& state = ai.GetSupportState();
+        auto const& ledger = state.Reservations();
+        auto* bot = ai.GetBot();
+        if (ledger && (!state.Intent() || state.Intent()->Origin == ExecutionOrigin::Automatic) &&
+            bot && bot->GetGroup() && bot->GetCombatManager().HasPvECombat() && !bot->GetCombatManager().HasPvPCombat() &&
+            (!target || !target->IsPlayer() || !InnervateUncovered(*bot, *target->ToPlayer(), ledger->Context(), false)))
+            return false;
     }
 
     if (spell == 10060 && sPlayerbotAIConfig.GroupSupportEnabled && ai.GetSupportState().Reservations())

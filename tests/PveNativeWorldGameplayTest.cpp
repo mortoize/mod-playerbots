@@ -1042,7 +1042,7 @@ protected:
     }
 
     // Exercise the real discovery store, selector and assessment. The private world
-    // provides the five builds and a requested mode, never the party or matching result.
+    // provides six native builds and a requested mode, never the party or matching result.
     void DiscoverNativeEntry(PlayerbotPve::PveRandomCategory category,
                              std::vector<PlayerbotPve::PveFormationCandidate>& candidates,
                              PlayerbotPve::PveFormationRequest& formation)
@@ -1062,7 +1062,8 @@ protected:
             ASSERT_TRUE(actor.IsValid() && !actor.Human && actor.Guid == guid.GetRawValue());
             actors.push_back(actor);
         }
-        ASSERT_EQ(actors.size(), 5u);
+        ASSERT_EQ(actors.size(), 6u);
+        ASSERT_EQ(actors.size(), _characters.size());
         // Keep discovery order independent of the order of the role requirements.
         std::reverse(actors.begin(), actors.end());
         PveReadinessQuery query{category.CategoryId, 1, {}, {}};
@@ -1095,7 +1096,7 @@ protected:
             candidate.Applicant = PveRandomApplicant{actor, p->GetAverageItemLevelForDF(), uint8(p->GetTeamId()),
                                                        uint8(p->GetDungeonDifficulty()), p->GetSession()->Expansion()};
         }
-        // Existing solo lock maps were just refreshed for all five. Conservative:
+        // Existing solo lock maps were just refreshed for all six. Conservative:
         // no simulated removal of locks for leader-only gates or completed instances.
         PveRandomAccessProbe access = [&](PveRandomDungeonSlot const& slot, PveFormationCandidate const& candidate)
         {
@@ -1125,10 +1126,61 @@ protected:
         }
         auto request = BuildPveRandomFormationRequest(category);
         ASSERT_TRUE(request && request->Random && request->Random->Cohort.empty());
-        auto now = MonotonicNow();
-        candidates = SelectPveRandomLevelCohort(*request, batch.Candidates, *windows, now,
-                                                sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GROUP), access);
+        // The first five cannot form. Put the sole tank last without replacing
+        // any native identity, lock, role, equipment or readiness observation.
+        std::stable_partition(batch.Candidates.begin(), batch.Candidates.end(),
+                              [](auto const& c) { return c.Actor.CandidateRole != Role::Tank; });
+        auto const now = MonotonicNow();
+        auto const crossFaction = sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GROUP);
+        auto select = [&](std::span<PveFormationCandidate const> pool)
+        { return SelectPveRandomLevelCohort(*request, pool, *windows, now, crossFaction, access); };
+        ASSERT_EQ(batch.Candidates.back().Actor.CandidateRole, Role::Tank);
+        ASSERT_TRUE(select(std::span(batch.Candidates).first(5)).empty());
+        candidates = select(batch.Candidates);
         ASSERT_EQ(candidates.size(), 5u);
+        auto count = [&](Role role)
+        {
+            return std::count_if(candidates.begin(), candidates.end(),
+                                 [role](auto const& c) { return c.Actor.CandidateRole == role; });
+        };
+        ASSERT_EQ(count(Role::Tank), 1);
+        ASSERT_EQ(count(Role::Healer), 1);
+        ASSERT_EQ(count(Role::Damage), 3);
+        std::set<std::uint64_t> selectedIds;
+        for (auto const& picked : candidates)
+        {
+            ASSERT_TRUE(selectedIds.insert(picked.Actor.Ticket.Actor.Guid).second);
+            ASSERT_NE(std::find(actors.begin(), actors.end(), picked.Actor.Ticket.Actor), actors.end());
+        }
+        for (auto const& candidate : batch.Candidates)
+            if (!selectedIds.contains(candidate.Actor.Ticket.Actor.Guid))
+            {
+                ASSERT_FALSE(_entryReserve.Guid);
+                ASSERT_EQ(candidate.Actor.CandidateRole, Role::Damage);
+                _entryReserve = candidate.Actor.Ticket.Actor;
+            }
+        ASSERT_TRUE(_entryReserve.IsValid());
+        // Prove the extra applicant is a genuine choice. This counterfactual
+        // uses the same snapshots and never replaces the actual selection.
+        auto alternative = batch.Candidates;
+        auto out = std::find_if(alternative.begin(), alternative.end(), [&](auto const& candidate)
+                                {
+                                    return candidate.Actor.CandidateRole == Role::Damage &&
+                                           selectedIds.contains(candidate.Actor.Ticket.Actor.Guid);
+                                });
+        ASSERT_NE(out, alternative.end());
+        alternative.erase(out);
+        auto substitute = select(alternative);
+        ASSERT_EQ(substitute.size(), 5u);
+        ASSERT_TRUE(std::any_of(substitute.begin(), substitute.end(),
+                                [&](auto const& c) { return c.Actor.Ticket.Actor == _entryReserve; }));
+        RecordProperty("native_five_entry_prefix_blocked", 1);
+        RecordProperty("native_five_entry_reserve_eligible", 1);
+        RecordProperty("native_five_entry_reserve", std::to_string(_entryReserve.Guid));
+        std::ostringstream ids;
+        for (auto id : selectedIds)
+            ids << id << ' ';
+        RecordProperty("native_five_entry_selected_guids", ids.str());
         // Even a full accessible roster cannot form without a slot assessment.
         auto unassessed = candidates;
         auto blocked = AssessPveRandomFormation(category, unassessed, *windows, access, now);
@@ -1189,7 +1241,7 @@ protected:
                 if (!(current = updateOwner()))
                     return true;
                 samples = BotActivityStore::Instance().Snapshot();
-                if (samples.size() != _characters.size())
+                if (samples.size() != _characters.size() + 1)
                     return false;
                 for (auto const& entry : samples)
                     if (!entry.Local || !entry.World || entry.Local->SampledAt <= started ||
@@ -1228,14 +1280,44 @@ protected:
             ASSERT_EQ(world.GroupBots, 5u);
             ASSERT_FALSE(world.GroupHumans || world.GroupUnknown || world.Queued || world.RaidGroup);
         }
+        // The unused applicant stays online through the real proposal, teleport
+        // and periodic manager report. It must not be reserved, grouped or queued.
+        auto spare = ObjectGuid(_entryReserve.Guid);
+        auto* player = sRandomPlayerbotMgr.GetPlayerBot(spare);
+        ASSERT_TRUE(IsPvePoolSessionAvailable(player) && sRandomPlayerbotMgr.IsRandomBot(player));
+        auto* ai = sPlayerbotsMgr.GetLifecycleAI(player);
+        ASSERT_EQ(CapturePveActor(player, ai), _entryReserve);
+        ASSERT_FALSE(player->GetGroup() || player->GetGroupInvite() || SharedPveActorClaims()->Contains(_entryReserve.Guid));
+        ASSERT_EQ(sLFGMgr->GetState(spare), lfg::LFG_STATE_NONE);
+        auto identity = CaptureIdentity(player, ai);
+        auto spareSample = std::find_if(samples.begin(), samples.end(),
+                                        [&](auto const& e) { return e.Identity == identity; });
+        ASSERT_NE(spareSample, samples.end());
+        ASSERT_TRUE(spareSample->World->Identity == identity && spareSample->Local->Identity == identity);
+        ASSERT_TRUE(IsFresh(spareSample->World->SampledAt, now, ActivityMaximumAge));
+        ASSERT_TRUE(IsFresh(spareSample->Local->SampledAt, now, ActivityMaximumAge));
+        ASSERT_EQ(spareSample->World->Kind, BotKind::Random);
+        ASSERT_FALSE(spareSample->World->GroupGuid || spareSample->World->Queued || spareSample->World->RaidGroup);
+        auto const& outside = spareSample->Local->Location;
+        ASSERT_EQ(outside.Kind, Place::World);
+        ASSERT_EQ(outside.MapId, player->GetMapId());
+        ASSERT_EQ(outside.InstanceId, 0u);
+        RecordProperty("native_five_entry_reserve_map", int(outside.MapId));
+        RecordProperty("native_five_entry_reserve_free", 1);
         auto const summary = SummarizeActivity(samples, now);
-        ASSERT_EQ(summary.Fresh, 5u);
+        ASSERT_EQ(summary.Fresh, 6u);
+        ASSERT_EQ(summary.World, 1u);
         ASSERT_EQ(summary.Dungeon, 5u);
         ASSERT_EQ(summary.DungeonGroups, 1u);
         ASSERT_EQ(summary.BotOnlyGroups, 1u);
         ASSERT_FALSE(summary.MixedGroups || summary.UnknownGroups || summary.RosterUnknown);
-        ASSERT_EQ(summary.Locations.size(), 1u);
-        auto const& location = summary.Locations.begin()->first;
+        ASSERT_EQ(summary.Locations.size(), 2u);
+        ASSERT_EQ(summary.Locations.at(outside), 1u);
+        auto dungeon = std::find_if(summary.Locations.begin(), summary.Locations.end(),
+                                    [](auto const& pair) { return pair.first.Kind == Place::Dungeon; });
+        ASSERT_NE(dungeon, summary.Locations.end());
+        ASSERT_EQ(dungeon->second, 5u);
+        auto const& location = dungeon->first;
         auto const details = DescribeBotLocations(samples, now);
         auto const assignments =
             DescribeActivityAssignments(samples, now, [](auto group, auto const& actor, auto at)
@@ -1257,7 +1339,7 @@ protected:
         RecordProperty("native_five_entry_activity_zone", std::to_string(location.ZoneId));
         RecordProperty("native_five_entry_activity_area", std::to_string(location.AreaId));
         // Use the ordinary statistics path with a local timer. Never enable the
-        // autologin service in this isolated five-character world.
+        // autologin service in this isolated six-character world.
         std::time_t last = 0;
         ASSERT_FALSE(ShouldPrintBotStats(true, 60, 1000, last));
         ASSERT_EQ(last, 1000);
@@ -1557,7 +1639,22 @@ protected:
                 ASSERT_FALSE(commonDungeons.empty());
             }
             if (entryMode)
+            {
                 ASSERT_NO_FATAL_FAILURE(DiscoverNativeEntry(*category, formationCandidates, formation));
+                // Keep fixture indexing (warrior, priest, three mages) and all
+                // parallel diagnostics aligned with the actual selected subset.
+                auto reserve = std::find(guids.begin(), guids.end(), _entryReserve.Guid);
+                ASSERT_NE(reserve, guids.end());
+                auto index = std::distance(guids.begin(), reserve);
+                ASSERT_EQ(_characters[index].GetRawValue(), _entryReserve.Guid);
+                guids.erase(reserve);
+                _characters.erase(_characters.begin() + index);
+                initialControl.erase(initialControl.begin() + index);
+                initialAuthority.erase(initialAuthority.begin() + index);
+                ASSERT_EQ(_characters.size(), 5u);
+                for (auto const& candidate : formationCandidates)
+                    ASSERT_NE(std::find(guids.begin(), guids.end(), candidate.Actor.Ticket.Actor.Guid), guids.end());
+            }
         }
         else
         {
@@ -2101,12 +2198,15 @@ protected:
     void LogoutNativeParty()
     {
         // Logout remains the real asynchronous persistence fence, before map/DB teardown.
-        for (auto guid : _characters)
+        auto online = _characters;
+        if (_entryReserve.Guid)
+            online.emplace_back(_entryReserve.Guid);
+        for (auto guid : online)
             PlayerbotAdmin::RequestLogout(guid);
         ASSERT_TRUE(WaitUntil(
             [&]
             {
-                return std::all_of(_characters.begin(), _characters.end(),
+                return std::all_of(online.begin(), online.end(),
                                    [](auto guid) { return !PlayerbotHolder::GetOwnedSession(guid); });
             },
             std::chrono::seconds(60)));
@@ -5920,6 +6020,7 @@ protected:
     }
 
     std::vector<ObjectGuid> _characters;
+    PlayerbotPve::PveActorIdentity _entryReserve{};
     ObjectGuid _group;
     uint32 _ukProbeInstance = 0;
     std::shared_ptr<NativeCombatPacketCapture> _priestCapture;
@@ -5975,8 +6076,14 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
                                                               {"Pvefire", CLASS_MAGE},
                                                               {"Pvefrost", CLASS_MAGE}})
         ASSERT_NO_FATAL_FAILURE(CreateCharacter(account, name + suffix, playerClass));
-    ASSERT_EQ(_characters.size(), 5u);
-    ASSERT_EQ(sAccountMgr->GetCharactersCount(account), 5u);
+    bool const entryPool = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_ENTRY");
+    if (entryPool)
+    {
+        ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP"));
+        ASSERT_NO_FATAL_FAILURE(CreateCharacter(account, "Pvecold" + suffix, CLASS_MAGE));
+    }
+    ASSERT_EQ(_characters.size(), entryPool ? 6u : 5u);
+    ASSERT_EQ(sAccountMgr->GetCharactersCount(account), _characters.size());
     // Fixture input: this fresh owned account is a random-bot account. Admission and identity
     // bootstrap below are the production async path, with no supplied admission/identity result.
     auto* assignment = PlayerbotsDatabase.GetPreparedStatement(PLAYERBOTS_INS_ACCOUNT_TYPE);
@@ -6020,10 +6127,9 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
         EXPECT_TRUE(player->GetMap());
     }
     bool const ownedOpening = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_OPENING");
-    std::array<uint32, 5> const specs =
-        (ownedOpening || std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_ENTRY"))
-            ? std::array<uint32, 5>{2, 0, 2, 2, 2}
-            : std::array<uint32, 5>{2, 0, 0, 1, 2};
+    std::array<uint32, 6> const specs =
+        (ownedOpening || entryPool) ? std::array<uint32, 6>{2, 0, 2, 2, 2, 2}
+                                    : std::array<uint32, 6>{2, 0, 0, 1, 2, 2};
     for (std::size_t index = 0; index < _characters.size(); ++index)
         ASSERT_NO_FATAL_FAILURE(
             ConfigureNativeBot(ObjectAccessor::FindConnectedPlayer(_characters[index]), specs[index],

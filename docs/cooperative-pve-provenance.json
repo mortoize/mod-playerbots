@@ -9928,6 +9928,69 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Supply the original item rows 43582–43585, 50356, 50364, 50466, 50682, 50691 and 51847 in the isolated encounter data. Validate slots through CanEquipNewItem and EquipNewItem before combat. No direct in-combat health changes or AI entitlement."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Onyxian Warder: assigned protection warrior Shield Slam as soon as the real rage cost is affordable",
+      "paths": [
+        "src/server/game/Entities/Player/PlayerStorage.cpp",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/SpellHistory.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "data/sql/base/db_world/spell_threat.sql",
+        "data/sql/base/db_world/creature_template.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Support/GroupSupportAi.cpp",
+        "src/Mgr/Support/GroupSupportAi.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Local prot strategy requests Shield Slam at medium rage (40). The original 47488 used 20 rage in native control. Use the existing resource forecast, actual cooldown and single main tank role, explicit target, native victim, group support and execution authority. No global class threshold or profile change.",
+      "limits": "Check warder_slam_ai_first, warder_slam_ai_second, raw rage (<400 for the additional window), warder_cycle_result=second-volley. Native witness of registered actions invoked manually, no claim of engine scheduling or completion.",
+      "module_references": [
+        "src/Ai/Base/Trigger/GenericTriggers.h MediumRageAvailableTrigger",
+        "src/Ai/Base/Value/StatsValues.cpp RageValue::Calculate",
+        "src/Ai/Class/Warrior/Strategy/TankWarriorStrategy.cpp TankWarriorStrategy::InitTriggers",
+        "src/Mgr/Support/GroupSupportAi.cpp WarderHealTarget",
+        "src/Mgr/Support/SupportPower.cpp ForecastSupportPower"
+      ]
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Yield a pending Innervate to active Mana Tide coverage",
+      "paths": [
+        "src/server/scripts/Spells/spell_shaman.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Totem/Totem.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Support/SupportExecutionPolicy.cpp",
+        "src/Mgr/Support/AutomaticManaSupport.h",
+        "src/Mgr/Support/SupportReservations.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/AutomaticInnervateSupportTest.cpp"
+      ],
+      "behavior": "Recheck the current subgroup, active totem and recipient at spell execution. Release only expired, untouched healer-demand reservations."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Compare six native finder candidates before entry",
+      "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/Groups/Group.cpp"
+      ],
+      "destinations": [
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/entry_activity.py",
+        "scripts/native_pve/verify_full_world.py"
+      ],
+      "behavior": "Use native dungeon locks and an extra mage to verify that an eligible substitute remains in the world while a five-player group enters."
     }
   ],
   "external_modules_added": [],

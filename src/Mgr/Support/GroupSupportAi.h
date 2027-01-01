@@ -57,6 +57,7 @@ class GroupSupportActionContext : public NamedObjectContext<Action>
 public:
     GroupSupportActionContext()
     {
+        creators["warder shield slam"] = &WarderSlam;
         creators["warder tank heal"] = &WarderHeal;
         creators["assigned support cast"] = &Assigned;
         creators["pve"] = &Command;
@@ -71,6 +72,7 @@ public:
     }
 
 private:
+    static Action* WarderSlam(PlayerbotAI* ai);
     static Action* WarderHeal(PlayerbotAI* ai);
     static Action* Assigned(PlayerbotAI* ai) { return new AssignedSupportCastAction(ai); }
     static Action* Command(PlayerbotAI* ai) { return new PveCommandAction(ai); }
@@ -89,6 +91,7 @@ class GroupSupportTriggerContext : public NamedObjectContext<Trigger>
 public:
     GroupSupportTriggerContext()
     {
+        creators["warder shield slam"] = &WarderSlam;
         creators["warder tank heal"] = &WarderHeal;
         creators["assigned support due"] = &Due;
         creators["pve entry muster"] = &Muster;
@@ -102,6 +105,7 @@ public:
     }
 
 private:
+    static Trigger* WarderSlam(PlayerbotAI* ai);
     static Trigger* WarderHeal(PlayerbotAI* ai);
     static Trigger* Due(PlayerbotAI* ai) { return new AssignedSupportDueTrigger(ai); }
     static Trigger* Muster(PlayerbotAI* ai) { return new PveEntranceMusterTrigger(ai); }

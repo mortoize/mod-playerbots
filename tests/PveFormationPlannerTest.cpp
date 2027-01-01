@@ -1740,6 +1740,47 @@ TEST(PveFormationPlannerTest, UkSlowFirstHealUsesAnAccessibleEquivalentPeerOnlyF
     }
 }
 
+TEST(PveFormationPlannerTest, UkShorterHealAndMageReserveRepairTheSameCycleAtomically)
+{
+    for (bool heroic : {false, true})
+    {
+        auto request = BuildPveRandomFormationRequest(RandomFormationCategory(heroic));
+        ASSERT_TRUE(request);
+        auto party = RandomPartyFixture(heroic);
+        for (auto& actor : party)
+            actor.Capacity = Readiness::Unknown;
+        auto priest = party[1];
+        auto mage = party[2];
+        party[1].Actor.Spells.front().CastStartDelay = 7000;
+        party[2].Actor.Spells.front().PowerWithoutDiscounts->CostUpperBound = 3000;
+        party[3].Actor.Spells.front().PowerWithoutDiscounts->CostUpperBound = 3000;
+        party[3].Actor.Spells.front().CastStartDelay = 2000;
+        priest.Actor.Ticket.Actor.Guid = 6;
+        priest.Applicant->Actor = priest.Actor.Ticket.Actor;
+        mage.Actor.Ticket.Actor.Guid = 7;
+        mage.Applicant->Actor = mage.Actor.Ticket.Actor;
+        party.push_back(priest);
+        party.push_back(mage);
+
+        // At 9s both mages exceed their budgets. At 7s only the first does.
+        for (auto locked : {6u, 7u, 0u})
+        {
+            auto access = [locked](PveRandomDungeonSlot const&, PveFormationCandidate const& actor)
+            { return actor.Actor.Ticket.Actor.Guid == locked ? Readiness::NotReady : Readiness::Ready; };
+            auto result = SelectPveRandomLevelCohort(*request, party, LevelWindows, 1000, false, access);
+            ASSERT_EQ(result.size(), 5u);
+            EXPECT_EQ(result[1].Actor.Ticket.Actor.Guid, locked ? 2u : 6u);
+            EXPECT_EQ(result[2].Actor.Ticket.Actor.Guid, locked ? 3u : 7u);
+            EXPECT_EQ(result[3].Actor.Ticket.Actor.Guid, 4u);
+            auto work = MeasurePveRandomParty(request->Random->Category.Slots.front(), result, 1000);
+            ASSERT_TRUE(work && work->UkManaWindow && work->UkManaWindow->FirstCycle);
+            EXPECT_EQ(work->UkManaWindow->FirstCycle->CompletionMs, locked ? 9000u : 7000u);
+            EXPECT_EQ(work->UkManaWindow->FirstCycle->Funded(), !locked);
+            EXPECT_FALSE(PlanPveFormation(*request, result, 1000).Proposal);
+        }
+    }
+}
+
 TEST(PveFormationPlannerTest, UkCycleUpgradePreservesAccessRoleCadenceAndUnknownCapacity)
 {
     for (bool heroic : {false, true})

@@ -99,6 +99,22 @@ private:
     bool Consume(std::uint8_t subgroup);
 };
 
+// Only the healer-pressure planner supplies its one target as the sole recipient.
+inline bool IsDemandInnervate(SupportTask const& task)
+{
+    return task.Family == AbilityFamily::Innervate && !task.AssignmentAuthority && !task.Trigger.Authority &&
+           task.TargetGuid && task.TargetSessionEpoch && task.Recipients.size() == 1 &&
+           task.Recipients.front() == task.TargetGuid;
+}
+
+inline bool UnspentDemandInnervate(SupportTask const& task)
+{
+    return IsDemandInnervate(task) && task.Trigger.IsCurrent() && !task.PreparedIncarnation && !task.PreparedAt &&
+           !task.CastIncarnation && !task.CastAt && !task.NativeSourceGuid && !task.NativeSourceEndedAt &&
+           !task.ObservedEvidence && task.Effects.empty() && task.ObservedRecipients.empty() &&
+           task.ManaObservations.empty();
+}
+
 // Match the automatic demand order in SupportExecutionPolicy::CheckNativeContext.
 // A real summon or even a pending native preparation still owns its water slot and cooldown.
 inline bool UnspentDemandTide(SupportTask const& task)

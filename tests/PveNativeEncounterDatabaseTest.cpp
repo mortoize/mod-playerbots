@@ -2725,6 +2725,50 @@ protected:
         RecordProperty("native_warder_tank_attack_power", std::to_string(tank.GetTotalAttackPowerValue(BASE_ATTACK)));
     }
 
+    bool WarderSlamAi() const
+    {
+        return _warderSecondCycle && std::getenv("PLAYERBOTS_NATIVE_WARDER_SLAM_AI");
+    }
+
+    void DispatchWarderSlam(Creature& enemy, bool first)
+    {
+        auto* tank = _supportPlayers.front();
+        auto* ai = sPlayerbotsMgr.GetLifecycleAI(tank);
+        ASSERT_TRUE(ai && ai->GetBot() == tank);
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        GroupSupportMgr::Instance().UpdateMap(_map.get());
+        ASSERT_TRUE(GroupSupportMgr::Instance().Bind(*ai));
+        auto* context = ai->GetAiObjectContext();
+        auto* trigger = context->GetTrigger("warder shield slam");
+        auto* action = context->GetAction("warder shield slam");
+        ASSERT_TRUE(trigger && action);
+        ASSERT_TRUE(ai->HasStrategy("prot", BOT_STATE_COMBAT));
+        ASSERT_TRUE(ai->HasStrategy("group support", BOT_STATE_COMBAT));
+        auto* current = context->GetValue<Unit*>("current target");
+        ASSERT_TRUE(current);
+        auto* previous = current->Get();
+        ASSERT_TRUE(!previous || previous == &enemy);
+        current->Set(&enemy);
+        ASSERT_TRUE(trigger->IsActive());
+        ASSERT_EQ(action->GetTarget(), &enemy);
+        ASSERT_EQ(action->GetSupportSpellId(), 47488u);
+        auto event = trigger->Check();
+        ASSERT_EQ(event.GetSource(), "warder shield slam");
+        // A newly selected target supersedes an old trigger without a cast or a target switch.
+        current->Set(_supportPlayers.at(1));
+        EXPECT_FALSE(trigger->IsActive());
+        EXPECT_FALSE(action->Execute(event));
+        EXPECT_EQ(current->Get(), _supportPlayers.at(1));
+        current->Set(&enemy);
+        ASSERT_FALSE(tank->GetSpellHistory()->HasCooldown(47488));
+        ASSERT_TRUE(action->isUseful());
+        ASSERT_TRUE(action->isPossible());
+        auto rage = tank->GetPower(POWER_RAGE);
+        RecordProperty(first ? "warder_slam_ai_first_rage" : "warder_slam_ai_second_rage", static_cast<int>(rage));
+        ASSERT_TRUE(action->Execute(trigger->Check()));
+        EXPECT_EQ(current->Get(), &enemy);
+    }
+
     void CheckWarderSlamBudget(Creature& enemy, std::function<void()> const& advance)
     {
         auto* tank = _supportPlayers.front();
@@ -2803,9 +2847,16 @@ protected:
         auto& slams = NativeEncounterCastHook::WarderSlams;
         slams.clear();
         WarderDamageLog slamLog(*tank, enemy, slam->Id);
-        auto result = tank->CastSpell(&enemy, slam->Id, TRIGGERED_NONE);
-        RecordProperty("native_warder_slam_cast_result", static_cast<int>(result));
-        ASSERT_EQ(static_cast<unsigned>(result), static_cast<unsigned>(SPELL_CAST_OK));
+        if (WarderSlamAi())
+        {
+            ASSERT_NO_FATAL_FAILURE(DispatchWarderSlam(enemy, true));
+        }
+        else
+        {
+            auto result = tank->CastSpell(&enemy, slam->Id, TRIGGERED_NONE);
+            RecordProperty("native_warder_slam_cast_result", static_cast<int>(result));
+            ASSERT_EQ(static_cast<unsigned>(result), static_cast<unsigned>(SPELL_CAST_OK));
+        }
         for (unsigned tick = 0; tick < 10 && slams.empty(); ++tick)
             advance();
         ASSERT_EQ(slams.size(), 1u);
@@ -2816,6 +2867,13 @@ protected:
         ASSERT_TRUE(hit.Processed);
         ASSERT_TRUE(tank->GetSpellHistory()->HasCooldown(PveHeroicThrow));
         ASSERT_TRUE(tank->GetSpellHistory()->HasCooldown(slam->Id));
+        if (WarderSlamAi())
+        {
+            auto* context = sPlayerbotsMgr.GetLifecycleAI(tank)->GetAiObjectContext();
+            ASSERT_FALSE(context->GetTrigger("warder shield slam")->IsActive());
+            ASSERT_FALSE(context->GetAction("warder shield slam")->Execute(Event()));
+            RecordProperty("warder_slam_ai_first", 1);
+        }
         ASSERT_LE(enemy.GetHealth(), health);
         auto damage = health - enemy.GetHealth();
         ledger.Update(ThreatManager::THREAT_UPDATE_INTERVAL);
@@ -2896,6 +2954,18 @@ protected:
             ASSERT_TRUE(ai->HasStrategy("group support", BOT_STATE_COMBAT));
             ASSERT_TRUE(ai->GetAiObjectContext()->GetTrigger("warder tank heal"));
             ASSERT_TRUE(ai->GetAiObjectContext()->GetAction("warder tank heal"));
+        }
+        if (WarderSlamAi())
+        {
+            auto* tank = _supportPlayers.front();
+            sPlayerbotsMgr.AddPlayerbotData(tank, true);
+            _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(tank));
+            auto* ai = _supportAis.back().get();
+            ASSERT_TRUE(ai);
+            ai->ClearStrategies(BOT_STATE_COMBAT);
+            ai->ChangeStrategy("+prot,+group support", BOT_STATE_COMBAT);
+            ASSERT_TRUE(ai->ContainsStrategy(STRATEGY_TYPE_TANK, BOT_STATE_COMBAT));
+            ASSERT_FALSE(_supportAis.front()->GetAiObjectContext()->GetTrigger("warder shield slam")->IsActive());
         }
         ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
         GroupSupportMgr::Instance().UpdateMap(_map.get());
@@ -3210,7 +3280,7 @@ protected:
         }
         ASSERT_EQ(launches.size(), 1u);
         ASSERT_EQ(impacts.front().Caster, original->GetGUID());
-        ASSERT_EQ(_supportAis.size(), 2u);
+        ASSERT_EQ(_supportAis.size(), WarderSlamAi() ? 3u : 2u);
         auto* history = tank->GetSpellHistory();
         RecordProperty("warder_cycle_remaining_cd_ms", static_cast<int>(history->GetRemainingCooldown(slam)));
         NativeEncounterCastHook::WarderHeals.clear();
@@ -3288,7 +3358,14 @@ protected:
         auto health = enemy.GetHealth();
         {
             WarderDamageLog log(*tank, enemy, slam->Id);
-            ASSERT_EQ(tank->CastSpell(&enemy, slam->Id, TRIGGERED_NONE), SPELL_CAST_OK);
+            if (WarderSlamAi())
+            {
+                ASSERT_NO_FATAL_FAILURE(DispatchWarderSlam(enemy, false));
+            }
+            else
+            {
+                ASSERT_EQ(tank->CastSpell(&enemy, slam->Id, TRIGGERED_NONE), SPELL_CAST_OK);
+            }
             for (unsigned i = 0; i < 10 && slams.size() == 1; ++i)
                 ASSERT_NO_FATAL_FAILURE(tick(false));
             ASSERT_EQ(slams.size(), 2u);
@@ -3297,6 +3374,13 @@ protected:
             ASSERT_EQ(hit.Recipient, enemy.GetGUID());
             ASSERT_TRUE(hit.Processed && !hit.Triggered);
             ASSERT_TRUE(history->HasCooldown(slam->Id));
+            if (WarderSlamAi())
+            {
+                auto* context = sPlayerbotsMgr.GetLifecycleAI(tank)->GetAiObjectContext();
+                ASSERT_FALSE(context->GetTrigger("warder shield slam")->IsActive());
+                ASSERT_FALSE(context->GetAction("warder shield slam")->Execute(Event()));
+                RecordProperty("warder_slam_ai_second", 1);
+            }
             ASSERT_LE(enemy.GetHealth(), health);
             auto const damage = health - enemy.GetHealth();
             ASSERT_NO_FATAL_FAILURE(log.Check(hit.Roll, damage));
@@ -17232,6 +17316,34 @@ protected:
             GroupSupportMgr::Instance().UpdateMap(_map.get());
     }
 
+    void CreateInnervateGroup(bool humanTide)
+    {
+        ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+        for (auto const& actor : _supportAis)
+            if (humanTide && actor->GetBot() == _supportPlayers[2])
+                actor->GetBot()->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+            else
+                actor->GetBot()->removeSpell(16190, SPEC_MASK_ALL, false);
+
+        auto* caster = _supportPlayers.front();
+        auto* target = _supportPlayers[1];
+        caster->SetByteValue(UNIT_FIELD_BYTES_0, 0, RACE_TAUREN);
+        caster->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_DRUID);
+        caster->setPowerType(POWER_MANA);
+        caster->SetMaxPower(POWER_MANA, 100000);
+        caster->SetCreateMana(100000);
+        caster->SetPower(POWER_MANA, 100000);
+        caster->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
+        caster->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
+        target->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
+        sPlayerbotsMgr.AddPlayerbotData(caster, true);
+        _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(caster));
+        ASSERT_TRUE(_supportAis.back());
+        ASSERT_TRUE(caster->addSpell(29166, SPEC_MASK_ALL, true));
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        GroupSupportMgr::Instance().UpdateMap(_map.get());
+    }
+
     enum class MasteryCase
     {
         Impact,
@@ -20307,30 +20419,68 @@ TEST_F(PveNativeEncounterDatabaseTest, FinalNativeTideCastWaitsForItsRequiredHea
     EXPECT_NE(ledger->Find(tasks.front().Token)->CastIncarnation, 0u);
 }
 
+TEST_F(PveNativeEncounterDatabaseTest, AutomaticInnervateYieldsWhenHumanTideCoversTheHealerAfterAssignment)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateInnervateGroup(true));
+    auto& ai = *_supportAis.back();
+    auto* caster = ai.GetBot();
+    auto* healer = _supportPlayers[1];
+    auto* human = _supportPlayers[2];
+    auto ledger = ai.GetSupportState().Reservations();
+    auto due = ai.GetSupportState().DueIntent();
+    ASSERT_TRUE(ledger && due);
+    auto const* task = ledger->Find(due->Token);
+    ASSERT_TRUE(task && IsDemandInnervate(*task));
+    ASSERT_EQ(task->TargetGuid, healer->GetGUID().GetRawValue());
+    auto const deadline = task->CastWindow.End;
+    {
+        SupportExecutionScope scope(ai.GetSupportState(), due);
+        ASSERT_TRUE(SupportExecutionPolicy::CheckScope(ai).Allowed);
+        auto const mana = healer->GetPower(POWER_MANA);
+        healer->SetPower(POWER_MANA, healer->GetMaxPower(POWER_MANA));
+        EXPECT_FALSE(SupportExecutionPolicy::CheckScope(ai).Allowed);
+        healer->SetPower(POWER_MANA, mana);
+        ASSERT_TRUE(SupportExecutionPolicy::CheckScope(ai).Allowed);
+        ASSERT_EQ(human->CastSpell(human, 16190, false), SPELL_CAST_OK);
+        ASSERT_TRUE(HasExistingManaTide(*human, *healer));
+        EXPECT_FALSE(SupportExecutionPolicy::CheckScope(ai).Allowed);
+        auto const saved = healer->GetPosition();
+        auto* totem = ObjectAccessor::GetCreature(*human, human->m_SummonSlot[SUMMON_SLOT_TOTEM_WATER]);
+        ASSERT_TRUE(totem);
+        healer->Relocate(totem->GetPositionX() + 35.0f, totem->GetPositionY(), totem->GetPositionZ());
+        EXPECT_FALSE(HasExistingManaTide(*human, *healer));
+        EXPECT_TRUE(SupportExecutionPolicy::CheckScope(ai).Allowed);
+        healer->Relocate(saved);
+        ASSERT_TRUE(HasExistingManaTide(*human, *healer));
+        AssignedSupportCastAction cast(&ai);
+        EXPECT_FALSE(cast.Execute(Event{}));
+    }
+    ASSERT_LT(MonotonicNow(), deadline);
+    ASSERT_FALSE(healer->HasAura(29166));
+    ASSERT_FALSE(caster->GetSpellHistory()->HasCooldown(29166));
+    ASSERT_TRUE(HasExistingManaTide(*human, *healer));
+    ASSERT_TRUE(ledger->HasResource({due->Token.Actor.Guid, ResourceKind::SpellCooldown, 29166, 0}));
+    ledger->Expire(deadline);
+    EXPECT_FALSE(ledger->HasResource({due->Token.Actor.Guid, ResourceKind::SpellCooldown, 29166, 0}));
+    // The ordinary class action must yield too, including a stale unbound window.
+    ASSERT_TRUE(caster->GetCombatManager().HasPvECombat());
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 29166, healer));
+    ai.GetSupportState().Unbind();
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 29166, healer));
+    EXPECT_FALSE(SupportExecutionPolicy::AllowLocationSpell(ai, 29166));
+    ASSERT_TRUE(ai.GetSupportState().Bind(ledger));
+    human->UnsummonAllTotems();
+    ASSERT_FALSE(HasExistingManaTide(*human, *healer));
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 29166, healer));
+    EXPECT_FALSE(caster->GetSpellHistory()->HasCooldown(29166));
+}
+
 TEST_F(PveNativeEncounterDatabaseTest, AutomaticInnervateTargetsTheAssignedHumanHealerAndUsesActualNativeMana)
 {
-    ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
-    for (auto const& ai : _supportAis)
-        ai->GetBot()->removeSpell(16190, SPEC_MASK_ALL, false);
-
+    ASSERT_NO_FATAL_FAILURE(CreateInnervateGroup(false));
     auto* caster = _supportPlayers.front();
     auto* target = _supportPlayers[1];
-    caster->SetByteValue(UNIT_FIELD_BYTES_0, 0, RACE_TAUREN);
-    caster->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_DRUID);
-    caster->setPowerType(POWER_MANA);
-    caster->SetMaxPower(POWER_MANA, 100000);
-    caster->SetCreateMana(100000);
-    caster->SetPower(POWER_MANA, 100000);
-    caster->SetFloatValue(UNIT_MOD_CAST_SPEED, 1.0f);
-    caster->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
-    target->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
-    sPlayerbotsMgr.AddPlayerbotData(caster, true);
-    _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(caster));
-    ASSERT_TRUE(_supportAis.back());
     auto& ai = *_supportAis.back();
-    ASSERT_TRUE(caster->addSpell(29166, SPEC_MASK_ALL, true));
-    ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
-    GroupSupportMgr::Instance().UpdateMap(_map.get());
     auto ledger = ai.GetSupportState().Reservations();
     ASSERT_TRUE(ledger);
     auto tasks = ledger->Snapshot();

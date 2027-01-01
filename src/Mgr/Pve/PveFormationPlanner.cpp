@@ -526,8 +526,8 @@ std::optional<PveFormationRequest> BuildPveRandomFormationRequest(PveRandomCateg
 namespace
 {
 // Keep the selected spell, base floor, timing, slot and faction/access checks intact.
-// Scan unused candidates once. Commit all measured replacements together. If the
-// cycle cannot be funded, leave the original party available for later map evidence.
+// Scan reserves at most twice. Only commit a joint change after every role
+// can fund the same cycle. Do not mix actors across destinations.
 template <class Iterator, class Accessible>
 std::optional<bool> PreferFundedUkCycle(std::array<PveFormationCandidate const*, 5>& party,
                                         PveUkCastFloor const& heal,
@@ -549,8 +549,10 @@ std::optional<bool> PreferFundedUkCycle(std::array<PveFormationCandidate const*,
     if (cycle->Funded())
         return true;
 
-    // A delayed first heal can extend the shared horizon by another bolt. Only
-    // consider a comparable healer when the original trio can all fund that cycle.
+    // A faster equivalent healer may shorten the cycle enough for the
+    // current mages, or leave fewer deficits for available replacements.
+    auto* fastest = party[1];
+    auto shortest = *cycle;
     if (party[1]->Capacity == Readiness::Unknown)
     {
         for (; nextHealer != end; ++nextHealer)
@@ -565,47 +567,60 @@ std::optional<bool> PreferFundedUkCycle(std::array<PveFormationCandidate const*,
                 (heal.Fits(1) && other.Available - other.Reserve < heal.Available - heal.Reserve))
                 continue;
             auto alternative = MeasurePveUkFirstCycle(damage, other);
-            if (alternative && alternative->Funded() && accessible(*nextHealer))
+            if (!alternative || (!alternative->Funded() && shortest.HealManaFits &&
+                                 alternative->CompletionMs >= shortest.CompletionMs) ||
+                !accessible(*nextHealer))
+                continue;
+            if (alternative->Funded())
             {
                 party[1] = *nextHealer;
                 return true;
             }
+            shortest = *alternative;
+            fastest = *nextHealer;
         }
     }
-    if (!cycle->HealManaFits)
-        return false;
 
-    auto repaired = party;
-    auto funded = cycle->BoltManaFits;
-    for (; begin != end; ++begin)
+    auto repair = [&](PveRandomUkFirstCycle const& window, PveFormationCandidate const* healer)
     {
-        auto* candidate = *begin;
-        auto it = floors.find(candidate->Actor.Ticket.Actor.Guid);
-        if (it == floors.end())
-            continue;
-        auto const& other = it->second;
-        // Equal timing means equal cast count within this cycle. A candidate
-        // matching multiple deficits can therefore fill any one of them.
-        for (std::size_t i = 0; i < damage.size(); ++i)
+        if (!window.HealManaFits)
+            return false;
+        auto repaired = party;
+        auto funded = window.BoltManaFits;
+        for (auto current = begin; current != end; ++current)
         {
-            auto const& old = damage[i];
-            if (funded[i] || other.Learned != old.Learned || other.BaseMinimum != old.BaseMinimum ||
-                other.FirstCompletionMs != old.FirstCompletionMs || other.IntervalMs != old.IntervalMs ||
-                !other.Fits(cycle->Bolts[i] + 1))
+            auto* candidate = *current;
+            auto it = floors.find(candidate->Actor.Ticket.Actor.Guid);
+            if (it == floors.end())
                 continue;
-            if (!accessible(candidate))
-                break;
-            repaired[i + 2] = candidate;
-            funded[i] = true;
-            if (std::all_of(funded.begin(), funded.end(), [](bool fits) { return fits; }))
+            auto const& other = it->second;
+            // Equal timing means equal cast count within this cycle. A candidate
+            // matching multiple deficits can therefore fill any one of them.
+            for (std::size_t i = 0; i < damage.size(); ++i)
             {
-                party = repaired;
-                return true;
+                auto const& old = damage[i];
+                if (funded[i] || other.Learned != old.Learned || other.BaseMinimum != old.BaseMinimum ||
+                    other.FirstCompletionMs != old.FirstCompletionMs || other.IntervalMs != old.IntervalMs ||
+                    !other.Fits(window.Bolts[i] + 1))
+                    continue;
+                if (!accessible(candidate))
+                    break;
+                repaired[i + 2] = candidate;
+                funded[i] = true;
+                if (std::all_of(funded.begin(), funded.end(), [](bool fits) { return fits; }))
+                {
+                    repaired[1] = healer;
+                    party = repaired;
+                    return true;
+                }
+                break;
             }
-            break;
         }
-    }
-    return false;
+        return false;
+    };
+    // Prefer keeping the original healer. With unchanged mage timing, a
+    // shorter cycle never needs more casts, so one alternate pass suffices.
+    return repair(*cycle, party[1]) || (fastest != party[1] && repair(shortest, fastest));
 }
 }  // namespace
 

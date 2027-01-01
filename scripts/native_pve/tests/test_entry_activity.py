@@ -33,6 +33,24 @@ Native RDF activity end group=105
         self.assertEqual((report["first_line"], report["last_line"]), (2, 7))
         self.assertEqual(report["sha256"], hashlib.sha256(self.path.read_bytes()).hexdigest())
 
+    def test_six_real_applicants_require_exactly_one_unassigned_world_bot(self):
+        idle = ("PvE place: map=0 instance=0 difficulty=0 zone=12 area=9 kind=1 bots=1 "
+                "mapName='Eastern Kingdoms' areaName='Northshire' mode=n/a maxPlayers=0 combat=0 recovery=0 "
+                "inMixed=0 inBotOnly=0 unclassified=1 assignedTanks=0 assignedHealers=0 assignedDamage=0 "
+                "assignedOther=0 assignmentUnknown=0 lfgTanks=0 lfgHealers=0 lfgDamage=0")
+        expanded = (self.block.replace("5 online", "6 online").replace("tracked=5 fresh=5", "tracked=6 fresh=6")
+                    .replace("world=0", "world=1").replace("Native RDF activity end", idle + "\nNative RDF activity end"))
+        self.entry["native_five_entry_reserve_map"] = "0"
+        self.path.write_text(expanded)
+        self.assertEqual(verify_entry_activity(self.root, self.entry)["reserve"], idle)
+        for old, new in (("6 online", "5 online"), ("fresh=6", "fresh=5"), ("world=1", "world=0"),
+                         ("unclassified=1", "unclassified=0"), ("lfgDamage=0", "lfgDamage=1"),
+                         ("map=0", "map=1"), ("queued=0", "queued=1"), ("dungeon=5", "dungeon=6")):
+            with self.subTest(field=old):
+                self.path.write_text(expanded.replace(old, new))
+                with self.assertRaises(AssertionError):
+                    verify_entry_activity(self.root, self.entry)
+
     def test_normal_mode_matches_only_normal_report(self):
         self.entry["native_five_entry_difficulty"] = "0"
         self.path.write_text(self.block.replace("heroic", "normal").replace("difficulty=1", "difficulty=0"))

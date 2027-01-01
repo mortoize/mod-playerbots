@@ -404,7 +404,7 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CORPSE_AUTO_CYCLE=1']
         if args.controller_rdf_entry:
             report['five_entry_mode'] = args.controller_rdf_entry
-            report['five_entry_inputs'] = ('Level 80 equipped pool and requested difficulty. Native selection with explicit content/capacity '
+            report['five_entry_inputs'] = ('Six equipped level 80 applicants for five slots and requested difficulty. Native selection with explicit content/capacity '
                                            'inputs for missing profiles or assessments. No destination override or production activation.')
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_ENTRY=' + args.controller_rdf_entry]
         report['native_mixed_heroic_requested'] = args.mixed_heroic_demand
@@ -643,7 +643,15 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
                 report['native_five_entry'] = entry
                 heroic = args.controller_rdf_entry == 'heroic'
                 assert entry['native_five_entry_bots'] == '5'
-                assert entry['native_five_entry_discovered'] == entry['native_five_entry_selected'] == '5'
+                assert entry['native_five_entry_discovered'] == '6'
+                assert entry['native_five_entry_selected'] == '5'
+                assert entry['native_five_entry_prefix_blocked'] == '1'
+                assert entry['native_five_entry_reserve_eligible'] == entry['native_five_entry_reserve_free'] == '1'
+                chosen = [int(guid) for guid in entry['native_five_entry_selected_guids'].split()]
+                reserve = int(entry['native_five_entry_reserve'])
+                assert len(chosen) == len(set(chosen)) == 5 and min(chosen) > 0
+                assert reserve > 0 and reserve not in chosen
+                assert int(entry['native_five_entry_reserve_map']) >= 0
                 assert entry['native_five_entry_unassessed_blocked'] == '1'
                 assert entry['native_five_entry_supplied_profile_capacity'] == '1'
                 assert int(entry['native_five_entry_category']) == (262 if heroic else 261)
