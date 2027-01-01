@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <limits>
 #include <mutex>
+#include <set>
 
 #include "GroupRosterStore.h"
 #include "LFGMgr.h"
@@ -57,6 +58,53 @@ bool CanMatchQueueMember(Player& bot, Player& member)
            !participant->HasIgnore(bot.GetGUID());
 }
 
+bool IsWrathRandom(std::uint32_t category)
+{
+    return category == RANDOM_DUNGEON_NORMAL_WOTLK || category == RANDOM_DUNGEON_HEROIC_WOTLK;
+}
+
+struct MixedRandomSlot
+{
+    std::uint32_t Entry;
+    bool AllowCompleted;
+
+    bool Available(lfg::LfgLockMap const& locks) const
+    {
+        auto it = locks.find(Entry);
+        return it == locks.end() || (AllowCompleted && it->second == LFG_LOCKSTATUS_RAID_LOCKED);
+    }
+};
+
+// Read the same loaded dungeon group and lock keys as LFGMgr::LoadLFGDungeons and GetCompatibleDungeons.
+// The actual queue's expanded list is private. Only the native matcher can confirm a match.
+std::vector<MixedRandomSlot> AvailableWrathSlots(Player& bot, std::uint32_t category)
+{
+    std::vector<MixedRandomSlot> result;
+    auto const* random = sLFGMgr->GetLFGDungeon(category);
+    auto const mode = category == RANDOM_DUNGEON_NORMAL_WOTLK ? DUNGEON_DIFFICULTY_NORMAL : DUNGEON_DIFFICULTY_HEROIC;
+    if (!random || random->type != LFG_TYPE_RANDOM || !random->group || random->difficulty != mode)
+        return result;
+
+    auto const& locks = sLFGMgr->GetLockedDungeons(bot.GetGUID());
+    bool const allowCompleted = sWorld->getBoolConfig(CONFIG_LFG_ALLOW_COMPLETED);
+    for (auto const* row : sLFGDungeonStore)
+    {
+        if (!row || row->GroupID != random->group || row->TypeID == LFG_TYPE_RANDOM)
+            continue;
+        auto const* dungeon = sLFGMgr->GetLFGDungeon(row->ID);
+        if (!dungeon || dungeon->group != random->group || dungeon->difficulty != mode ||
+            (dungeon->type != LFG_TYPE_DUNGEON && dungeon->type != LFG_TYPE_HEROIC) ||
+            (dungeon->x == 0.0f && dungeon->y == 0.0f && dungeon->z == 0.0f) ||
+            sLFGMgr->IsDungeonDisabled(dungeon->map, mode))
+            continue;
+
+        MixedRandomSlot slot{dungeon->Entry(), allowCompleted};
+        if (slot.Available(locks))
+            result.push_back(slot);
+    }
+    return result;
+}
+
 bool CurrentHumanRequest(Player& member, std::uint32_t category)
 {
     auto* session = member.GetSession();
@@ -88,7 +136,36 @@ bool CanFillPveRandomDemand(Player& bot, std::uint32_t category, std::uint8_t ro
     if (it == RandomQueueSources.end() || bot.GetGroup() || !bot.GetSession() ||
         bot.GetSession()->GetSessionOrigin() != SessionOrigin::Headless)
         return false;
+    bool const wrath = IsWrathRandom(category);
+    auto const slots = wrath ? AvailableWrathSlots(bot, category) : std::vector<MixedRandomSlot>{};
+    if (wrath && slots.empty())
+        return false;
     std::array<std::uint8_t, 4> roles{};
+    std::array<ObjectGuid, 4> participants{};
+    auto sharesDestination = [&](std::size_t count, Group* group)
+    {
+        if (!wrath)
+            return true;
+        // A refill has one assigned destination. JoinLfg skips new locks for the existing party only.
+        if (group && group->isLFGGroup() && sLFGMgr->GetOldState(group->GetGUID()) == LFG_STATE_DUNGEON)
+        {
+            auto id = sLFGMgr->GetDungeon(group->GetGUID());
+            return std::any_of(slots.begin(), slots.end(),
+                               [id](auto const& slot) { return (slot.Entry & 0x00ffffff) == id; });
+        }
+        std::array<lfg::LfgLockMap const*, 4> locks{};
+        for (std::size_t i = 0; i < count; ++i)
+            locks[i] = &sLFGMgr->GetLockedDungeons(participants[i]);
+
+        // Every member needs the same destination. Separate pairwise intersections are insufficient.
+        return std::any_of(slots.begin(), slots.end(), [&](auto const& slot)
+                           {
+                               for (std::size_t i = 0; i < count; ++i)
+                                   if (!slot.Available(*locks[i]))
+                                       return false;
+                               return true;
+                           });
+    };
     for (auto const& [guid, source] : it->second)
     {
         auto* member = ObjectAccessor::FindConnectedPlayer(guid);
@@ -102,7 +179,9 @@ bool CanFillPveRandomDemand(Player& bot, std::uint32_t category, std::uint8_t ro
         if (!group)
         {
             roles[0] = sLFGMgr->GetRoles(guid);
-            if (PveLfgRoleFits(std::span{roles}.first(1), role) && CanMatchQueueMember(bot, *member))
+            participants[0] = guid;
+            if (PveLfgRoleFits(std::span{roles}.first(1), role) && CanMatchQueueMember(bot, *member) &&
+                sharesDestination(1, nullptr))
                 return true;
             continue;
         }
@@ -119,9 +198,10 @@ bool CanFillPveRandomDemand(Player& bot, std::uint32_t category, std::uint8_t ro
                 sLFGMgr->GetState(slot.guid) != LFG_STATE_QUEUED ||
                 !sLFGMgr->GetSelectedDungeons(slot.guid).contains(category) || !CanMatchQueueMember(bot, *participant))
                 break;
+            participants[n] = slot.guid;
             roles[n++] = sLFGMgr->GetRoles(slot.guid);
         }
-        if (n == members.size() && PveLfgRoleFits(std::span{roles}.first(n), role))
+        if (n == members.size() && PveLfgRoleFits(std::span{roles}.first(n), role) && sharesDestination(n, group))
             return true;
     }
     return false;
@@ -311,7 +391,9 @@ namespace
             // The demand cache and native LFG state belong to the world thread.
             std::map<uint32, PlayerbotPve::PveLfgDemandKind> dungeons;
             auto level = actor->GetLevel();
-            for (auto id : sRandomPlayerbotMgr.LfgDungeons[actor->GetTeamId()])
+            auto const& demandIds = sRandomPlayerbotMgr.LfgDungeons[actor->GetTeamId()];
+            bool refreshed = false;
+            for (auto id : std::set<uint32>(demandIds.begin(), demandIds.end()))
             {
                 auto const* dungeon = sLFGDungeonStore.LookupEntry(id);
                 if (!dungeon || (dungeon->TypeID != LFG_TYPE_RANDOM && dungeon->TypeID != LFG_TYPE_DUNGEON &&
@@ -321,6 +403,18 @@ namespace
                     (level > dungeon->MinLevel + 10 && dungeon->TypeID == LFG_TYPE_DUNGEON) ||
                     (!sPlayerbotAIConfig.RandomBotJoinLfgOutleveledExpansion && IsExpansionOutleveled(dungeon, level)))
                     continue;
+                if (!actor->GetGroup() && PlayerbotPve::IsWrathRandom(id) && !refreshed)
+                {
+                    // Refresh only the applicant. The native lock hook must not invalidate our actor or authority.
+                    if (!actor->GetSession()->GetRBACData() || !actor->IsInWorld() || actor->IsBeingTeleported() ||
+                        actor->IsDuringRemoveFromWorld())
+                        continue;
+                    sLFGMgr->InitializeLockedDungeons(actor);
+                    if (!IsValid() || ObjectAccessor::FindConnectedPlayer(GetBotGuid()) != actor ||
+                        actor->GetLevel() != level)
+                        return false;
+                    refreshed = true;
+                }
                 if (!actor->GetGroup() && dungeon->TypeID == LFG_TYPE_RANDOM &&
                     !PlayerbotPve::CanFillPveRandomDemand(*actor, id, _roles))
                     continue;

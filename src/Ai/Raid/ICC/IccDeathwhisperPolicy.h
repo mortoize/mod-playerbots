@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 
@@ -36,6 +37,19 @@ inline bool PauseDamage(bool shielded, bool redirect, float own, float tank)
 
 // 72011 and 72012 use SpellRadius.dbc 18 and 9 respectively.
 inline float ShadeRange(bool heroic, bool large) { return heroic ? (large ? 22.0f : 17.0f) : 12.0f; }
+
+inline bool EvadeShade(bool pursued, float distance, bool heroic, bool large)
+{
+    return pursued && distance < ShadeRange(heroic, large);
+}
+
+// The encounter multiplier permits only escape when a shade closes on its victim.
+inline std::uint32_t ControlBit(std::size_t seat, bool tankDuty, bool prevented, bool evading)
+{
+    return seat < 25 && !tankDuty && !prevented && !evading ? 1u << seat : 0u;
+}
+
+bool ShadeThreat(Player& player, Unit* shade);
 
 inline bool WorthCasting(int remaining, std::uint32_t duration, bool covered)
 {

@@ -93,29 +93,13 @@ float IccLadyDeathwhisperMultiplier::GetValue(Action* action)
         Ldw::AnyControlled(*bot, *boss))
         return 0.0f;
 
-    static constexpr uint32 VENGEFUL_SHADE_ID = NPC_SHADE;
-
-    // Get the nearest hostile NPCs
-    const GuidVector npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
-
-    // Allow the IccShadeLadyDeathwhisperAction to run
     if (dynamic_cast<IccShadeLadyDeathwhisperAction*>(action))
         return 1.0f;
 
-    for (auto const& npcGuid : npcs)
-    {
-        Unit* shade = botAI->GetUnit(npcGuid);
-
-        if (!shade || shade->GetEntry() != VENGEFUL_SHADE_ID)
-            continue;
-
-        if (!shade->GetVictim() || shade->GetVictim()->GetGUID() != bot->GetGUID())
-            continue;
-
-        if (shade->IsAlive() && shade->InSamePhase(bot) &&
-            bot->GetDistance2d(shade) < Ldw::ShadeRange(bot->GetMap()->IsHeroic(), bot->GetMap()->Is25ManRaid()))
+    auto const npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
+    for (auto const& guid : npcs)
+        if (Ldw::ShadeThreat(*bot, botAI->GetUnit(guid)))
             return 0.0f;
-    }
 
     return 1.0f;
 }

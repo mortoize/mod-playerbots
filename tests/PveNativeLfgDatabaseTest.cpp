@@ -51,6 +51,7 @@
 #include "RBAC.h"
 #include "RandomPlayerbotMgr.h"
 #include "ScriptDefines/DatabaseScript.h"
+#include "ScriptDefines/GlobalScript.h"
 #include "ScriptMgr.h"
 #include "SocialMgr.h"
 #include "SpellInfo.h"
@@ -150,6 +151,28 @@ public:
     }
 };
 
+// Limit the destination sets of specific fixture actors. Never remove an original lock.
+class NativeMixedDemandLocks : public GlobalScript
+{
+public:
+    NativeMixedDemandLocks()
+        : GlobalScript("playerbots_native_mixed_demand_locks", {GLOBALHOOK_ON_INITIALIZE_LOCKED_DUNGEONS})
+    {
+    }
+
+    static inline std::map<ObjectGuid, std::set<std::uint32_t>> Maps;
+
+    void OnInitializeLockedDungeons(Player* player, uint8&, uint32& lock, lfg::LFGDungeonData const* dungeon) override
+    {
+        if (lock || !player || !dungeon || dungeon->type != lfg::LFG_TYPE_DUNGEON ||
+            dungeon->expansion != EXPANSION_WRATH_OF_THE_LICH_KING)
+            return;
+        auto found = Maps.find(player->GetGUID());
+        if (found != Maps.end() && !found->second.contains(dungeon->map))
+            lock = lfg::LFG_LOCKSTATUS_MISSING_ITEM;
+    }
+};
+
 class PveNativeLfgDatabaseTest : public PlayerbotOwnedFixture
 {
 public:
@@ -222,6 +245,7 @@ protected:
             ASSERT_TRUE(sObjectMgr->GetMapEntranceTrigger(574));
             sLFGMgr->LoadLFGDungeons();
             lfg::AddSC_LFGScripts();
+            std::make_unique<NativeMixedDemandLocks>().release();
             AddPlayerbotsPveLfgObserverScript();
             AddPlayerbotsPveCastObserverScripts();
             AddPlayerbotsPveGroupObserverScript();
@@ -262,6 +286,7 @@ protected:
             if (_claimed.IsValid())
                 SharedPveActorClaims()->Release(_claimed);
             ClearPveRandomDemand();
+            NativeMixedDemandLocks::Maps.clear();
             PveReadinessStore::Instance().Clear();
             PlayerbotWorldThreadProcessor::instance().ClearQueue();
             if (_group)
@@ -721,6 +746,29 @@ TEST_F(PveNativeLfgDatabaseTest, DepartedHumanDoesNotLeaveAStaleRandomSlotForASo
     PlayerbotWorldThreadProcessor::instance().Update(50);
     EXPECT_EQ(sLFGMgr->GetState(bot->GetGUID()), lfg::LFG_STATE_NONE);
     EXPECT_EQ(sLFGMgr->GetState(human->GetGUID()), lfg::LFG_STATE_NONE);
+
+    // Supply a new native heroic request. The bare applicant has no gear.
+    _category = Category(DUNGEON_DIFFICULTY_HEROIC);
+    ASSERT_NE(_category, 0u);
+    sRandomPlayerbotMgr.LfgDungeons[TEAM_ALLIANCE] = {_category};
+    WorldPackets::LFG::LFGJoin heroic{WorldPacket(CMSG_LFG_JOIN)};
+    heroic.Roles = lfg::PLAYER_ROLE_HEALER;
+    heroic.Slots.push_back(_category);
+    human->GetSession()->HandleLfgJoinOpcode(heroic);
+    ASSERT_EQ(sLFGMgr->GetState(human->GetGUID()), lfg::LFG_STATE_QUEUED);
+    ObservePveRandomDemand(*human, _category);
+    ASSERT_TRUE(LfgJoinAction(_ais.front().get()).Execute(Event()));
+    PlayerbotWorldThreadProcessor::instance().Update(50);
+    EXPECT_FALSE(CanFillPveRandomDemand(*bot, _category, lfg::PLAYER_ROLE_DAMAGE));
+    EXPECT_EQ(sLFGMgr->GetState(bot->GetGUID()), lfg::LFG_STATE_NONE);
+    EXPECT_EQ(sLFGMgr->GetState(human->GetGUID()), lfg::LFG_STATE_QUEUED);
+    auto const* uk = sLFGMgr->GetLFGDungeon(242);
+    ASSERT_TRUE(uk);
+    auto const& locks = sLFGMgr->GetLockedDungeons(bot->GetGUID());
+    auto lock = locks.find(uk->Entry());
+    ASSERT_NE(lock, locks.end());
+    EXPECT_EQ(lock->second, lfg::LFG_LOCKSTATUS_TOO_LOW_GEAR_SCORE);
+    RecordProperty("native_random_heroic_applicant_gear_blocked", 1);
 }
 
 TEST_F(PveNativeLfgDatabaseTest, NativePassiveTalentLearningRevokesAnAlreadyQueuedAutomaticRole)
@@ -765,6 +813,11 @@ TEST_F(PveNativeLfgDatabaseTest, AHumanLedPartialGroupKeepsHumanInputNativeWhile
     sGroupMgr->AddGroup(_group);
     ASSERT_TRUE(_group->AddMember(_players.back()));
     ASSERT_EQ(_group->GetMembersCount(), 2u);
+    // Each pair shares one map. The original two members can only enter Azjol-Nerub together.
+    NativeMixedDemandLocks::Maps[_players.front()->GetGUID()] = {574, 601};
+    NativeMixedDemandLocks::Maps[_players.back()->GetGUID()] = {576, 601};
+    for (auto* member : _players)
+        sLFGMgr->InitializeLockedDungeons(member, _group);
     EXPECT_FALSE(LfgJoinAction(_ais.front().get()).Execute(Event()));
     WorldPackets::LFG::LFGJoin packet{WorldPacket(CMSG_LFG_JOIN)};
     packet.Roles = lfg::PLAYER_ROLE_DAMAGE;
@@ -813,10 +866,35 @@ TEST_F(PveNativeLfgDatabaseTest, AHumanLedPartialGroupKeepsHumanInputNativeWhile
     healer->GetSocial()->SetSocialEntryForTest(tank->GetGUID(), 0, "");
     ASSERT_TRUE(CanFillPveRandomDemand(*tank, _category, lfg::PLAYER_ROLE_TANK));
     RecordProperty("native_random_nonleader_ignore_both_directions", 1);
+    auto const leaderLocks = sLFGMgr->GetLockedDungeons(human->GetGUID());
+    auto const healerLocks = sLFGMgr->GetLockedDungeons(healer->GetGUID());
+    ASSERT_TRUE(LfgJoinAction(_ais.back().get()).Execute(Event()));
+    NativeMixedDemandLocks::Maps[tank->GetGUID()] = {574, 576};
+    PlayerbotWorldThreadProcessor::instance().Update(50);
+    ASSERT_EQ(sLFGMgr->GetState(tank->GetGUID()), lfg::LFG_STATE_NONE);
+    ASSERT_EQ(sLFGMgr->GetState(_group->GetGUID()), lfg::LFG_STATE_QUEUED);
+    ASSERT_FALSE(CanFillPveRandomDemand(*tank, _category, lfg::PLAYER_ROLE_TANK));
+    auto const& tankLocks = sLFGMgr->GetLockedDungeons(tank->GetGUID());
+    auto const* uk = sLFGMgr->GetLFGDungeon(202);
+    auto const* nexus = sLFGMgr->GetLFGDungeon(225);
+    auto const* azjol = sLFGMgr->GetLFGDungeon(204);
+    ASSERT_TRUE(uk && nexus && azjol);
+    EXPECT_FALSE(tankLocks.contains(uk->Entry()) || leaderLocks.contains(uk->Entry()));
+    EXPECT_FALSE(tankLocks.contains(nexus->Entry()) || healerLocks.contains(nexus->Entry()));
+    EXPECT_FALSE(leaderLocks.contains(azjol->Entry()) || healerLocks.contains(azjol->Entry()));
+    EXPECT_TRUE(tankLocks.contains(azjol->Entry()));
+    EXPECT_TRUE(leaderLocks.contains(nexus->Entry()));
+    EXPECT_TRUE(healerLocks.contains(uk->Entry()));
+    NativeMixedDemandLocks::Maps.erase(tank->GetGUID());
     ASSERT_TRUE(LfgJoinAction(_ais.back().get()).Execute(Event()));
     PlayerbotWorldThreadProcessor::instance().Update(50);
     EXPECT_EQ(sLFGMgr->GetState(tank->GetGUID()), lfg::LFG_STATE_QUEUED);
     EXPECT_EQ(sLFGMgr->GetRoles(tank->GetGUID()), lfg::PLAYER_ROLE_TANK);
+    EXPECT_FALSE(sLFGMgr->GetLockedDungeons(tank->GetGUID()).contains(azjol->Entry()));
+    EXPECT_EQ(sLFGMgr->GetSelectedDungeons(tank->GetGUID()), lfg::LfgDungeonSet({_category}));
+    EXPECT_EQ(sLFGMgr->GetLockedDungeons(human->GetGUID()), leaderLocks);
+    EXPECT_EQ(sLFGMgr->GetLockedDungeons(healer->GetGUID()), healerLocks);
+    RecordProperty("native_random_pairwise_without_common_map_blocked", 1);
     EXPECT_EQ(_group->GetMembersCount(), 2u);
     EXPECT_EQ(_group->GetLeaderGUID(), human->GetGUID());
     EXPECT_EQ(sLFGMgr->GetRoles(human->GetGUID()), lfg::PLAYER_ROLE_DAMAGE);

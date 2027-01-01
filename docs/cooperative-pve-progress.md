@@ -1,6 +1,16 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2027-01-01 09:55 UTC
+Frissítve 2027-01-01 10:11 UTC
+
+## Vegyes RDF, Power Infusion és Lady Deathwhisper
+
+A felajánlkozó bot a normál és heroic Wrath kategórián belül olyan célpontot keres, ahová a csoport minden tagja beléphet a szerver nyilvántartott korlátozásai szerint. Pótláskor a már kijelölt dungeont ellenőrzi. Az eredeti kategória megmarad, a végleges párosítást a szerver végzi. A natív teszt lefed egy csak páronként egyező felállást, az újra szabaddá váló közös célpontot és a túl alacsony felszerelés miatti heroic kizárást.
+
+A pap kivárja az érvényes beosztást a Power Infusion használatával. A 132. változat nyolc korábbi tesztje még az első csoportfrissítés előtt várt sikeres használatot, egy új teszt pedig a 250 ms-os frissítési időn belül próbálkozott. Ezekben külön ellenőrizzük a várakozást és a friss beosztás melletti döntést.
+
+Lady Deathwhispernél a Shade elől menekülő, tankoló vagy a szükséges varázslat használatában akadályozott bot kiesik a Dominate Mind célpontjainak kontrolljára kijelölhető szereplők közül. Az ember által már elkezdett kontrollt figyelembe vesszük. A natív raidharc még hátravan.
+
+21 jegyzőkönyvben 1875 különböző C++-teszt 1898 futása és 47 Python-teszt sikerült.
 
 ## A második sárkány megközelítése normál Utgarde Keepben
 
@@ -554,13 +564,13 @@ A [naplóelemző](../scripts/native_pve/guardian_arrival.py) a 20261230T10523853
 
 ## Következő játékmeneti cél
 
-A csapatnak meg kell ítélnie, mely ellenfelek csatlakozhatnak a műhelyharcba, kibírja-e a tank a várható sebzést, és elegendő-e a gyógyítás és a kontroll. A 16 eredeti NPC közelségi aggróját, a segítséghívást és négy járőr útvonalát külön már vizsgáltuk. A futásvezérlő a kezdeti kockázatokat már együtt vizsgálja. A későbbi csatlakozók és a csapat kapacitásának összevetése még hiányzik.
+A normál Utgarde Keep szerverpróbáján a csapat már legyőzte a három Forge Mastert és az első sárkányt a kísérőjével. A további útvonalhoz a sárkányterem többi ellenfelénél is ellenőrizni kell a megközelítést, a harcot és az újragyülekezést. A műhelyben külön kell követni a járőrök miatti eltéréseket és a dobás nélkül induló harcokat.
 
 ## Következő feladatok
 
-1. A járőr-/üldözési mozgás, a késleltetett/ismételt segítség és a közvetlen aggró közös, időbeli lefedése.
-2. A teljes ellenfélcsoport és a sebzés/CC összekapcsolása a csapatkapacitással és a futásvezérlővel.
-3. Saját következő UK-harc, majd teljes normal/heroic pilot, bossokkal és helyreállással.
+1. A sárkányterem, Keleseth herceg, majd a további szakaszok és bossok bejárása az eredeti szervermechanikákkal.
+2. A később bekapcsolódó ellenfelek, a megszakítások és a csapat erőforrásainak ellenőrzése a teljes út során.
+3. Teljes normál és heroic próba, harc utáni újraszerveződéssel és halál utáni visszatéréssel.
 4. Általános kaszt-/rotáció-/összeállítás-lefedettség és tényleges automatikus random szervezés.
 5. Mind a 25 tartalom végrehajtható profiljai, 10/25 fős raidmechanikák és beosztások.
 6. Teljes közös AI/support, emberes csapatok, restart/crash/wipe és nagy létszámú teljesítményelfogadás.

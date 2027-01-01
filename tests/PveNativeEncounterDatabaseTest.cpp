@@ -17225,7 +17225,9 @@ protected:
         if (example == InfusionBurstCase::Healing)
             ASSERT_NO_FATAL_FAILURE(healing());
 
-        ASSERT_TRUE(priest.CanCastSpell(10060, mage));
+        // A class cast cannot bypass the first group update, even during a damage proc.
+        ASSERT_FALSE(priest.GetSupportState().Reservations());
+        EXPECT_FALSE(priest.CanCastSpell(10060, mage));
         GroupSupportMgr::Instance().UpdateMap(_map.get());
         auto ledger = priest.GetSupportState().Reservations();
         ASSERT_TRUE(ledger);
@@ -17233,6 +17235,7 @@ protected:
         if (example == InfusionBurstCase::NoProc || example == InfusionBurstCase::TooShort)
         {
             EXPECT_TRUE(tasks.empty());
+            EXPECT_TRUE(priest.CanCastSpell(10060, mage));
             EXPECT_FALSE(priest.GetSupportState().DueIntent());
             mage->InterruptNonMeleeSpells(true);
             return;
@@ -17351,8 +17354,24 @@ protected:
         ASSERT_EQ(task.Family, AbilityFamily::PowerInfusion);
         ASSERT_EQ(task.Token.Actor.Guid, caster->GetGUID().GetRawValue());
         ASSERT_EQ(task.TargetGuid, _player->GetGUID().GetRawValue());
-        EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*_supportAis[1], 10060, _player));
-        EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*_supportAis[1], 10060, _supportPlayers[2]));
+        auto& backup = *_supportAis[1];
+        ASSERT_EQ(backup.GetBot(), _supportPlayers[2]);
+        ASSERT_EQ(backup.GetSupportState().Reservations(), ledger);
+        ASSERT_TRUE(backup.GetBot()->GetCombatManager().HasPvECombat());
+        EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(backup, 10060, _player));
+        EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(backup, 10060, backup.GetBot()));
+        // GroupSupportMgr can unbind the priest while a new roster is pending.
+        // The class self-buff must still yield to the scheduled infusion.
+        backup.GetSupportState().Unbind();
+        EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(backup, 10060, _player));
+        EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(backup, 10060, backup.GetBot()));
+        EXPECT_FALSE(SupportExecutionPolicy::AllowLocationSpell(backup, 10060));
+        sPlayerbotAIConfig.GroupSupportEnabled = false;
+        EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(backup, 10060, backup.GetBot()));
+        sPlayerbotAIConfig.GroupSupportEnabled = true;
+        ASSERT_TRUE(backup.GetSupportState().Bind(ledger));
+        EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(backup, 10060, backup.GetBot()));
+        EXPECT_FALSE(backup.GetBot()->GetSpellHistory()->HasCooldown(10060));
         auto due = priest.GetSupportState().DueIntent();
         ASSERT_TRUE(due);
         if (takeover)
@@ -19368,6 +19387,33 @@ TEST_F(PveNativeEncounterDatabaseTest, NativePowerInfusionBurstPrefersTheActiveH
 TEST_F(PveNativeEncounterDatabaseTest, NativePowerInfusionBurstYieldsWhenHealingDemandAppears)
 {
     CheckBurstInfusion(InfusionBurstCase::LateHealing);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativePowerInfusionWaitsForRosterRefreshEvenWithNoClaims)
+{
+    ASSERT_NO_FATAL_FAILURE(CreateTideGroup(false));
+    for (auto const& actor : _supportAis)
+        actor->GetBot()->removeSpell(16190, SPEC_MASK_ALL, false);
+    auto& ai = *_supportAis.front();
+    auto* caster = ai.GetBot();
+    caster->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_PRIEST);
+    ASSERT_TRUE(caster->addSpell(10060, SPEC_MASK_ALL, true));
+    ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+    GroupSupportMgr::Instance().UpdateMap(_map.get());
+    auto ledger = ai.GetSupportState().Reservations();
+    ASSERT_TRUE(ledger);
+    ASSERT_TRUE(ledger->Snapshot().empty());
+    ASSERT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 10060, caster));
+    GroupRosterStore::Instance().MarkDirty(ledger->Context().GroupGuid);
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 10060, caster));
+    EXPECT_FALSE(SupportExecutionPolicy::AllowLocationSpell(ai, 10060));
+    // The map samples the roster every 250 ms. Publishing alone cannot update the ledger.
+    std::this_thread::sleep_for(std::chrono::milliseconds(260));
+    ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+    EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(ai, 10060, caster));
+    GroupSupportMgr::Instance().UpdateMap(_map.get());
+    EXPECT_TRUE(SupportExecutionPolicy::AllowSpell(ai, 10060, caster));
+    EXPECT_FALSE(caster->GetSpellHistory()->HasCooldown(10060));
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeAutomaticPowerInfusionSupportsAnActiveHumanHealer)

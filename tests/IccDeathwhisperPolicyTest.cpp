@@ -53,6 +53,46 @@ TEST(IccDeathwhisperPolicyTest, SkipActiveHumanControlOrExpiringCharm)
     EXPECT_TRUE(WorthCasting(501, 0, false));
 }
 
+TEST(IccDeathwhisperPolicyTest, ShadeDutyUsesTheSameVictimAndDistanceInEveryRaidMode)
+{
+    for (bool heroic : {false, true})
+        for (bool large : {false, true})
+        {
+            auto const limit = ShadeRange(heroic, large);
+            EXPECT_FALSE(EvadeShade(false, limit - 1.0f, heroic, large));
+            EXPECT_TRUE(EvadeShade(true, limit - 0.1f, heroic, large));
+            EXPECT_FALSE(EvadeShade(true, limit, heroic, large));
+        }
+}
+
+TEST(IccDeathwhisperPolicyTest, ControlPassesToTheNextBotWhenThePreferredCasterMustEvade)
+{
+    auto const fleeing = EvadeShade(true, 20.0f, true, true);
+    auto first = ControlBit(0, false, false, fleeing);
+    auto second = ControlBit(1, false, false, false);
+    auto third = ControlBit(2, false, false, false);
+    auto fourth = ControlBit(3, false, false, false);
+    auto owners = Match(std::array{first | second, first | third, first | fourth});
+    EXPECT_EQ(owners[0], 1);
+    EXPECT_EQ(owners[1], 2);
+    EXPECT_EQ(owners[2], 3);
+    first = ControlBit(0, false, false, EvadeShade(false, 20.0f, true, true));
+    EXPECT_EQ(Match(std::array{first | second})[0], 0);
+}
+
+TEST(IccDeathwhisperPolicyTest, NoControlAssignmentForTankVictimOrPreventedSpell)
+{
+    EXPECT_EQ(ControlBit(0, true, false, false), 0u);
+    EXPECT_EQ(ControlBit(0, false, true, false), 0u);
+    EXPECT_EQ(ControlBit(24, false, false, false), 1u << 24);
+    EXPECT_EQ(ControlBit(25, false, false, false), 0u);
+    auto const available = ControlBit(1, false, false, false);
+    auto const reserved = WorthCasting(9000, 1000, true) ? available : 0u;
+    auto owners = Match(std::array{reserved, available});
+    EXPECT_EQ(owners[0], -1);
+    EXPECT_EQ(owners[1], 1);
+}
+
 TEST(IccDeathwhisperPolicyTest, HeroicShadesLeaveBlastMargin)
 {
     EXPECT_EQ(ShadeRange(false, true), 12.0f);

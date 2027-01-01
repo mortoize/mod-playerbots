@@ -4,6 +4,7 @@
  * or (at your option) any later version.
  */
 
+#include <list>
 #include <tuple>
 
 #include "EncounterMarkers.h"
@@ -15,6 +16,7 @@
 #include "IccTankHandoff.h"
 #include "InstanceScript.h"
 #include "Multiplier.h"
+#include "NativeMapParty.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
 #include "PlayerbotAdminMgr.h"
@@ -64,7 +66,7 @@ bool AlreadyControlled(Player& player)
 bool ControlInFlight(Spell* cast)
 {
     auto const* info = cast ? cast->GetSpellInfo() : nullptr;
-    return info &&
+    return info && cast->getState() != SPELL_STATE_FINISHED &&
            (info->HasAura(SPELL_AURA_MOD_CONFUSE) || info->HasAura(SPELL_AURA_MOD_STUN) ||
             info->HasAura(SPELL_AURA_MOD_FEAR) || info->HasAura(SPELL_AURA_MOD_PACIFY_SILENCE) || info->Id == 51514);
 }
@@ -94,19 +96,40 @@ uint32 ControlSpell(Player& player)
     return 0;
 }
 
+bool EscapesShade(Player& caster)
+{
+    std::list<Creature*> shades;
+    auto* map = caster.GetMap();
+    caster.GetCreatureListWithEntryInGrid(shades, NPC_SHADE, Ldw::ShadeRange(map->IsHeroic(), map->Is25ManRaid()));
+    return std::any_of(shades.begin(), shades.end(), [&](Creature* shade) { return Ldw::ShadeThreat(caster, shade); });
+}
+
+uint32 CasterBit(Player& caster, Unit& boss, ObjectGuid main, SpellInfo const& info, std::size_t seat)
+{
+    bool const tankDuty = boss.GetVictim() == &caster || main == caster.GetGUID() || PlayerbotAI::IsTank(&caster);
+    bool const prevented =
+        (info.PreventionType == SPELL_PREVENTION_TYPE_SILENCE && caster.HasUnitFlag(UNIT_FLAG_SILENCED)) ||
+        (info.PreventionType == SPELL_PREVENTION_TYPE_PACIFY && caster.HasUnitFlag(UNIT_FLAG_PACIFIED));
+    return Ldw::ControlBit(seat, tankDuty, prevented, !boss.HasAura(Ldw::Barrier) && EscapesShade(caster));
+}
+
 bool TryDominateControl(PlayerbotAI& ai, Unit& boss)
 {
     auto* bot = ai.GetBot();
-    if (!ControlSpell(*bot) || PlayerbotAI::IsTank(bot) || !LdwActor(*bot))
+    if (!ControlSpell(*bot) || PlayerbotAI::IsTank(bot) || !LdwActor(*bot) || !Ldw::AnyControlled(*bot, boss))
+        return false;
+
+    auto roster = EncounterHelpers::CurrentNativeTankSource(bot);
+    if (!roster || roster->Members.size() > 25)
         return false;
 
     std::vector<Player*> targets;
     std::vector<Player*> actors;
     std::set<ObjectGuid> reserved;
-    for (auto const& slot : bot->GetGroup()->GetMemberSlots())
+    for (auto const& row : roster->Members)
     {
-        auto* member = ObjectAccessor::GetPlayer(*bot, slot.guid);
-        if (!member || !member->IsAlive() || !member->InSamePhase(bot) || member->GetGroup() != bot->GetGroup())
+        auto* member = row.Actor;
+        if (!member || !member->IsAlive() || !member->GetSession() || member->GetSession()->IsLoggingOut())
             continue;
 
         if (Ldw::Controlled(member, boss))
@@ -120,9 +143,11 @@ bool TryDominateControl(PlayerbotAI& ai, Unit& boss)
             if (auto* cast = member->GetCurrentSpell(type); ControlInFlight(cast))
                 reserved.insert(cast->m_targets.GetUnitTargetGUID());
 
-        actors.push_back(member);
+        // Observe client casts above, but never assign a client a bot action.
+        if (LdwActor(*member) && member->IsInCombatWith(&boss) && ControlSpell(*member))
+            actors.push_back(member);
     }
-    if (targets.empty() || targets.size() > 3 || actors.size() > 25)
+    if (targets.empty() || targets.size() > 3 || actors.empty())
         return false;
 
     std::sort(targets.begin(), targets.end(), [](auto* a, auto* b) { return a->GetGUID() < b->GetGUID(); });
@@ -134,8 +159,7 @@ bool TryDominateControl(PlayerbotAI& ai, Unit& boss)
     for (std::size_t i = 0; i < actors.size(); ++i)
     {
         Player& caster = *actors[i];
-        if (!LdwActor(caster) || !caster.IsInCombat() || PlayerbotAI::IsTank(&caster) ||
-            caster.IsNonMeleeSpellCast(false) || caster.HasUnitState(UNIT_STATE_LOST_CONTROL))
+        if (caster.IsNonMeleeSpellCast(false) || caster.HasUnitState(UNIT_STATE_LOST_CONTROL))
             continue;
 
         uint32 id = ControlSpell(caster);
@@ -149,6 +173,10 @@ bool TryDominateControl(PlayerbotAI& ai, Unit& boss)
         if (!time || (*time && caster.isMoving()))
             continue;
 
+        auto const bit = CasterBit(caster, boss, roster->Main, *info, i);
+        if (!bit)
+            continue;
+
         for (std::size_t j = 0; j < targets.size(); ++j)
         {
             Player* target = targets[j];
@@ -156,7 +184,7 @@ bool TryDominateControl(PlayerbotAI& ai, Unit& boss)
             if (aura && Ldw::WorthCasting(aura->GetDuration(), *time, reserved.contains(target->GetGUID())) &&
                 caster.IsValidAttackTarget(target) && !target->IsImmunedToSpell(info) &&
                 caster.IsWithinDistInMap(target, info->GetMaxRange(false)) && caster.IsWithinLOSInMap(target))
-                choices[j] |= 1u << i;
+                choices[j] |= bit;
         }
     }
 
@@ -169,12 +197,24 @@ bool TryDominateControl(PlayerbotAI& ai, Unit& boss)
             continue;
 
         auto id = ControlSpell(*bot);
-        return PlayerbotPve::SupportExecutionPolicy::AllowSpell(ai, id, target) && ai.CanCastSpell(id, target) &&
+        auto const* info = sSpellMgr->GetSpellInfo(id);
+        return info && LdwActor(*bot) && CasterBit(*bot, boss, roster->Main, *info, assignment[j]) &&
+               PlayerbotPve::SupportExecutionPolicy::AllowSpell(ai, id, target) && ai.CanCastSpell(id, target) &&
                ai.CastSpell(id, target);
     }
     return false;
 }
 }  // namespace
+
+bool IccDeathwhisperPolicy::ShadeThreat(Player& player, Unit* shade)
+{
+    if (!shade || shade->GetEntry() != NPC_SHADE || !shade->IsAlive() || !shade->IsInWorld() ||
+        shade->GetMap() != player.GetMap() || !shade->InSamePhase(&player))
+        return false;
+
+    auto* map = player.GetMap();
+    return EvadeShade(shade->GetVictim() == &player, player.GetDistance2d(shade), map->IsHeroic(), map->Is25ManRaid());
+}
 
 bool IccDeathwhisperPolicy::Controlled(Unit* unit, Unit& boss)
 {
@@ -589,27 +629,28 @@ Unit* IccAddsLadyDeathwhisperAction::FindAndCollectAdd(Unit* boss)
 
 bool IccAddsLadyDeathwhisperAction::HandleNonTankAddEvasion()
 {
-    GuidVector const npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
+    Unit* boss = AI_VALUE2(Unit*, "find target", "lady deathwhisper");
+    if (!boss)
+        return false;
 
+    GuidVector const npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
     bool targetedByAdd = false;
+    bool allowControl = false;
     for (auto const& npcGuid : npcs)
     {
         Unit* unit = botAI->GetUnit(npcGuid);
-        if (!unit || !unit->IsAlive() || unit->GetVictim() != bot)
+        if (!unit || !unit->IsAlive() || unit->GetVictim() != bot || !IsAdd(unit))
             continue;
 
-        if (IsAdd(unit))
-        {
-            targetedByAdd = true;
-            ApplyCCToAdd(unit);
-        }
+        // Reserve control for Dominate even when a cultist attacks the caster directly.
+        if (!targetedByAdd)
+            allowControl = !Ldw::AnyControlled(*bot, *boss);
+        targetedByAdd = true;
+        if (allowControl && ApplyCCToAdd(unit))
+            allowControl = false;
     }
 
     if (!targetedByAdd)
-        return false;
-
-    Unit* boss = AI_VALUE2(Unit*, "find target", "lady deathwhisper");
-    if (!boss)
         return false;
 
     if (boss->HasAura(Ldw::Barrier))
@@ -875,7 +916,6 @@ bool IccAddsLadyDeathwhisperAction::UpdateRaidTargetIcon(Unit* target)
 
 bool IccShadeLadyDeathwhisperAction::Execute(Event /*event*/)
 {
-    static constexpr uint32 VENGEFUL_SHADE_ID = NPC_SHADE;
     float const SAFE_DISTANCE = Ldw::ShadeRange(bot->GetMap()->IsHeroic(), bot->GetMap()->Is25ManRaid());
 
     GuidVector const npcs = AI_VALUE(GuidVector, "nearest hostile npcs");
@@ -889,17 +929,10 @@ bool IccShadeLadyDeathwhisperAction::Execute(Event /*event*/)
     {
         Unit* shade = botAI->GetUnit(npcGuid);
 
-        if (!shade || !shade->IsAlive() || !shade->InSamePhase(bot) || shade->GetEntry() != VENGEFUL_SHADE_ID)
-            continue;
-
-        if (!shade->GetVictim() || shade->GetVictim()->GetGUID() != bot->GetGUID())
+        if (!Ldw::ShadeThreat(*bot, shade))
             continue;
 
         float const currentDistance = bot->GetDistance2d(shade);
-
-        if (currentDistance >= SAFE_DISTANCE)
-            continue;
-
         float dx = bot->GetPositionX() - shade->GetPositionX();
         float dy = bot->GetPositionY() - shade->GetPositionY();
         float dist = std::sqrt(dx * dx + dy * dy);

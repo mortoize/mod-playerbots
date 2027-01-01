@@ -9491,6 +9491,39 @@
         "src/Mgr/Pve/PveUkDrakeDamage.cpp"
       ],
       "behavior": "After the first pair in World120, a player path to spawn 125949 ended above its actual position. Use the stationary creature as the native path source for incoming-lane measurement only. Stage from the observed regroup point and project the healer and ranged slots with native terrain, range and clearance checks."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Mixed Wrath random dungeon eligibility across the queue entry",
+      "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/DungeonFinding/LFGQueue.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Base/Actions/LfgActions.cpp",
+        "tests/PveNativeLfgDatabaseTest.cpp"
+      ],
+      "behavior": "Intersect the applicant's freshly initialized locks with the queued members' existing public locks for one common destination. Preserve the native random category and the configured completed-instance rule. Only the server queue knows its expanded matches."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Lady Deathwhisper Shade escape and Dominate Mind control availability",
+      "paths": [
+        "src/server/scripts/Northrend/IcecrownCitadel/boss_lady_deathwhisper.cpp",
+        "src/server/scripts/Northrend/IcecrownCitadel/icecrown_citadel.h",
+        "src/server/game/Spells/Spell.cpp"
+      ],
+      "destinations": [
+        "src/Ai/Raid/ICC/Action/ICCActions_LDW.cpp",
+        "src/Ai/Raid/ICC/ICCMultipliers.cpp",
+        "src/Ai/Raid/ICC/IccDeathwhisperPolicy.h",
+        "tests/IccDeathwhisperPolicyTest.cpp"
+      ],
+      "behavior": "The paired boss selects up to 0/1/1/3 charms and summons victim-bound shades in phase two. Use the existing module escape margins for movement, action suppression and control selection. Exclude current tank duties and apply native spell prevention types. Observe human control casts without assigning a client. No change to native targets, durations or threat."
     }
   ],
   "external_modules_added": [],
