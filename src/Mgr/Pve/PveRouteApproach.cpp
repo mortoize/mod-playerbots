@@ -1053,6 +1053,23 @@ std::optional<PveNativeRespawnObservation> FirstFloorRespawn(Map& map, PveNative
     return IsPveNativeRespawnPending(observation, now) ? std::optional{observation} : std::nullopt;
 }
 
+bool FirstDrakePairDown(Map& map, Player& observer)
+{
+    auto const stamp = MonotonicNow();
+    for (auto source : {PveNativeSpawnAnchor{24083, 125953}, PveNativeSpawnAnchor{24082, 1971381}})
+    {
+        auto [first, last] = map.GetCreatureBySpawnIdStore().equal_range(source.Spawn);
+        auto* unit = first == last ? nullptr : first->second;
+        if (first != last && (!unit || std::next(first) != last || unit->FindMap() != &map ||
+                              !unit->InSamePhase(&observer) || unit->GetEntry() != source.Entry))
+            return false;
+        auto respawn = FirstFloorRespawn(map, source, unit, observer.GetPhaseMask(), stamp);
+        if (!respawn || respawn->RespawnAtSeconds <= respawn->NativeNowSeconds + 10)
+            return false;
+    }
+    return true;
+}
+
 bool FirstFloorMastersDown(Map& map, PveRunMapReadiness const& report, Milliseconds now)
 {
     if (!report.OpeningPackSource || report.OrderedPacks.State != PveObjectiveState::Satisfied ||
@@ -4119,7 +4136,13 @@ bool CanContinuePveForgeRegroup(Map& map, PveStagedRunFrame const& frame, PveEnt
         if (id == move.Actor && member.Role != Role::Tank)
             actor = p;
     }
-    return phases && actor && Clear(*actor, move.Path, frame.Group, nullptr, {}, true, true);
+    if (!phases || !actor)
+        return false;
+    if (postForge && PveUkFirstDrakeRegroupPoint(move.Path.Start))
+        return PveUkFirstDrakeRegroupPoint(move.Path.Destination) &&
+               std::all_of(move.Path.Points.begin(), move.Path.Points.end(), PveUkFirstDrakeRegroupPoint) &&
+               FirstDrakePairDown(map, *actor) && ClearDrakeStaging(*actor, move.Path, frame.Group);
+    return Clear(*actor, move.Path, frame.Group, nullptr, {}, true, true);
 }
 
 std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
@@ -4323,29 +4346,13 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
     { return pos[0] >= 340 && pos[0] <= 390 && pos[1] >= -18 && pos[1] <= 18 && pos[2] >= 21 && pos[2] <= 27; };
     bool const postForge = routeGoal == 1 && readiness->OrderedPacks.State == PveObjectiveState::Satisfied &&
                            inLastForge(std::array{tank->GetPositionX(), tank->GetPositionY(), tank->GetPositionZ()});
-    auto pairDown = [&]()
-    {
-        auto const stamp = MonotonicNow();
-        for (auto source : {PveNativeSpawnAnchor{24083, 125953}, PveNativeSpawnAnchor{24082, 1971381}})
-        {
-            auto [first, last] = map.GetCreatureBySpawnIdStore().equal_range(source.Spawn);
-            auto* unit = first == last ? nullptr : first->second;
-            if (first != last && (!unit || std::next(first) != last || unit->FindMap() != &map ||
-                                  !unit->InSamePhase(tank) || unit->GetEntry() != source.Entry))
-                return false;
-            auto respawn = FirstFloorRespawn(map, source, unit, tank->GetPhaseMask(), stamp);
-            if (!respawn || respawn->RespawnAtSeconds <= respawn->NativeNowSeconds + 10)
-                return false;
-        }
-        return true;
-    };
     bool const postDrake = !fixedDestination && routeGoal == 1 && players.size() == 5 &&
                            std::all_of(players.begin(), players.end(), [](Player* p)
                                        {
                                            return p && PveUkFirstDrakeRegroupPoint(
                                                            {p->GetPositionX(), p->GetPositionY(), p->GetPositionZ()});
                                        }) &&
-                           pairDown();
+                           FirstDrakePairDown(map, *tank);
     if (!fixedDestination && (IsPveForgeGoal(routeGoal) || postForge || postDrake) &&
         frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL && readiness->Encounter.State == PveObjectiveState::Pending &&
         readiness->Encounter.Goal == 1 && !readiness->Encounter.InProgress && tank->IsStopped() && tank->IsAlive() &&
@@ -4420,7 +4427,7 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
                 return fail("regroup-state");
             auto attempt = [&](std::array<float, 3> const& point)
             {
-                auto step = ObservePveLivingRouteStep(member, point);
+                auto step = ObservePveLivingRouteStep(member, point, postDrake && diagnostic ? &diagnostic->Ground : nullptr);
                 if (step && step->Length > 1 && step->Length <= 6 && inside(step->Start) && inside(step->Destination) &&
                     (!postForge || (inLastForge(step->Start) && inLastForge(step->Destination) &&
                                     std::all_of(step->Points.begin(), step->Points.end(), inLastForge))) &&
@@ -4429,13 +4436,24 @@ std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(
                     std::all_of(step->Points.begin(), step->Points.end(), inside) &&
                     tank->GetExactDist(step->Destination[0], step->Destination[1], step->Destination[2]) + 0.25f <
                         farthest &&
-                    Clear(member, *step, frame.Group, nullptr, {}, true, true))
+                    (postDrake ? Clear(member, *step, frame.Group, diagnostic, {}, false, false, false, 0, nullptr, true)
+                               : Clear(member, *step, frame.Group, nullptr, {}, true, true)))
                 {
                     return step;
                 }
                 return decltype(step){};
             };
             auto step = attempt(rally);
+            if (postDrake && !step)
+            {
+                if (diagnostic)
+                {
+                    diagnostic->Actor = member.GetGUID().GetRawValue();
+                    if (!diagnostic->Blocker)
+                        diagnostic->Reason = "drake-regroup-path";
+                }
+                return std::nullopt;
+            }
             if (!step && routeGoal == 4 && !repair)
             {
                 std::array start{member.GetPositionX(), member.GetPositionY(), member.GetPositionZ()};

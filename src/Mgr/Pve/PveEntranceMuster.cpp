@@ -321,7 +321,8 @@ std::optional<PveForgeContactEstimate> ObserveForgeContact(Map& map, PveStagedRu
     estimate.LimitingAuraSpell = report.LimitingAuraSpell;
     estimate.LimitingAuraActor = report.LimitingAuraActor;
     estimate.AuraLifetimeMs = report.PartyAuraLifetimeMs;
-    if ((report.LimitingAuraSpell == 6346 || report.LimitingAuraSpell == 43039) && report.PartyAuraLifetimeMs &&
+    if ((report.LimitingAuraSpell == 6346 || report.LimitingAuraSpell == 43039 || report.LimitingAuraSpell == 48169) &&
+        report.PartyAuraLifetimeMs &&
         frame.ProfileId == 574 && frame.ProfileVersion == 1 && frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL &&
         !targets.empty() &&
         std::all_of(targets.begin(), targets.end(),

@@ -1,6 +1,20 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2027-01-01 08:43 UTC
+Frissítve 2027-01-01 08:59 UTC
+
+## Nexus – a szellem saját AI-val jut el a portálig
+
+A 121. változatban a bot emberi vezetővel, normál és heroic nehézségen is 22 mozgásszakasszal tette meg a 375,34 yardos utat. A halál után a próbakeret állította a szellemet a coldarrai temetőbe. A bot az eredeti példányhoz kérte a belépést a 4983-as portálnál. A próbakeret az egyszeri kérés ellenőrzéséhez megvétózta a belépést, ezért a tényleges visszatérés külön szerverpróbát igényel.
+
+21 jegyzőkönyvben 1868 különböző C++ teszt 1891 futása és 47 Python-teszt sikerült. A 2013 vizsgált forrásfájl egyezett, az előző ellenőrzésből egy teszt sem maradt ki.
+
+## A 116. változat ismételt szerverpróbája
+
+Azonos binárissal az RDF-jelentkezés és a belépés sikerült. A 68-as normál jelentkezés után a 80-as összehasonlító ötös a bejárati őröket és tizenegy műhelyellenfelet győzött le, köztük mindhárom Forge Mastert. Kilenc harcnál párosítható a dobás, a terv és a halál. A sárkányt a tank 47488-as, az idomárt a harmadik szereplő 42914-es varázslata ölte meg. A pap csomagnaplója alapján a két ellenfél első észlelésétől a második halálos találatig 15 787 ms telt el.
+
+A tank (344.286, 156.561), a pap (379.447, 138.266) helyen állt. Az új távolsághatár önmagában nem oldotta meg a felzárkózást. A végleges napló utolsó 155 másodpercében 147 azonos elutasítás szerepel. A futást lezártuk (137), a tesztszolgáltatások leálltak. Mind az öt karakter életben volt, Keleseth elérése még hiányzott.
+
+A 120. változat a két eredeti ellenfél halálát és újraéledési idejét mozgás közben is vizsgálja. A sárkányterem ismert, igazoltan helyben álló ellenfeleinél csak a feltételezett futásból adódó távolsági ráhagyást engedi el. Közvetlen támadási távolságban az útvonal továbbra is tiltott. A 125901-es munkás előtt 144 mintában a Shadow Protection volt a legrövidebb figyelembe vett hatás. A normál 24078-as és 24080-as ellenfelek fizikai és tűzsebzési becslésében a kizárólag árnyékellenállást adó 48169-es aura már nem korlátozza az időkeretet.
 
 ## Késő RDF-válasz, emberi varázslás és a Nexus mozgáspróbája
 

@@ -99,7 +99,9 @@ PveUkAuraWindow ObservePveUkAuraWindow(std::span<Player* const> players, PveUkAu
             // The handler applies 43664 to the drake. Its shadow ticks never
             // contribute to the party damage budget. Player-directed damage
             // is physical (43931/49722/38621/54983) or fire (50653).
-            if (scope == PveUkAuraScope::NormalDrakePair && spell == 48169)
+            // ObservePveUkForgeTankWindow likewise budgets only physical and fire
+            // for the original normal metalworkers and weaponsmiths.
+            if ((scope == PveUkAuraScope::NormalDrakePair || scope == PveUkAuraScope::NormalSmiths) && spell == 48169)
             {
                 auto const* info = aura->GetSpellInfo();
                 if (info && info->Id == spell && info->Effects[0].IsEffect(SPELL_EFFECT_APPLY_AURA) &&

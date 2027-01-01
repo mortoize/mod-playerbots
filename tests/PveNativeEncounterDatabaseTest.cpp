@@ -6689,7 +6689,7 @@ protected:
     {
         bool const nexus = _map->GetId() == 576;
         auto const trigger = nexus ? 4983u : 4745u;
-        ASSERT_TRUE(nexus || ai);
+        ASSERT_TRUE(ai);
         sObjectMgr->LoadAreaTriggers();
         sObjectMgr->LoadAreaTriggerTeleports();
         auto const* entrance = sObjectMgr->GetAreaTrigger(trigger);
@@ -6770,6 +6770,12 @@ protected:
             };
             sample(grave->x, grave->y, grave->z);
             fallen->GetMotionMaster()->Initialize();
+            ASSERT_TRUE(PublishWorldGroupRoster(fallen->GetGroup(), MonotonicNow()));
+            ASSERT_TRUE(IsPveSelfCorpseReturnCandidate(*ai));
+            auto origin = ReadPveDeathOrigin(*ai);
+            ASSERT_TRUE(origin);
+            ASSERT_TRUE(IsPveCorpseDestinationCurrent(*ai, *origin));
+            std::shared_ptr<PveCorpseReturnState> recovery;
             unsigned segments = 0;
             float yards = 0;
             while (!IsAtPveCorpseEntrance(*fallen, *portal))
@@ -6814,13 +6820,7 @@ protected:
                 auto checked = ObservePveCorpseGroundPath(*fallen, step->Destination);
                 ASSERT_TRUE(checked);
                 ASSERT_EQ(checked->Points, step->Points);
-                ::Movement::PointsArray line;
-                for (auto const& point : checked->Points)
-                    line.emplace_back(point[0], point[1], point[2]);
-                ::Movement::MoveSplineInit movement(fallen);
-                movement.MovebyPath(line);
-                movement.SetWalk(false);
-                ASSERT_GT(movement.Launch(), 0);
+                ASSERT_TRUE(ExecutePveCorpseReturn(*ai, recovery));
                 ASSERT_FALSE(fallen->movespline->Finalized());
                 for (unsigned tick = 0; tick < 200 && !fallen->movespline->Finalized(); ++tick)
                 {
@@ -6831,11 +6831,27 @@ protected:
                     ASSERT_TRUE(fallen->HasCorpse());
                 }
                 ASSERT_TRUE(fallen->movespline->Finalized());
+                // Unit::Update calls OnUnitUpdate before UpdateSplineMovement. Let the
+                // observer acknowledge arrival before asking the AI for another order.
+                fallen->Unit::Update(1);
+                ASSERT_FALSE(fallen->HasUnitState(UNIT_STATE_ROAMING_MOVE));
                 ASSERT_LE(fallen->GetExactDist(end[0], end[1], end[2]), 0.1f);
                 yards += step->Length;
                 ++segments;
             }
             ASSERT_GT(segments, 1u);
+            ASSERT_TRUE(IsPveCorpseDestinationCurrent(*ai, *origin));
+            ASSERT_TRUE(IsAtPveCorpseEntrance(*fallen, *portal));
+            NativeAdmissionHook::Allowed = false;  // Probe dispatch only, veto actual worldport.
+            struct RestoreNexusAdmission
+            {
+                ~RestoreNexusAdmission() { NativeAdmissionHook::Allowed = true; }
+            } admission;
+            auto const calls = NativeAdmissionHook::Calls;
+            ASSERT_TRUE(ExecutePveCorpseReturn(*ai, recovery));
+            EXPECT_EQ(NativeAdmissionHook::Calls, calls + 1);
+            EXPECT_FALSE(fallen->IsBeingTeleported());
+            EXPECT_EQ(ReadPveDeathOrigin(*ai), origin);
             RecordProperty("native_nexus_corpse_steps", static_cast<int>(segments));
             RecordProperty("native_nexus_corpse_yards", std::to_string(yards));
             return;
@@ -13662,11 +13678,22 @@ protected:
         _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers, 975810 + difficulty);
         for (auto* member : _supportPlayers)
             member->SetGroup(_supportGroup.get(), 0);
-        ASSERT_TRUE(bot->addSpell(dispel, SPEC_MASK_ALL, true));
+        if (!std::getenv("PLAYERBOTS_NATIVE_NEXUS_CORPSE_TEST"))
+            ASSERT_TRUE(bot->addSpell(dispel, SPEC_MASK_ALL, true));
         sPlayerbotsMgr.AddPlayerbotData(bot, true);
         _supportAis.emplace_back(sPlayerbotsMgr.GetLifecycleAI(bot));
         auto* ai = _supportAis.back().get();
         ASSERT_TRUE(ai);
+        if (std::getenv("PLAYERBOTS_NATIVE_NEXUS_CORPSE_TEST"))
+        {
+            auto mode = static_cast<Difficulty>(difficulty);
+            bot->SetDungeonDifficulty(mode);
+            ASSERT_EQ(_supportGroup->GetLeaderGUID(), _player->GetGUID());
+            ASSERT_NO_FATAL_FAILURE(BindFixtureMember(0, _map->GetInstanceId(), false, mode, 576));
+            ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+            ASSERT_NO_FATAL_FAILURE(CheckNativeExteriorGhostGround(bot, &boss, ai));
+            return;
+        }
         auto* context = ai->GetAiObjectContext();
         auto* cold = context->GetTrigger("intense cold");
         auto* hop = context->GetAction("intense cold jump");
@@ -14137,18 +14164,8 @@ protected:
         }
         EXPECT_TRUE(boss->IsAlive());
         EXPECT_EQ(_instance->GetBossState(3), NOT_STARTED);
-        if (std::getenv("PLAYERBOTS_NATIVE_NEXUS_CORPSE_TEST"))
-        {
-            ASSERT_TRUE(survey);
-            ASSERT_FALSE(_player->GetGroup());
-            ASSERT_TRUE(_supportPlayers.empty());
-            _supportPlayers.push_back(_player);
-            _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
-            _player->SetGroup(_supportGroup.get(), 0);
-            ASSERT_NO_FATAL_FAILURE(CheckNativeExteriorGhostGround(_player, boss, nullptr));
-            return;
-        }
-        if (std::getenv("PLAYERBOTS_NATIVE_NEXUS_COLD_TEST"))
+        if (std::getenv("PLAYERBOTS_NATIVE_NEXUS_CORPSE_TEST") ||
+            std::getenv("PLAYERBOTS_NATIVE_NEXUS_COLD_TEST"))
         {
             ASSERT_NO_FATAL_FAILURE(CheckNativeKeristrasza(*boss, difficulty));
         }
@@ -18490,10 +18507,13 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkOnlyNormalSmithsIgnorePureFearWar
     auto* shadow = _player->AddAura(48169, _player);
     ASSERT_TRUE(shadow);
     shadow->SetDuration(750);
+    auto filtered = ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalSmiths);
+    EXPECT_EQ(filtered.LifetimeMs, 15000u);
+    EXPECT_EQ(filtered.Spell, 47440u);
     auto pair = ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalDrakePair);
     EXPECT_EQ(pair.Spell, 47440u);
     EXPECT_EQ(pair.LifetimeMs, 15000u);
-    EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalSmiths).Spell, 48169u);
+    EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalSmiths).Spell, 47440u);
     EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::Party).Spell, 6346u);
     auto* mage = _player;
     auto originalClass = mage->getClass();
@@ -18504,7 +18524,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkOnlyNormalSmithsIgnorePureFearWar
     ASSERT_TRUE(barrier);
     barrier->SetDuration(100);
     EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::Party).Spell, 43039u);
-    EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalSmiths).Spell, 48169u);
+    EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalSmiths).Spell, 47440u);
     EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalDrakePair).Spell, 47440u);
     mage->SetByteValue(UNIT_FIELD_BYTES_0, 1, CLASS_SHAMAN);
     EXPECT_EQ(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalSmiths).Spell, 43039u);
@@ -18512,6 +18532,7 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkOnlyNormalSmithsIgnorePureFearWar
     mage->SetByteValue(UNIT_FIELD_BYTES_0, 1, originalClass);
     shadow->SetDuration(0);
     EXPECT_FALSE(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalDrakePair).LifetimeMs);
+    EXPECT_FALSE(ObservePveUkAuraWindow(_supportPlayers, PveUkAuraScope::NormalSmiths).LifetimeMs);
     _player->RemoveAurasDueToSpell(48169);
     _player->RemoveAurasDueToSpell(6346);
     _player->RemoveAurasDueToSpell(47440);

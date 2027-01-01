@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2027-01-01T08:43:20.610786+00:00",
+  "at": "2027-01-01T08:59:20.751280+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "uk_raid_and_externals_log118",
+  "latest_verified_checkpoint": "uk_raid_and_externals_log121",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -65463,6 +65463,215 @@
         "confirmed": 16,
         "answers": 0,
         "limits": "Quarantined before the first RDF proposal answer. No instance entry."
+      },
+      {
+        "receipt": "native-full-world-integration-20270101T082659034711/receipt.json",
+        "receipt_sha256": "0fc316062dba2a587e5c427a6b015d11a16fab253ac840d4523ca0c2bc331030",
+        "binary_sha256": "2b499b14c381d8334b9abe2874a2259670b2f5cb62f5aeb4adf88910180eec82",
+        "compare_raid_gear": true,
+        "exit_code": 137,
+        "owned_services_stopped": true,
+        "priest_packets_sha256": "82c97d1a58517f4be08ecb83a151a19ae5e56ff0dabbcb7a9c66931d6b0c6cbc",
+        "priest_packets_bytes": 24576,
+        "drake_kills": [
+          {
+            "spawn": 125953,
+            "contact_ms": 158623,
+            "final": {
+              "milliseconds": 167314,
+              "recipient": 2,
+              "source": 1,
+              "target": 17388398565323178075,
+              "spell": 47488,
+              "kind": "spell_damage",
+              "amount": 4133,
+              "overkill": 2116,
+              "school": 1,
+              "absorbed": 0,
+              "resisted": 0,
+              "blocked": 0,
+              "hit_info": 0
+            }
+          },
+          {
+            "spawn": 1971381,
+            "contact_ms": 161219,
+            "final": {
+              "milliseconds": 174410,
+              "recipient": 2,
+              "source": 3,
+              "target": 17379391366051659935,
+              "spell": 42914,
+              "kind": "spell_damage",
+              "amount": 5913,
+              "overkill": 1937,
+              "school": 16,
+              "absorbed": 0,
+              "resisted": 0,
+              "blocked": 0,
+              "hit_info": 2
+            }
+          }
+        ],
+        "forge_inputs": {
+          "forge-combat-packets.tsv.json": "5da36ee187d93a25c4867a7c460cdcfd4ab6ccd46f36c97ad0fd4f4df4f0b5d7",
+          "native-capacity-inputs.tsv": "8b7e504c5a589f98996279b955f239de8c3d442bc8f20aa1643e61649d0d4c6f",
+          "forge-combat-packets.tsv": "2856305b90b3c86e0eb2ae3cce1e22a3ce311dcc68a0d80ed1eb4225cc1148d4",
+          "forge-combat.tsv": "df478f6eb4d9aba492c1c82f31c8ef96ac06a4e0de330f8a9c821c5bfc746384",
+          "forge-priest-packets.tsv.json": "7168174eef1fcd32f1bec8616f1ecb34466ae69dd50fe511268fa42e04ce9866",
+          "forge-priest-packets.tsv": "d7c592c4c641f0e54280f51874c158b2247e4ca62e05a17a6c50f9a5b7435838"
+        },
+        "prince_trace_sha256": "161ebcefe82a83c229fdd2db707313c84c67350af15d01cfe9f16097c6f624dc",
+        "spawns": [
+          125898,
+          125900,
+          125901,
+          125902,
+          125903,
+          125904,
+          125905,
+          125906,
+          125907,
+          125908,
+          125909
+        ],
+        "matched": [
+          {
+            "pack": 1,
+            "spawns": [
+              125906
+            ],
+            "forecast_ms": 15708,
+            "hit_to_last_death_ms": 5568
+          },
+          {
+            "pack": 2,
+            "spawns": [
+              125900
+            ],
+            "forecast_ms": 15708,
+            "hit_to_last_death_ms": 7672
+          },
+          {
+            "pack": 5,
+            "spawns": [
+              125909
+            ],
+            "forecast_ms": 15708,
+            "hit_to_last_death_ms": 6583
+          },
+          {
+            "pack": 6,
+            "spawns": [
+              125904
+            ],
+            "forecast_ms": 15708,
+            "hit_to_last_death_ms": 5834
+          },
+          {
+            "pack": 7,
+            "spawns": [
+              125898
+            ],
+            "forecast_ms": 15708,
+            "hit_to_last_death_ms": 8586
+          },
+          {
+            "pack": 8,
+            "spawns": [
+              125905
+            ],
+            "forecast_ms": 15708,
+            "hit_to_last_death_ms": 6454
+          },
+          {
+            "pack": 9,
+            "spawns": [
+              125902
+            ],
+            "forecast_ms": 15708,
+            "hit_to_last_death_ms": 7113
+          },
+          {
+            "pack": 10,
+            "spawns": [
+              125901
+            ],
+            "forecast_ms": 15708,
+            "hit_to_last_death_ms": 5655
+          },
+          {
+            "pack": 11,
+            "spawns": [
+              125903
+            ],
+            "forecast_ms": 15708,
+            "hit_to_last_death_ms": 7286
+          }
+        ],
+        "unmatched": [
+          {
+            "pack": 3,
+            "spawns": [
+              125907
+            ],
+            "opening_damage_events": 0,
+            "reason": "no unique opening hit near first contact"
+          },
+          {
+            "pack": 4,
+            "spawns": [
+              125908
+            ],
+            "recent_tasks": 0,
+            "reason": "no unambiguous recent authorized task"
+          }
+        ],
+        "stall_samples": 147,
+        "stall_ms": 154983,
+        "last_party_sample": {
+          "trace": "owned-prince.tsv",
+          "elapsed_ms": 342289,
+          "living": 5,
+          "fighting": 0,
+          "positions": {
+            "5": [
+              373.022,
+              142.924,
+              30.7664
+            ],
+            "4": [
+              373.473,
+              143.84,
+              30.7672
+            ],
+            "3": [
+              373.912,
+              144.813,
+              30.7681
+            ],
+            "2": [
+              379.447,
+              138.266,
+              30.7707
+            ],
+            "1": [
+              344.286,
+              156.561,
+              30.77
+            ]
+          },
+          "route": {
+            "goal": "0",
+            "step": "0",
+            "stop": "regroup-sight",
+            "blocker": "0",
+            "ground": "not-observed",
+            "quiet": "1",
+            "actor": "0"
+          }
+        },
+        "limits": "Stopped after repeated regroup-sight denial after both first-pair deaths. Prince not reached. No complete run."
       }
     ]
   },
@@ -65761,6 +65970,304 @@
     ],
     "limits": [
       "Native movement with supplied character and graveyard start. No bot issuer or worldport claim. World trial separate. No full dungeon or raid completion verified."
+    ],
+    "full_feature_complete": false
+  },
+  "uk_raid_and_externals_log121": {
+    "at": "2027-01-01T08:59:20.751280+00:00",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20270101T085120795201/validation/receipt.json",
+        "receipt_sha256": "c0c9470372d55444c8c82db2259269d6b95e76c4dd73a491ca40ab902d89dbfa",
+        "tests": {
+          "tests": 1605,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "32.431s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "hero99",
+        "receipt": "source-native-encounter-debug-20270101T085812951411/validation/receipt.json",
+        "receipt_sha256": "f0999f5ab6d5705058176b7b24e8b1dcb9f793e8bffeacaa90288dcfb6204d0e",
+        "tests": {
+          "tests": 14,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.357s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "hor_next",
+        "receipt": "source-native-encounter-debug-20270101T085550833565/validation/receipt.json",
+        "receipt_sha256": "24cf42c5b2359e800d374a43856e65984261c1bd0f0c3f3bb103d713d9a548f1",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.631s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "lfg18",
+        "receipt": "source-native-encounter-debug-20270101T085447927697/validation/receipt.json",
+        "receipt_sha256": "ec672fe40db2df01ca792d66c47746a6673519bc6aac6949046b2d86c80b9001",
+        "tests": {
+          "tests": 20,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "7.739s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "mimiron_loot_next",
+        "receipt": "source-native-encounter-debug-20270101T085746458065/validation/receipt.json",
+        "receipt_sha256": "2a058535bcc92b70bb4fee78123ad795ba44eb7bdb8ccdd61f9fd79872383a6b",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.567s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "mimiron_next",
+        "receipt": "source-native-encounter-debug-20270101T085738390429/validation/receipt.json",
+        "receipt_sha256": "2aec8303e010f3fa00b533174a59a3d052d71534d4e9b957f6bf941c5db476d8",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.189s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "nexus_cold_next",
+        "receipt": "source-native-encounter-debug-20270101T085812651668/validation/receipt.json",
+        "receipt_sha256": "751a3b24d9d2c492c6f242bc8c1840002681c71ffa745e19b4ad727e67baf531",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.586s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "nexus_ghost110",
+        "receipt": "source-native-encounter-debug-20270101T085403987778/validation/receipt.json",
+        "receipt_sha256": "abc2086765b12535172471030f6a88ab2650e24d95b5ad1a4a64eb805da0b22b",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.82s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "nexus_next",
+        "receipt": "source-native-encounter-debug-20270101T085829043906/validation/receipt.json",
+        "receipt_sha256": "30217b9ddbc70475e4e469f7b9f2c5e26351d48cbe77db7804a9d25d95d5e18a",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.478s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "nexus_route_next",
+        "receipt": "source-native-encounter-debug-20270101T085759920404/validation/receipt.json",
+        "receipt_sha256": "2d51645859455f19680bf8dea14f5371eda13d2baa07fba9ec066b7d3c3bc27e",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.984s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "onyxia25",
+        "receipt": "source-native-encounter-debug-20270101T085524684578/validation/receipt.json",
+        "receipt_sha256": "7e661e8ab91a6997be258207c51ad58dc8bcc078a650717c1a557cfd2153a9d8",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.506s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "onyxia_independent",
+        "receipt": "source-native-encounter-debug-20270101T085448393170/validation/receipt.json",
+        "receipt_sha256": "c91621b447c47c144afad7d91ef926d31a3fabe55d3a2980756334db7696b5c6",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.007s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "onyxia_raid_armored",
+        "receipt": "source-native-encounter-debug-20270101T085727341649/validation/receipt.json",
+        "receipt_sha256": "efb4855d7fc3730cf641deea0c73eaf1ef1a003795f2d336c4b6c00ad8b19125",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.014s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "onyxia_raid_budgeted",
+        "receipt": "source-native-encounter-debug-20270101T085648598802/validation/receipt.json",
+        "receipt_sha256": "42984b10b4a9ab35d368df6d4ad8b9f95dbf8b244f57f2591b6a347520ad21d0",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "7.25s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "onyxia_raid_healing",
+        "receipt": "source-native-encounter-debug-20270101T085623100736/validation/receipt.json",
+        "receipt_sha256": "cd08c8962a5a7ae9a48da11bb23b773cb4337f256e504128acafb939e0bc43ae",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "14.323s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "onyxia_raid_rotation",
+        "receipt": "source-native-encounter-debug-20270101T085705946410/validation/receipt.json",
+        "receipt_sha256": "124edb6d4a28b06312c7962eb8c971f135a1eeaef64e170729e344115f94d9ea",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "7.64s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "onyxia_throw",
+        "receipt": "source-native-encounter-debug-20270101T085619590526/validation/receipt.json",
+        "receipt_sha256": "3fc4459fd5d625ee430a7da91d826137d78afd31d46a4b57be3f0535d368135d",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.172s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "repo_raid73",
+        "receipt": "source-pve-repository-raid-20270101T085507600009/validation/receipt.json",
+        "receipt_sha256": "02a3f92b2e1909c7b741ab3c9653cececca951502f9cda8450a1779eb5a0447f",
+        "tests": {
+          "tests": 100,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "6.946s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "tocr_next",
+        "receipt": "source-native-encounter-debug-20270101T085553112585/validation/receipt.json",
+        "receipt_sha256": "23b9af80439331b410ff234871224d64bbc6708eabc295f8c1f1700d50f600f1",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.549s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "uk94",
+        "receipt": "source-native-encounter-debug-20270101T085451115047/validation/receipt.json",
+        "receipt_sha256": "e2cf612aef8b73bd99301c2e400b3d30a7451c7dfeb278122af0cc922a9af637",
+        "tests": {
+          "tests": 103,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "137.901s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      },
+      {
+        "kind": "uk98_quick",
+        "receipt": "source-native-encounter-debug-20270101T085844550437/validation/receipt.json",
+        "receipt_sha256": "892a836ea3371ca637172519f9f5178cb0e46cc87b15093ed1ace69004d2cb99",
+        "tests": {
+          "tests": 17,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.959s"
+        },
+        "binary_sha256": "edbf1fa8553a76f9a405ab4ff11e36d28c258104ac7c5ec405a051404a731b14"
+      }
+    ],
+    "source_files": 2013,
+    "distinct_cpp_tests": 1868,
+    "python_tests": 47,
+    "scope": "First drake regroup, normal forge aura scope and autonomous headless Nexus ghost route in a mixed group.",
+    "nexus_ground_survey": [
+      {
+        "name": "NativeNexusNormalSphereInteractions",
+        "native_nexus_corpse_steps": "22",
+        "native_nexus_corpse_yards": "375.341705"
+      },
+      {
+        "name": "NativeNexusHeroicSphereInteractions",
+        "native_nexus_corpse_steps": "22",
+        "native_nexus_corpse_yards": "375.341705"
+      }
+    ],
+    "limits": [
+      "Supplied graveyard start. Bot-initiated entry reached native admission veto. No worldport claim. World trial separate. No full dungeon or raid completion verified."
     ],
     "full_feature_complete": false
   }
