@@ -72619,5 +72619,295 @@
       "10 forge packs. Five hall deaths including 1971385 after a three-yard lateral move. No replan event proved for the stairs.",
       "Stopped after 151 immobile samples over 154617 ms. Single 125948, drake-stage-unknown. Not a Prince kill."
     ]
+  },
+  "drake_and_raid_diagnostics157": {
+    "evidence": [
+      {
+        "receipt": "source-engine-foundation-20270101T134015411076/validation/receipt.json",
+        "sha256": "afd4b497d3a8a89b41d533180f32d608965e05e0299435e425703f1bdb13f00c",
+        "exit_code": 0,
+        "tests": {
+          "tests": 1627,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "32.295s"
+        }
+      },
+      {
+        "kind": "drake157",
+        "receipt": "source-native-encounter-debug-20270101T134321639493/validation/receipt.json",
+        "sha256": "51406eb526ac5ebe27ce3ae22e8659ce67daa9cdb812009a1dc702847ab3fd09",
+        "exit_code": 1,
+        "tests": {
+          "tests": 3,
+          "failures": 3,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.437s"
+        },
+        "cases": [
+          {
+            "name": "NativeUkNormalExitDrakeSingleRageExpiry"
+          },
+          {
+            "name": "NativeUkNormalExitDrakeOverlappingRageExpiry"
+          },
+          {
+            "name": "NativeUkNormalDrakeHallUsesHandlerRageAndMeleeFrontal"
+          }
+        ]
+      },
+      {
+        "kind": "tomb157",
+        "receipt": "source-native-encounter-debug-20270101T134345612413/validation/receipt.json",
+        "sha256": "c3067beb409d7bd52d45976af19851c308a8523b76e7989d69d656c7cf109ad8",
+        "exit_code": 0,
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "9.707s"
+        },
+        "cases": [
+          {
+            "name": "NativeNormalOwnedUkRescueRequiresTheExactPartyAndPrisoner"
+          },
+          {
+            "name": "NativeHeroicOwnedUkRescueRequiresTheExactPartyAndPrisoner"
+          },
+          {
+            "name": "NativeNormalOwnedUkFrostboltBreaksPartyTomb",
+            "native_tomb_switch": "attack frost tomb",
+            "native_tomb_winner_1": "uk tomb frostbolt",
+            "native_tomb_winner_2": "uk tomb frostbolt",
+            "native_tomb_winner_3": "uk tomb frostbolt",
+            "native_tomb_start_hp": "1929",
+            "native_tomb_spell_ticks_ms": "9750",
+            "native_tomb_casts": "3",
+            "native_tomb_damaging_hits": "3",
+            "native_tomb_mana_spent": "1077",
+            "native_tomb_released_by_ai_bolt": "1"
+          },
+          {
+            "name": "NativeHeroicOwnedUkFrostboltBreaksPartyTomb",
+            "native_tomb_switch": "attack frost tomb",
+            "native_tomb_winner_1": "uk tomb frostbolt",
+            "native_tomb_winner_2": "uk tomb frostbolt",
+            "native_tomb_winner_3": "uk tomb frostbolt",
+            "native_tomb_winner_4": "uk tomb frostbolt",
+            "native_tomb_winner_5": "uk tomb frostbolt",
+            "native_tomb_start_hp": "3382",
+            "native_tomb_spell_ticks_ms": "16250",
+            "native_tomb_casts": "5",
+            "native_tomb_damaging_hits": "5",
+            "native_tomb_mana_spent": "1795",
+            "native_tomb_released_by_ai_bolt": "1"
+          }
+        ]
+      },
+      {
+        "kind": "uk98_quick",
+        "receipt": "source-native-encounter-debug-20270101T134432811705/validation/receipt.json",
+        "sha256": "c6fe46ba6f9337df915b9b51a29c6b39066f61c368a39519a99be0278f0a7e3f",
+        "exit_code": 0,
+        "tests": {
+          "tests": 17,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.892s"
+        },
+        "cases": [
+          {
+            "name": "NativePartySacrificeInfestRechecksHandRangeAndShieldThenDropsOnLoss"
+          },
+          {
+            "name": "NativePartySacrificePungentBlightKeepsManualRefreshAfterShieldLoss"
+          },
+          {
+            "name": "NativePartySacrificeRequiresEntireRedirectAndMargin"
+          },
+          {
+            "name": "NativePartySacrificeExcludesAssignedMainTank"
+          },
+          {
+            "name": "NativeVigilanceRedirectsOnlyNewThreatFromHumanDamageDealer"
+          },
+          {
+            "name": "NativeVigilanceRedirectsOnlyNewThreatFromBotDamageDealer"
+          },
+          {
+            "name": "NativeVigilancePreservesAnEarlierTankAssignment"
+          },
+          {
+            "name": "NativeVigilanceYieldsWhenHumanWarriorCoversRecipient"
+          },
+          {
+            "name": "NativeVigilanceDoesNotSurviveATankSwap"
+          },
+          {
+            "name": "NativeVigilanceRechecksTheHighestThreatDamageDealer"
+          },
+          {
+            "name": "NativeVigilanceIgnoresLowThreatAndTheSecondTank"
+          },
+          {
+            "name": "NativeVigilanceUsesTheNativeGlyphRedirect"
+          },
+          {
+            "name": "NativeVigilanceSkipsAnExistingRedirect"
+          },
+          {
+            "name": "NativeVigilanceNeverAssignsTheHumanTank"
+          },
+          {
+            "name": "NativeUkStairCatchUpUsesBoundedShortClimbChecks"
+          },
+          {
+            "name": "NativeNormalOwnedBotDefendsItsActuallyEngagedPartyWithoutPullingAQuietBoss"
+          },
+          {
+            "name": "NativeHeroicOwnedBotDefendsItsActuallyEngagedPartyWithoutPullingAQuietBoss"
+          }
+        ]
+      },
+      {
+        "kind": "warder157",
+        "receipt": "source-native-encounter-debug-20270101T134321238382/validation/receipt.json",
+        "sha256": "35e81e593edcbbcd7dba14184a3717392072ae58104cb9756c9fbea88daa300f",
+        "exit_code": 0,
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "104.31s"
+        },
+        "cases": [
+          {
+            "name": "NativeOnyxiaTenOriginalWarderSecondCycle",
+            "warder_finish_result": "member-dead",
+            "warder_finish_ms": "49575",
+            "warder_finish_hp": "789186",
+            "warder_actor_974608": "class=8 hp=23653/0/0 mana=0/12738 alive=0 combat=0 threat=0 incoming=25429 effective_heal=0 heals=0 last_healer=0 last=spell/20203 ms=100550 before=1675 amount=3451 range=4.99993 to_tank=0 front=1 melee_range=1 victim=0 source_spell-15284=7893 source_spell-20203=17536",
+            "warder_dead_1": "974608",
+            "warder_actor_974609": "class=8 hp=23653/0/0 mana=0/12738 alive=0 combat=0 threat=0 incoming=23728 effective_heal=0 heals=0 last_healer=0 last=spell/20203 ms=100550 before=3704 amount=3779 range=4.99993 to_tank=0 front=1 melee_range=1 victim=0 source_spell-15284=6880 source_spell-20203=16848",
+            "warder_dead_2": "974609"
+          },
+          {
+            "name": "NativeOnyxiaTwentyFiveOriginalWarderSecondCycle",
+            "warder_finish_result": "member-dead",
+            "warder_finish_ms": "25525",
+            "warder_finish_hp": "1721919",
+            "warder_actor_974723": "class=8 hp=23653/0/0 mana=0/12738 alive=0 combat=0 threat=0 incoming=28550 effective_heal=0 heals=0 last_healer=0 last=spell/15284 ms=76300 before=1792 amount=6689 range=4.99993 to_tank=0 front=1 melee_range=1 victim=0 source_spell-15284=18979 source_spell-68969=9571",
+            "warder_dead_1": "974723",
+            "warder_actor_974724": "class=8 hp=23653/0/0 mana=0/12738 alive=0 combat=0 threat=0 incoming=29653 effective_heal=0 heals=0 last_healer=0 last=spell/15284 ms=76300 before=228 amount=6228 range=4.99993 to_tank=0 front=1 melee_range=1 victim=0 source_spell-15284=19451 source_spell-68969=10202",
+            "warder_dead_2": "974724"
+          }
+        ]
+      },
+      {
+        "kind": "uk94",
+        "receipt": "source-native-encounter-debug-20270101T134536263385/validation/receipt.json",
+        "sha256": "7ebfbb9dda673c70574e8edd5e084ef55d951d24d5f29ccd825de113fc62cede",
+        "exit_code": 0,
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "16.931s"
+        },
+        "cases": [
+          {
+            "name": "NativeUkNormalDrakeFivePlayerSpreadAfterReturnTimingOnly",
+            "third152_origin": "rear-ground-destination-height",
+            "third152_straight": "0"
+          },
+          {
+            "name": "NativeUkNormalExitDrakeSingleRageExpiry"
+          },
+          {
+            "name": "NativeUkNormalExitDrakeOverlappingRageExpiry"
+          },
+          {
+            "name": "NativeUkNormalDrakeHallUsesHandlerRageAndMeleeFrontal"
+          }
+        ]
+      },
+      {
+        "kind": "uk98_quick",
+        "receipt": "source-native-encounter-debug-20270101T134509403714/validation/receipt.json",
+        "sha256": "fad8bd79d03e983119c69d9119f0589d80f0ad41b4fcb031e9a8b584cbee65f8",
+        "exit_code": 0,
+        "tests": {
+          "tests": 17,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.847s"
+        },
+        "cases": [
+          {
+            "name": "NativePartySacrificeInfestRechecksHandRangeAndShieldThenDropsOnLoss"
+          },
+          {
+            "name": "NativePartySacrificePungentBlightKeepsManualRefreshAfterShieldLoss"
+          },
+          {
+            "name": "NativePartySacrificeRequiresEntireRedirectAndMargin"
+          },
+          {
+            "name": "NativePartySacrificeExcludesAssignedMainTank"
+          },
+          {
+            "name": "NativeVigilanceRedirectsOnlyNewThreatFromHumanDamageDealer"
+          },
+          {
+            "name": "NativeVigilanceRedirectsOnlyNewThreatFromBotDamageDealer"
+          },
+          {
+            "name": "NativeVigilancePreservesAnEarlierTankAssignment"
+          },
+          {
+            "name": "NativeVigilanceYieldsWhenHumanWarriorCoversRecipient"
+          },
+          {
+            "name": "NativeVigilanceDoesNotSurviveATankSwap"
+          },
+          {
+            "name": "NativeVigilanceRechecksTheHighestThreatDamageDealer"
+          },
+          {
+            "name": "NativeVigilanceIgnoresLowThreatAndTheSecondTank"
+          },
+          {
+            "name": "NativeVigilanceUsesTheNativeGlyphRedirect"
+          },
+          {
+            "name": "NativeVigilanceSkipsAnExistingRedirect"
+          },
+          {
+            "name": "NativeVigilanceNeverAssignsTheHumanTank"
+          },
+          {
+            "name": "NativeUkStairCatchUpUsesBoundedShortClimbChecks"
+          },
+          {
+            "name": "NativeNormalOwnedBotDefendsItsActuallyEngagedPartyWithoutPullingAQuietBoss"
+          },
+          {
+            "name": "NativeHeroicOwnedBotDefendsItsActuallyEngagedPartyWithoutPullingAQuietBoss"
+          }
+        ]
+      }
+    ],
+    "python_tests": 58,
+    "full_feature_complete": false,
+    "limits": [
+      "The isolated drake157 setup lacked waypoint paths. All three cases passed with the full UK94 setup. No valid straight rear lane in 77 sampled offsets. Diagnostic build. No new full world replay. The observed two overlapping Rage casts plus a later application still need their own verification."
+    ]
   }
 }

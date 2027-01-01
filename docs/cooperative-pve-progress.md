@@ -1,6 +1,16 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2027-01-01 13:39 UTC
+Frissítve 2027-01-01 13:46 UTC
+
+## A 157. változat és a folytatás helye
+
+Normál és heroic jégsírnál az AI maga választotta ki a mentést, majd a Frostboltot. A fogoly mindkét próbában kiszabadult. A szerver általános frissítési ciklusa helyett a teszt hívta az AI döntéseit.
+
+A részleges felszereléssel és talentekkel futtatott onyxiai próbában mindkét raidméretnél két mágus halt meg. A tankkal azonos helyen, az őr előtt álltak. Mind a négyen nulla tényleges gyógyítást kaptak. A végzetes sebzés 10 főnél a 20203, 25 főnél a 15284 képességből jött. A próba csak a tank gyógyítását kérte. A következő vizsgálat a távolsági szerepek helyezkedése és a tartalék gyógyítás.
+
+A 125948 sárkány eredeti támadási idejét és az egy, illetve két átfedő Rage lejárata utáni állapotot ellenőriztük. Az első külön futásból hiányoztak a járőrútvonalak. Az eredeti UK94 adatkészlettel mind a négy célzott eset átment. A szervernaplóban látott két átfedő, majd egy újabb gyorsítás együttes visszajátszása még hátravan. A mért ponton a hátralökés végpontjának magassága hibás volt. A 77 vizsgált helyzetből egyik sem teljesítette a teljes egyenes útvonal feltételeit. Új teljes szerverfutás még nem történt.
+
+A 157. változaton 1627 alapteszt és 58 Python-teszt teljesült. A raidteszt a tagok halálát is rögzíti, az őr legyőzése továbbra is nyitott feladat.
 
 ## Új szervereredmény és a hosszabb raidpróba
 

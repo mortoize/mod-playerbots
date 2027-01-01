@@ -10123,6 +10123,36 @@
         "tests/AutomaticThreatSupportTest.cpp"
       ],
       "behavior": "Distinguish a stale in-group victim identity from a verified damage dealer or healer before redirecting."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Drake Rage expiration and attack timing",
+      "paths": [
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveUkDrakeDamage.cpp",
+        "src/Mgr/Pve/PveUkDrakeDamage.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Match the separate native attack time and speed round trips on 125948. Keep the truncated timer and allow for two more Rage buffs under checked respawn bounds."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Native Warder talent and damage observation",
+      "paths": [
+        "src/server/game/DataStores/DBCStores.cpp",
+        "src/server/game/Entities/Player/Player.cpp"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Build the original talent reverse index for isolated native training. Observe damage and healing at the actual target."
     }
   ],
   "external_modules_added": [],

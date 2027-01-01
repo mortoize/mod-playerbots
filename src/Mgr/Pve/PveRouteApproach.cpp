@@ -1861,6 +1861,22 @@ std::optional<PveEntranceMusterObservation> ObserveDrakeThrow(Map& map, PveStage
         std::any_of(scene.begin(), scene.end(),
                     [&](auto const& actor) { return actor.Respawn && tooSoon(*actor.Respawn); }))
         return std::nullopt;
+    if (full.ExpiredExitRage)
+    {
+        pull.Admission = "drake-exit-rage-respawn";
+        if (!rage || partner || target.GetSpawnId() != 125948 ||
+            std::count_if(scene.begin(), scene.end(),
+                          [](auto const& row) { return row.Guid && row.Source.Entry == 24082; }) > 2)
+            return std::nullopt;
+        for (auto spawn : {1971384u, 1971385u})
+            if (std::none_of(scene.begin(), scene.end(), [&](auto const& row)
+                             {
+                                 return row.Source.Entry == 24082 && row.Source.Spawn == spawn && !row.Guid &&
+                                        row.Respawn && !tooSoon(*row.Respawn) &&
+                                        IsPveNativeRespawnPending(*row.Respawn, MonotonicNow());
+                             }))
+                return std::nullopt;
+    }
     pull.Admission = "drake-prefix-or-helper-path";
     auto firstWindow = std::min(window, heal.FirstHealAtMs);
     auto initial = ObservePveUkDrakeStage(target, tank, phase, firstWindow, rage);

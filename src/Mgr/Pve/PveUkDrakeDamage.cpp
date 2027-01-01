@@ -499,6 +499,30 @@ double ObservePveUkPressureCorrection(Creature& source, Player& tank, PveUkDrake
     return correction + 2.0 * stage.ThrowStage - (cannotCrit(info) ? 1.0 : 2.0) * armored * throws;
 }
 
+// Unit.cpp ApplyAttackTimePercentMod updates two independent floats. Even after both
+// handlers' 43664 expire, (100/170)*(170/100) is not exactly one in binary32.
+// Only recognize the two exact native round trips, never round the observed timer up.
+static bool ExpiredExitRage(Creature const& source, float field, float speed)
+{
+    if (source.GetSpawnId() != 125948 || source.GetCreatureTemplate()->BaseAttackTime != 830 ||
+        source.HasAura(43664) || source.HasAuraType(SPELL_AURA_MOD_MELEE_HASTE) ||
+        source.HasAuraType(SPELL_AURA_MOD_MELEE_RANGED_HASTE) || source.HasAuraType(SPELL_AURA_MOD_ATTACKSPEED) ||
+        source.HasAuraType(SPELL_AURA_MELEE_SLOW))
+        return false;
+    auto restored = [](float value, unsigned count)
+    {
+        for (unsigned i = 0; i < count; ++i)
+            value *= 100.0f / 170.0f;
+        for (unsigned i = 0; i < count; ++i)
+            value *= 170.0f / 100.0f;
+        return value;
+    };
+    for (unsigned count : {1u, 2u})
+        if (field == restored(830.0f, count) && speed == restored(1.0f, count))
+            return true;
+    return false;
+}
+
 std::optional<PveUkDrakeStage> ObservePveUkDrakeStage(Creature& source, Player& tank, std::uint32_t phase,
                                                       std::uint32_t horizon, bool handlerPresent)
 {
@@ -582,8 +606,21 @@ std::optional<PveUkDrakeStage> ObservePveUkDrakeStage(Creature& source, Player& 
     if (handlerPresent && !source.HasAura(43664))
     {
         auto reset = PveUkRageReset(result.ResetMs);
-        if (!reset || interval->SpeedMultiplier != 1.0f || interval->NativeIntervalFieldMs != result.ResetMs)
+        if (!reset)
             return std::nullopt;
+        if (interval->SpeedMultiplier != 1.0f || interval->NativeIntervalFieldMs != result.ResetMs)
+        {
+            if (!ExpiredExitRage(source, interval->NativeIntervalFieldMs, interval->SpeedMultiplier) ||
+                (result.ResetMs != 829 && result.ResetMs != 830))
+                return std::nullopt;
+            // Keep the native 829/830 for ordinary swings. Charge two new haste effects
+            // from time zero, truncating between them (286/287 ms). Admission separately
+            // proves both nearby handlers dead and at most two other handlers alive.
+            reset = PveUkRageReset(*reset);
+            if (!reset)
+                return std::nullopt;
+            result.ExpiredExitRage = true;
+        }
         result.RageSwingOpportunities = 1 + horizon / *reset;
     }
     return result;

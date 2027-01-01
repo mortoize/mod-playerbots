@@ -236,6 +236,10 @@ void AddPlayerbotsPveCastObserverScripts();
 void AddPlayerbotsPveHealObserverScript();
 void AddPlayerbotsPveUnitObserverScript();
 
+// Same process-local reverse index as DBCStores.cpp::LoadDBCStores, not an
+// injected PlayerTalentMap. This isolated fixture loads its own DBC stores.
+extern TalentSpellPosMap sTalentSpellPosMap;
+
 using namespace PlayerbotPve;
 
 namespace
@@ -656,6 +660,103 @@ public:
     }
 };
 
+// Passive diagnostics only. Unit.cpp calls ModifySpellDamageTaken before mitigation,
+// OnDamage before health changes and OnHeal after applying the effective heal.
+// Pair a spell calculation only with the same attacker, victim and update. The
+// recorded value is an incoming amount, not an assertion of effective health loss.
+class WarderRaidTrace final : public UnitScript
+{
+public:
+    WarderRaidTrace()
+        : UnitScript("playerbots_warder_raid_trace", true,
+                     {UNITHOOK_ON_DAMAGE, UNITHOOK_ON_HEAL, UNITHOOK_MODIFY_MELEE_DAMAGE,
+                      UNITHOOK_MODIFY_SPELL_DAMAGE_TAKEN, UNITHOOK_MODIFY_PERIODIC_DAMAGE_AURAS_TICK}) {}
+
+    struct EventData
+    {
+        uint32 Spell = 0;
+        uint32 Damage = 0;
+        uint32 Before = 0;
+        uint32 Time = 0;
+        float Range = 0;
+        float ToTank = 0;
+        bool Front = false;
+        bool Melee = false;
+        bool Victim = false;
+        std::string Type;
+    };
+
+    struct Member
+    {
+        uint32 Initial = 0;
+        uint32 Min = 0;
+        uint32 Total = 0;
+        uint32 Effective = 0;
+        uint32 HealCount = 0;
+        uint32 Healer = 0;
+        std::map<uint32, uint32> Targets;
+        std::map<std::string, uint32> Sources;
+        EventData Last;
+    };
+
+    static inline thread_local Creature* Enemy = nullptr;
+    static inline thread_local Player* Tank = nullptr;
+    static inline thread_local uint32 Elapsed = 0;
+    static inline thread_local std::map<ObjectGuid, Member> Members;
+    static inline thread_local std::map<ObjectGuid, std::pair<std::string, uint32>> Pending;
+
+    static void Note(Unit* target, Unit* attacker, SpellInfo const* info, char const* type)
+    {
+        if (Enemy && attacker == Enemy && target && Members.contains(target->GetGUID()))
+            Pending[target->GetGUID()] = {type, info ? info->Id : 0u};
+    }
+    void ModifyMeleeDamage(Unit* target, Unit* attacker, uint32&) override
+    {
+        Note(target, attacker, nullptr, "melee");
+    }
+    void ModifySpellDamageTaken(Unit* target, Unit* attacker, int32&, SpellInfo const* info) override
+    {
+        Note(target, attacker, info, "spell");
+    }
+    void ModifyPeriodicDamageAurasTick(Unit* target, Unit* attacker, uint32&, SpellInfo const* info) override
+    {
+        Note(target, attacker, info, "periodic");
+    }
+    void OnDamage(Unit* attacker, Unit* target, uint32& amount) override
+    {
+        if (!Enemy || attacker != Enemy || !target || !Members.contains(target->GetGUID()))
+            return;
+        auto& m = Members.at(target->GetGUID());
+        auto sample = Pending.extract(target->GetGUID());
+        if (!amount)
+            return;
+        auto& hit = m.Last;
+        hit.Type = sample.empty() ? "unresolved" : sample.mapped().first;
+        hit.Spell = sample.empty() ? 0u : sample.mapped().second;
+        hit.Before = target->GetHealth();
+        hit.Damage = amount;
+        hit.Time = Elapsed;
+        hit.Range = Enemy->GetExactDist(target);
+        hit.ToTank = Tank->GetExactDist(target);
+        hit.Front = Enemy->HasInArc(float(M_PI), target);
+        hit.Melee = Enemy->IsWithinMeleeRange(target);
+        hit.Victim = Enemy->GetVictim() == target;
+        m.Total += amount;
+        m.Sources[hit.Type + "-" + std::to_string(hit.Spell)] += amount;
+    }
+    void OnHeal(Unit* healer, Unit* target, uint32& gain) override
+    {
+        if (!Enemy || !healer || !target || !Members.contains(healer->GetGUID()) ||
+            !Members.contains(target->GetGUID()))
+            return;
+        auto& m = Members.at(target->GetGUID());
+        m.Effective += gain;
+        ++m.HealCount;
+        m.Healer = healer->GetGUID().GetCounter();
+        Members.at(healer->GetGUID()).Targets[target->GetGUID().GetCounter()] += gain;
+    }
+};
+
 class NativeEncounterCastHook : public AllSpellScript
 {
 public:
@@ -1015,6 +1116,15 @@ public:
         ASSERT_TRUE(load(sCreatureModelDataStore, "CreatureModelData.dbc"));
         ASSERT_TRUE(load(sCreatureDisplayInfoStore, "CreatureDisplayInfo.dbc"));
         ASSERT_TRUE(load(sTalentStore, "Talent.dbc"));
+        if (std::getenv("PLAYERBOTS_NATIVE_WARDER_TALENTS"))
+        {
+            ASSERT_TRUE(load(sTalentTabStore, "TalentTab.dbc"));
+            ASSERT_TRUE(sTalentSpellPosMap.empty());
+            for (TalentEntry const* talent : sTalentStore)
+                for (uint8 rank = 0; rank < MAX_TALENT_RANK; ++rank)
+                    if (auto id = talent->RankID[rank])
+                        sTalentSpellPosMap[id] = TalentSpellPos(talent->TalentID, rank);
+        }
         ASSERT_TRUE(load(sSummonPropertiesStore, "SummonProperties.dbc"));
         ASSERT_TRUE(load(sChrRacesStore, "ChrRaces.dbc"));
         ASSERT_TRUE(load(sCreatureTypeStore, "CreatureType.dbc"));
@@ -1261,6 +1371,15 @@ public:
             catalogSpells.insert({64444, 64436, 64438});
         if (std::getenv("PLAYERBOTS_NATIVE_MIMIRON_LOOT_TEST"))
             catalogSpells.insert({64668, 64323});  // Assault Bot SmartAI and Book of Glyph Mastery.
+        if (std::getenv("PLAYERBOTS_NATIVE_WARDER_TALENTS"))
+            for (auto id : {37u, 342u, 344u, 141u, 142u, 138u, 140u})
+            {
+                auto const* talent = sTalentStore.LookupEntry(id);
+                ASSERT_TRUE(talent);
+                for (uint8 rank = 0; rank < MAX_TALENT_RANK; ++rank)
+                    if (auto spell = talent->RankID[rank])
+                        catalogSpells.insert(spell);
+            }
         ids.assign(catalogSpells.begin(), catalogSpells.end());
         for (auto id : ids)
         {
@@ -1466,6 +1585,8 @@ public:
         // original spell data. No test-only SetCritCapable(true) or original DBC edits.
         sObjectMgr->InitializeSpellInfoPrecomputedData();
         std::make_unique<NativeEncounterCastHook>().release();
+        if (std::getenv("PLAYERBOTS_NATIVE_WARDER_TRACE"))
+            std::make_unique<WarderRaidTrace>().release();
         if (std::getenv("PLAYERBOTS_NATIVE_WARDER_THROW"))
             std::make_unique<WarderDamageProbe>().release();
         std::make_unique<NativeAdmissionHook>().release();
@@ -1483,6 +1604,8 @@ public:
         }
         _spells.clear();
         sMapDifficultyMap.clear();
+        if (std::getenv("PLAYERBOTS_NATIVE_WARDER_TALENTS"))
+            sTalentSpellPosMap.clear();
         if (_worldOpen)
             WorldDatabase.Close();
         if (_charactersOpen)
@@ -2426,8 +2549,14 @@ protected:
         ASSERT_NO_FATAL_FAILURE(equip(EQUIPMENT_SLOT_FINGER1, 43582));
         ASSERT_NO_FATAL_FAILURE(equip(EQUIPMENT_SLOT_TRINKET1, 50356));
         ASSERT_NO_FATAL_FAILURE(equip(EQUIPMENT_SLOT_TRINKET2, 50364));
-        if (mainTank)
+        bool const prepared = std::getenv("PLAYERBOTS_NATIVE_WARDER_EQUIPMENT") != nullptr;
+        bool const warrior = player.getClass() == CLASS_WARRIOR;
+        if (mainTank || (prepared && warrior))
         {
+            if (!mainTank)
+            {
+                ASSERT_NO_FATAL_FAILURE(EquipWarderRaidTank(player));
+            }
             ASSERT_NO_FATAL_FAILURE(equip(EQUIPMENT_SLOT_NECK, 50682));
             ASSERT_NO_FATAL_FAILURE(equip(EQUIPMENT_SLOT_SHOULDERS, 51847));
             ASSERT_NO_FATAL_FAILURE(equip(EQUIPMENT_SLOT_WAIST, 50691));
@@ -2439,13 +2568,82 @@ protected:
             ASSERT_NO_FATAL_FAILURE(equip(EQUIPMENT_SLOT_WAIST, 43584));
             ASSERT_NO_FATAL_FAILURE(equip(EQUIPMENT_SLOT_FEET, 43585));
         }
+        if (prepared)
+        {
+            if (warrior)
+            {
+                ASSERT_NO_FATAL_FAILURE(equip(EQUIPMENT_SLOT_HANDS, 50978));
+                ASSERT_NO_FATAL_FAILURE(equip(EQUIPMENT_SLOT_FINGER2, 50622));
+            }
+            else
+            {
+                ASSERT_NO_FATAL_FAILURE(equip(EQUIPMENT_SLOT_HEAD, 45497));
+                ASSERT_NO_FATAL_FAILURE(equip(EQUIPMENT_SLOT_NECK, 53503));
+                ASSERT_NO_FATAL_FAILURE(equip(EQUIPMENT_SLOT_HANDS, 50984));
+                ASSERT_NO_FATAL_FAILURE(equip(EQUIPMENT_SLOT_WRISTS, 51918));
+                ASSERT_NO_FATAL_FAILURE(equip(EQUIPMENT_SLOT_BACK, 53497));
+                ASSERT_NO_FATAL_FAILURE(equip(EQUIPMENT_SLOT_FINGER2, 53492));
+            }
+            // Pre-pull only. Player.cpp::InitStatsForLevel(true) removes and reapplies
+            // actual equipped item modifiers before computing starting HP and mana.
+            ASSERT_FALSE(player.IsInWorld() || player.IsInCombat());
+            player.InitStatsForLevel(true);
+        }
         ASSERT_TRUE(player.UpdateAllStats());
+        if (prepared && !warrior)
+        {
+            ASSERT_EQ(player.GetPower(POWER_MANA), player.GetMaxPower(POWER_MANA));
+            ASSERT_GT(player.GetMaxPower(POWER_MANA), player.GetCreatePowers(POWER_MANA));
+        }
         ASSERT_GT(player.GetMaxHealth(), before);
         if (mainTank || player.getClass() == CLASS_MAGE || player.getClass() == CLASS_PRIEST)
         {
             auto key = mainTank ? "warder_cycle_tank_hp" :
                        player.getClass() == CLASS_MAGE ? "warder_cycle_mage_hp" : "warder_cycle_priest_hp";
             RecordProperty(key, static_cast<int>(player.GetMaxHealth()));
+        }
+    }
+
+
+    void TrainWarderParticipants()
+    {
+        ON_CALL(*GetWorldMock(), getRate(RATE_TALENT)).WillByDefault(::testing::Return(1.0f));
+        for (auto* p : _supportPlayers)
+        {
+            ASSERT_TRUE(p->IsInWorld() && !p->IsInCombat() && p->GetLevel() == 80);
+            p->InitTalentForLevel();
+            auto const initial = p->GetFreeTalentPoints();
+            ASSERT_EQ(initial, 71u);
+            auto train = [&](uint32 id, uint32 rank, uint32 spell)
+            {
+                auto const* talent = sTalentStore.LookupEntry(id);
+                ASSERT_TRUE(talent && talent->RankID[rank] == spell);
+                ASSERT_TRUE(sSpellMgr->GetSpellInfo(spell));
+                auto points = p->GetFreeTalentPoints();
+                p->LearnTalent(id, rank);
+                ASSERT_TRUE(p->HasTalent(spell, p->GetActiveSpec())) << id;
+                ASSERT_EQ(p->GetFreeTalentPoints() + rank + 1, points);
+            };
+            // Partial native builds. Pairs are zero-based Talent.dbc rank and linked Spell.dbc id.
+            if (p->getClass() == CLASS_MAGE)
+            {
+                ASSERT_NO_FATAL_FAILURE(train(37, 4, 16766));    // Improved Frostbolt
+            }
+            else if (p->getClass() == CLASS_PRIEST)
+            {
+                ASSERT_NO_FATAL_FAILURE(train(342, 4, 14791));  // Unbreakable Will
+                ASSERT_NO_FATAL_FAILURE(train(344, 1, 14767));  // Improved Power Word: Fortitude
+            }
+            else
+            {
+                ASSERT_EQ(p->getClass(), CLASS_WARRIOR);
+                ASSERT_NO_FATAL_FAILURE(train(141, 2, 12666));  // Improved Thunder Clap
+                ASSERT_NO_FATAL_FAILURE(train(142, 1, 12818));  // Improved Bloodrage
+                ASSERT_NO_FATAL_FAILURE(train(138, 4, 12753));  // Anticipation
+                ASSERT_NO_FATAL_FAILURE(train(140, 4, 12764));  // Toughness
+            }
+            RecordProperty("warder_points_" + std::to_string(p->GetGUID().GetCounter()),
+                           static_cast<int>(initial - p->GetFreeTalentPoints()));
         }
     }
 
@@ -2739,7 +2937,7 @@ protected:
         return _warderSecondCycle && std::getenv("PLAYERBOTS_NATIVE_WARDER_SLAM_AI");
     }
 
-    void ObserveWarderDecision(PlayerbotAI& actor, std::string const& expected, std::string const& key,
+    void ObserveEncounterDecision(PlayerbotAI& actor, std::string const& expected, std::string const& key,
                                bool ordinaryUpdate = false)
     {
         auto* ai = &actor;
@@ -2765,7 +2963,8 @@ protected:
         sPlayerbotAIConfig.IterationsPerTick = 10;
         if (ordinaryUpdate)
         {
-            ASSERT_EQ(ai->GetState(), expected == "dps assist" ? BOT_STATE_NON_COMBAT : BOT_STATE_COMBAT);
+            bool const opening = expected == "dps assist" || expected == "attack frost tomb";
+            ASSERT_EQ(ai->GetState(), opening ? BOT_STATE_NON_COMBAT : BOT_STATE_COMBAT);
             ASSERT_TRUE(ai->HasStrategy("group support", BOT_STATE_NON_COMBAT));
             // Match PlayerbotMgr's login refresh. A fresh test AI starts with a cold activity cache.
             ASSERT_TRUE(ai->AllowActivity(ALL_ACTIVITY, true));
@@ -2916,7 +3115,7 @@ protected:
                 ASSERT_EQ(mana, mage->GetPower(POWER_MANA));
                 return;
             }
-            ASSERT_NO_FATAL_FAILURE(ObserveWarderDecision(ai, "warder frostbolt",
+            ASSERT_NO_FATAL_FAILURE(ObserveEncounterDecision(ai, "warder frostbolt",
                 "warder_engine_bolt_" + std::to_string(++_warderEngineBolts), true));
             auto* cast = mage->GetCurrentSpell(CURRENT_GENERIC_SPELL);
             ASSERT_TRUE(cast && cast->GetSpellInfo()->Id == 42842 && !cast->IsTriggered());
@@ -2991,14 +3190,14 @@ protected:
         if (WarderNonCombat())
         {
             // Let the ordinary assist select the enemy and enter combat on its own.
-            ASSERT_NO_FATAL_FAILURE(ObserveWarderDecision(ai, "dps assist", "warder_engine_assist", true));
+            ASSERT_NO_FATAL_FAILURE(ObserveEncounterDecision(ai, "dps assist", "warder_engine_assist", true));
             ASSERT_EQ(current->Get(), &enemy);
             ASSERT_EQ(mage->GetTarget(), enemy.GetGUID());
             ASSERT_EQ(ai.GetState(), BOT_STATE_COMBAT);
             ASSERT_EQ(count, NativeEncounterCastHook::WarderBoltPrepares);
             ASSERT_EQ(mana, mage->GetPower(POWER_MANA));
         }
-        ASSERT_NO_FATAL_FAILURE(ObserveWarderDecision(ai, "warder frostbolt",
+        ASSERT_NO_FATAL_FAILURE(ObserveEncounterDecision(ai, "warder frostbolt",
             "warder_engine_bolt_" + std::to_string(++_warderEngineBolts), WarderNonCombat()));
         auto* cast = mage->GetCurrentSpell(CURRENT_GENERIC_SPELL);
         ASSERT_TRUE(cast && cast->GetSpellInfo()->Id == 42842 && !cast->IsTriggered());
@@ -3095,7 +3294,7 @@ protected:
         ASSERT_TRUE(action->isPossible());
         if (WarderPartyEngine())
         {
-            ASSERT_NO_FATAL_FAILURE(ObserveWarderDecision(*ai, "warder frostbolt",
+            ASSERT_NO_FATAL_FAILURE(ObserveEncounterDecision(*ai, "warder frostbolt",
                 "warder_engine_bolt_" + std::to_string(++_warderEngineBolts)));
         }
         else
@@ -3133,7 +3332,7 @@ protected:
         {
             auto const rage = tank->GetPower(POWER_RAGE);
             RecordProperty(first ? "warder_slam_ai_first_rage" : "warder_slam_ai_second_rage", static_cast<int>(rage));
-            ASSERT_NO_FATAL_FAILURE(ObserveWarderDecision(
+            ASSERT_NO_FATAL_FAILURE(ObserveEncounterDecision(
                 *ai, "warder shield slam", first ? "warder_slam_engine_first" : "warder_slam_engine_second"));
             EXPECT_EQ(current->Get(), &enemy);
             return;
@@ -3527,7 +3726,7 @@ protected:
         _warderHealMana = healer->GetPower(POWER_MANA);
         if (WarderPartyEngine())
         {
-            ASSERT_NO_FATAL_FAILURE(ObserveWarderDecision(*(handoff ? backup : ai), "warder tank heal",
+            ASSERT_NO_FATAL_FAILURE(ObserveEncounterDecision(*(handoff ? backup : ai), "warder tank heal",
                                                          "warder_engine_heal_opening"));
         }
         else
@@ -4122,7 +4321,7 @@ protected:
                     ASSERT_TRUE(HasWarderHealBudget(*ai->GetBot(), *tank, enemy));
                     if (WarderPartyEngine())
                     {
-                        ASSERT_NO_FATAL_FAILURE(ObserveWarderDecision(*ai, "warder tank heal",
+                        ASSERT_NO_FATAL_FAILURE(ObserveEncounterDecision(*ai, "warder tank heal",
                             "warder_engine_heal_" + std::to_string(started + 1)));
                     }
                     else
@@ -4538,6 +4737,10 @@ protected:
         if (raid)
         {
             ASSERT_NO_FATAL_FAILURE(SupplyWarderRaid(difficulty, *landing));
+            if (std::getenv("PLAYERBOTS_NATIVE_WARDER_TALENTS"))
+            {
+                ASSERT_NO_FATAL_FAILURE(TrainWarderParticipants());
+            }
             ASSERT_NO_FATAL_FAILURE(CheckWarderSpacing(scene, *enemy, false));
         }
         std::vector<std::array<float, 3>> trail{{landing->target_X, landing->target_Y, landing->target_Z}};
@@ -4567,8 +4770,35 @@ protected:
         ASSERT_GT(start.Range, 0);
         ASSERT_FALSE(start.InRange);
         ASSERT_GT(tank->GetExactDist(enemy), 80.0f);
+        using Trace = WarderRaidTrace;
+        struct EndTrace
+        {
+            ~EndTrace()
+            {
+                Trace::Enemy = nullptr;
+                Trace::Tank = nullptr;
+                Trace::Members.clear();
+                Trace::Pending.clear();
+            }
+        } trace;
+        if (std::getenv("PLAYERBOTS_NATIVE_WARDER_TRACE"))
+        {
+            Trace::Tank = tank;
+            Trace::Enemy = enemy;
+            Trace::Elapsed = 0;
+            for (auto* p : _supportPlayers)
+            {
+                auto& row = Trace::Members[p->GetGUID()];
+                row.Initial = row.Min = p->GetHealth();
+            }
+        }
         auto advance = [&]
         {
+            if (Trace::Enemy)
+            {
+                Trace::Elapsed += 25;
+                Trace::Pending.clear();
+            }
             GameTime::UpdateGameTimers();
             for (auto* member : _supportPlayers)
             {
@@ -4583,6 +4813,12 @@ protected:
             }
             for (auto const& npc : scene.Creatures)
                 npc->Update(25);
+            if (Trace::Enemy)
+                for (auto* p : _supportPlayers)
+                {
+                    auto& row = Trace::Members.at(p->GetGUID());
+                    row.Min = std::min(row.Min, p->GetHealth());
+                }
             _map->MoveAllCreaturesInMoveList();
         };
 
@@ -4868,6 +5104,37 @@ protected:
             }
             else
                 ASSERT_NO_FATAL_FAILURE(CheckWarderRaidBolt(*enemy, advance));
+        }
+        if (Trace::Enemy)
+        {
+            uint32 total = 0;
+            unsigned dead = 0;
+            for (auto* p : _supportPlayers)
+            {
+                auto const& m = Trace::Members.at(p->GetGUID());
+                auto const& hit = m.Last;
+                auto guid = p->GetGUID().GetCounter();
+                total += m.Total;
+                std::ostringstream line;
+                line << "class=" << unsigned(p->getClass()) << " hp=" << m.Initial << "/" << m.Min << "/"
+                     << p->GetHealth() << " mana=" << p->GetPower(POWER_MANA) << "/" << p->GetMaxPower(POWER_MANA)
+                     << " alive=" << p->IsAlive() << " combat=" << p->IsInCombat()
+                     << " threat=" << enemy->GetThreatMgr().GetThreat(p) << " incoming=" << m.Total
+                     << " effective_heal=" << m.Effective << " heals=" << m.HealCount << " last_healer=" << m.Healer
+                     << " last=" << hit.Type << "/" << hit.Spell << " ms=" << hit.Time << " before=" << hit.Before
+                     << " amount=" << hit.Damage << " range=" << hit.Range << " to_tank=" << hit.ToTank
+                     << " front=" << hit.Front << " melee_range=" << hit.Melee << " victim=" << hit.Victim;
+                for (auto const& [source, amount] : m.Sources)
+                    line << " source_" << source << "=" << amount;
+                for (auto const& [recipient, gain] : m.Targets)
+                    line << " to_" << recipient << "=" << gain;
+                RecordProperty("warder_actor_" + std::to_string(guid), line.str());
+                if (!p->IsAlive())
+                    RecordProperty("warder_dead_" + std::to_string(++dead), std::to_string(guid));
+            }
+            RecordProperty("warder_deaths", static_cast<int>(dead));
+            RecordProperty("warder_trace_ms", static_cast<int>(Trace::Elapsed));
+            ASSERT_GT(total, 0u);
         }
         EXPECT_FALSE(_instance->GetCreature(0));
         EXPECT_EQ(_instance->GetBossState(0), TO_BE_DECIDED);
@@ -7913,7 +8180,15 @@ protected:
                                               << ",gcd=" << mage.GetSpellHistory()->HasGlobalCooldown(info);
             auto const before = tomb.GetHealth();
             auto const power = mage.GetPower(POWER_MANA);
-            ASSERT_EQ(ai.GetCurrentEngine()->ExecuteAction("uk tomb frostbolt"), ACTION_RESULT_OK);
+            if (std::getenv("PLAYERBOTS_NATIVE_UK_TOMB_DECISIONS"))
+            {
+                ASSERT_NO_FATAL_FAILURE(ObserveEncounterDecision(
+                    ai, "uk tomb frostbolt", "native_tomb_winner_" + std::to_string(casts + 1), true));
+            }
+            else
+            {
+                ASSERT_EQ(ai.GetCurrentEngine()->ExecuteAction("uk tomb frostbolt"), ACTION_RESULT_OK);
+            }
             auto* cast = mage.GetCurrentSpell(CURRENT_GENERIC_SPELL);
             ASSERT_TRUE(cast);
             ASSERT_EQ(cast->GetSpellInfo()->Id, spell);
@@ -8059,7 +8334,16 @@ protected:
             EXPECT_FALSE(SupportExecutionPolicy::AllowSpell(*ai, 5143, tomb));
             priority->Reset();
             ASSERT_EQ(rescue->GetTarget(), tomb);
-            ASSERT_EQ(ai->GetCurrentEngine()->ExecuteAction("attack frost tomb"), ACTION_RESULT_OK);
+            if (tombBolt && std::getenv("PLAYERBOTS_NATIVE_UK_TOMB_DECISIONS"))
+            {
+                ASSERT_NO_FATAL_FAILURE(
+                    ObserveEncounterDecision(*ai, "attack frost tomb", "native_tomb_switch", true));
+                ASSERT_EQ(ai->GetState(), BOT_STATE_COMBAT);
+            }
+            else
+            {
+                ASSERT_EQ(ai->GetCurrentEngine()->ExecuteAction("attack frost tomb"), ACTION_RESULT_OK);
+            }
             EXPECT_EQ(responder->GetVictim(), tomb);
             EXPECT_EQ(ai->GetAiObjectContext()->GetValue<Unit*>("current target")->Get(), tomb);
             if (tombBolt)
@@ -10918,6 +11202,72 @@ protected:
                                                             west->GetPositionZ()}));
                 resetKeeper();
             }
+            // World152 after the fifth native hall death. Only replay geometry here.
+            // Every combat grant still requires live identities, threat, damage and clearance.
+            Point const origin{334.152f, 185.369f, 30.8287f};
+            Point const from{neighbour->GetPositionX(), neighbour->GetPositionY(), neighbour->GetPositionZ()};
+            auto inspectThird = [&](Point here)
+            {
+                _player->Relocate(origin[0], origin[1], origin[2], 0);
+                if (here != origin)
+                {
+                    auto floor = ObserveUkSpreadFloor(*_player, here);
+                    if (!floor)
+                        return std::string("floor");
+                    auto move = ObservePveGroundPath(*_player, *floor);
+                    if (!move || !PveUkSpreadLegFits(move->Length, _player->GetSpeed(MOVE_RUN)))
+                        return std::string("approach");
+                    here = *floor;
+                }
+                _player->Relocate(here[0], here[1], here[2], 0);
+                if (!_player->IsWithinLOSInMap(neighbour) || !_player->IsWithinCombatRange(neighbour, 29.5f))
+                    return std::string("throw");
+                PveGroundPathDiagnostic why;
+                auto in = ObservePveGroundPath(*_player, from, &why);
+                if (!in)
+                    return "incoming-" + std::string(why.Reason);
+                auto rear = PveUkDrakeRearPoint(here, from, 2);
+                if (!rear)
+                    return std::string("rear");
+                auto out = ObservePveGroundPath(*_player, *rear, &why);
+                if (!out || distance(out->Points.back(), *rear) > 0.5f)
+                    return "rear-" + std::string(why.Reason);
+                PveGroundPathObservation line;
+                line.Start = from;
+                line.Points = {from, *rear};
+                for (auto const* path : {&*in, &*out})
+                {
+                    for (auto const& point : path->Points)
+                        if (std::abs(point[2] - here[2]) > 1 || distanceTo(point, line) > 1)
+                            return std::string("bend");
+                    for (auto const& mob : scene.Creatures)
+                    {
+                        auto id = mob->GetSpawnId();
+                        if (id == 125949 || id == 125953 || id == 1971381 || id == 1971384 || id == 1971385 ||
+                            id == 125948 || !mob->IsAlive() || !mob->InSamePhase(_player) ||
+                            (!mob->IsHostileTo(_player) && !_player->IsHostileTo(mob.get())))
+                            continue;
+                        float margin = std::max(mob->GetAggroRange(_player), mob->GetAttackDistance(_player)) +
+                                       _player->GetCombatReach() + mob->GetCombatReach() + 2.0f + mob->GetSpeed(MOVE_RUN);
+                        if (distanceTo({mob->GetPositionX(), mob->GetPositionY(), mob->GetPositionZ()}, *path) <= margin)
+                            return "near-" + std::to_string(id);
+                    }
+                }
+                return std::string("straight");
+            };
+            RecordProperty("third152_origin", inspectThird(origin));
+            unsigned straightSites = 0;
+            std::string sampleSites;
+            for (float dx : {0.0f, 1.0f, -1.0f, 2.0f, -2.0f, 3.0f, -3.0f, 4.0f, -4.0f, 5.0f, -5.0f})
+                for (float dy : {0.0f, 1.0f, -1.0f, 2.0f, -2.0f, 3.0f, -3.0f})
+                {
+                    auto reason = inspectThird({origin[0] + dx, origin[1] + dy, origin[2]});
+                    if (reason == "straight")
+                        ++straightSites;
+                    sampleSites += std::to_string(int(dx)) + "/" + std::to_string(int(dy)) + "=" + reason + ",";
+                }
+            RecordProperty("third152_straight", int(straightSites));
+            RecordProperty("third152_samples", sampleSites);
             RecordProperty("keeper144_geometry", int(geometry));
             RecordProperty("keeper144_separated", int(separated));
             RecordProperty("keeper144_clear", int(safe));
@@ -11822,7 +12172,89 @@ protected:
         EXPECT_FALSE(_player->IsInCombat() || drake.IsInCombat() || handler.IsInCombat());
     }
 
-    void CheckUkDrakeHall(NativeUkPopulation& scene, std::uint8_t difficulty)
+    // Supplied landed auras, original creature spawns, aura expiration and attack timers.
+    // No claim about SmartAI dispatch or permission to engage the target.
+    void CheckExitRageExpiry(NativeUkPopulation& scene, bool overlap)
+    {
+        auto* dragon = scene.Find(125948);
+        auto* first = scene.Find(1971384);
+        auto* second = scene.Find(1971385);
+        ASSERT_TRUE(dragon && first && second);
+        ASSERT_EQ(dragon->GetCreatureTemplate()->BaseAttackTime, 830u);
+        auto observe = [&]() { return ObserveSupportAttackInterval(*dragon, BASE_ATTACK); };
+        auto initial = observe();
+        ASSERT_TRUE(initial);
+        ASSERT_EQ(initial->SpeedMultiplier, 1.0f);
+        ASSERT_EQ(initial->NativeIntervalFieldMs, 830.0f);
+        ASSERT_EQ(initial->ResetIntervalMs, 830u);
+        constexpr unsigned horizon = 15944;
+        auto plain = ObservePveUkDrakeStage(*dragon, *_player, 1, horizon, true);
+        ASSERT_TRUE(plain);
+        EXPECT_FALSE(plain->ExpiredExitRage);
+        EXPECT_EQ(plain->RageSwingOpportunities, 1 + horizon / 488);
+        ASSERT_TRUE(first->AddAura(43664, dragon));
+        auto active = observe();
+        ASSERT_TRUE(active);
+        EXPECT_EQ(active->ResetIntervalMs, 488u);
+        auto advance = [&](unsigned ms)
+        {
+            for (unsigned i = 0; i < ms; i += 25)
+            {
+                dragon->m_Events.Update(25);
+                NativeSupportSpellTick::Update(*dragon, 25);
+            }
+        };
+        advance(1000);
+        if (overlap)
+        {
+            ASSERT_TRUE(second->AddAura(43664, dragon));
+            ASSERT_TRUE(dragon->HasAura(43664, first->GetGUID()));
+            ASSERT_TRUE(dragon->HasAura(43664, second->GetGUID()));
+            auto both = observe();
+            ASSERT_TRUE(both);
+            EXPECT_EQ(both->ResetIntervalMs, 287u);
+        }
+        advance(14025);
+        ASSERT_FALSE(dragon->HasAura(43664, first->GetGUID()));
+        ASSERT_EQ(dragon->HasAura(43664, second->GetGUID()), overlap);
+        advance(1000);
+        ASSERT_FALSE(dragon->HasAura(43664));
+        ASSERT_FALSE(dragon->IsInCombat());
+        auto expired = observe();
+        ASSERT_TRUE(expired);
+        // Reproduce the original exact-equality veto, without writing either native float.
+        EXPECT_NE(expired->SpeedMultiplier, 1.0f);
+        EXPECT_NE(expired->NativeIntervalFieldMs, float(expired->ResetIntervalMs));
+        EXPECT_EQ(expired->ResetIntervalMs, overlap ? 830u : 829u);
+        auto stage = ObservePveUkDrakeStage(*dragon, *_player, 1, horizon, true);
+        ASSERT_TRUE(stage);
+        ASSERT_TRUE(stage->ExpiredExitRage);
+        ASSERT_EQ(stage->ResetMs, expired->ResetIntervalMs);
+        auto reserve = overlap ? 287u : 286u;
+        EXPECT_EQ(stage->RageSwingOpportunities, 1 + horizon / reserve);
+        ASSERT_TRUE(PveUkRageIncoming(*stage));
+        auto stale = *stage;
+        stale.RageSwingOpportunities = plain->RageSwingOpportunities;
+        EXPECT_FALSE(PveUkRageIncoming(stale));
+        auto unbuffed = ObservePveUkDrakeStage(*dragon, *_player, 1, horizon, false);
+        ASSERT_TRUE(unbuffed && PveUkDrakeIncoming(*unbuffed));
+        EXPECT_EQ(unbuffed->ResetMs, expired->ResetIntervalMs);
+        ASSERT_TRUE(first->AddAura(43664, dragon));
+        ASSERT_TRUE(second->AddAura(43664, dragon));
+        auto rearmed = observe();
+        ASSERT_TRUE(rearmed);
+        EXPECT_GE(rearmed->ResetIntervalMs, reserve);
+        RecordProperty("native_exit_restored_ms", int(expired->ResetIntervalMs));
+        RecordProperty("native_exit_double_ms", int(rearmed->ResetIntervalMs));
+        RecordProperty("native_exit_reserved_ms", int(reserve));
+        dragon->RemoveAurasDueToSpell(43664);
+        // A real, small additional speed change must still be rejected.
+        dragon->ApplyAttackTimePercentMod(BASE_ATTACK, 0.001f, true);
+        EXPECT_FALSE(ObservePveUkDrakeStage(*dragon, *_player, 1, horizon, true));
+        dragon->ApplyAttackTimePercentMod(BASE_ATTACK, 0.001f, false);
+    }
+
+    void CheckUkDrakeHall(NativeUkPopulation& scene, std::uint8_t difficulty, unsigned expiry = 0)
     {
         // Original active rows (event/pool rows already excluded by NativeUkPopulation).
         for (auto spawn : {125948u, 125949u, 125950u, 125951u, 125953u, 1971380u})
@@ -11874,6 +12306,11 @@ protected:
         _player = static_cast<TestPlayer*>(_supportPlayers.front());
         if (difficulty == DUNGEON_DIFFICULTY_NORMAL && std::getenv("PLAYERBOTS_NATIVE_UK_DRAKE_DAMAGE_TEST"))
         {
+            if (expiry)
+            {
+                ASSERT_NO_FATAL_FAILURE(CheckExitRageExpiry(scene, expiry == 2));
+                return;
+            }
             ASSERT_TRUE(IsPveUnriddenUkDrake(*drake));
             EXPECT_FALSE(IsPveUnriddenUkDrake(*scene.Find(1971380)));
             EXPECT_FALSE(IsPveUkForgeDamageSource(*drake, 1));
@@ -12308,6 +12745,12 @@ protected:
         ASSERT_TRUE(_map->GetMapCollisionData().GetMMapData().GetNavMesh());
         ASSERT_TRUE(_map->GetMapCollisionData().GetStaticTreeSharedPtr());
         ASSERT_NO_FATAL_FAILURE(scene.Spawn(*_map));
+        if (assistance == 12 || assistance == 13)
+        {
+            ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_UK_DRAKE_DAMAGE_TEST"));
+            ASSERT_NO_FATAL_FAILURE(CheckUkDrakeHall(scene, difficulty, assistance - 11));
+            return;
+        }
         if (assistance == 11)
         {
             ASSERT_NO_FATAL_FAILURE(CheckUkFivePlayerSpread(scene));
@@ -17410,6 +17853,14 @@ protected:
                     // A real ranged cast. Keep the existing prisoner and the native summon in place.
                     _player->Relocate(tomb->GetPositionX() - 8.0f, tomb->GetPositionY(), tomb->GetPositionZ(), 0.0f);
                     _player->SetOrientation(_player->GetAngle(tomb));
+                    if (std::getenv("PLAYERBOTS_NATIVE_UK_TOMB_DECISIONS"))
+                    {
+                        ai->ChangeStrategy("+frost,+group support,+wotlk-uk", BOT_STATE_COMBAT);
+                        ai->ChangeStrategy("+group support,+wotlk-uk", BOT_STATE_NON_COMBAT);
+                        ASSERT_TRUE(ai->HasStrategy("wotlk-uk", BOT_STATE_NON_COMBAT));
+                        ASSERT_TRUE(ai->HasStrategy("wotlk-uk", BOT_STATE_COMBAT));
+                        ASSERT_TRUE(ai->HasStrategy("frost", BOT_STATE_COMBAT));
+                    }
                     ASSERT_FALSE(_player->IsWithinMeleeRange(tomb));
                     ASSERT_TRUE(_player->IsWithinLOSInMap(tomb));
                 }
@@ -25677,6 +26128,20 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalDrakePriestShieldConsumesOr
     if (!std::getenv("PLAYERBOTS_NATIVE_UK_DRAKE_DAMAGE_TEST"))
         GTEST_SKIP() << "Requires the isolated original drake and shield fixture";
     CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_NORMAL, 7);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalExitDrakeSingleRageExpiry)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_UK_DRAKE_DAMAGE_TEST"))
+        GTEST_SKIP() << "Requires original UK drake fixtures";
+    CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_NORMAL, 12);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalExitDrakeOverlappingRageExpiry)
+{
+    if (!std::getenv("PLAYERBOTS_NATIVE_UK_DRAKE_DAMAGE_TEST"))
+        GTEST_SKIP() << "Requires original UK drake fixtures";
+    CheckUkNativeOriginalForgePatrol(DUNGEON_DIFFICULTY_NORMAL, 13);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeUkNormalDrakeHallUsesHandlerRageAndMeleeFrontal)

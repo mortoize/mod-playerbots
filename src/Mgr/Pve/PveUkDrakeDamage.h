@@ -73,6 +73,7 @@ struct PveUkDrakeStage
     std::uint64_t ThrowStage = 0;
     std::uint32_t KnockWeaponBonus = 0;
     std::uint32_t StrikeWeaponPercent = 0;
+    bool ExpiredExitRage = false;
 };
 
 // The normal 49722 knockback uses 7.5 horizontal and at most 18.7 vertical
@@ -310,6 +311,12 @@ inline std::optional<unsigned> PveUkRageReset(unsigned reset)
 inline std::optional<double> PveUkRageIncoming(PveUkDrakeStage const& drake)
 {
     auto reset = PveUkRageReset(drake.ResetMs);
+    if (drake.ExpiredExitRage)
+    {
+        if (!reset || drake.Source.Spawn != 125948 || (drake.ResetMs != 829 && drake.ResetMs != 830))
+            return std::nullopt;
+        reset = PveUkRageReset(*reset);
+    }
     if (!reset || drake.RageSwingOpportunities != 1 + drake.HorizonMs / *reset ||
         drake.RageSwingOpportunities < drake.SwingOpportunities || drake.Events.Throws || drake.Events.Strikes ||
         drake.Events.PhysicalDebuffMs || drake.ThrowStage || drake.StrikeWeaponPercent ||

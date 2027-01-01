@@ -114,6 +114,7 @@
 #include "RBAC.h"
 #include "Realm.h"
 #include "ReleaseSpiritAction.h"
+#include "ScriptDefines/AllSpellScript.h"
 #include "ScriptDefines/PlayerScript.h"
 #include "ScriptDefines/ServerScript.h"
 #include "ScriptLoader.h"
@@ -196,6 +197,126 @@ protected:
     {
         return new NativeControllerConnection(queue, info, LostCommitNext);
     }
+};
+
+void WriteForgeRecord(std::ostream& trace, std::uint64_t elapsed, std::string_view event, Unit& unit, ObjectGuid link)
+{
+    auto* creature = unit.ToCreature();
+    auto* victim = unit.GetVictim();
+    trace << elapsed << '\t' << event << '\t' << unit.GetGUID().GetRawValue() << '\t'
+          << unit.GetOwnerGUID().GetRawValue() << '\t' << unit.GetEntry() << '\t'
+          << (creature ? creature->GetSpawnId() : 0) << '\t' << unit.GetHealth() << '\t'
+          << unit.GetPower(POWER_MANA) << '\t' << unit.IsInCombat() << '\t'
+          << (victim ? victim->GetGUID().GetRawValue() : 0) << '\t' << unit.GetPositionX() << '\t'
+          << unit.GetPositionY() << '\t' << unit.GetPositionZ() << '\t' << link.GetRawValue() << '\t';
+}
+
+void WriteForgeEstimate(std::ostream& trace, PlayerbotPve::PveForgeContactEstimate const& forge)
+{
+    using namespace PlayerbotPve;
+    trace << ",blocker=" << forge.Blocker << ",budget=" << int(forge.Budget.State)
+          << ",aura=" << forge.AuraLifetimeMs.value_or(0)
+          << ",auraSpell=" << forge.LimitingAuraSpell
+          << ",auraActor=" << forge.LimitingAuraActor << ",throwCd=" << forge.ThrowCooldownMs
+          << ",step=" << forge.Step << ",support=" << forge.SupportBlocker
+          << ",secondary=" << forge.SecondaryBlocker << ",direct=" << forge.Direct
+          << ",helpers=" << forge.Helpers << ",worker=" << forge.WorkerHelper
+          << ",patrol=" << bool(forge.FirstPatrolContactMs)
+          << ",horizon=" << (forge.Damage ? forge.Damage->HorizonMs : 0)
+          << ",heals=" << (forge.Healing ? int(forge.Healing->Casts) : -1)
+          << ",prefix=" << forge.Budget.BeforeFirstHeal
+          << ",reserve=" << forge.Budget.AfterReserve << ",spawns=";
+    for (auto spawn : forge.Spawns)
+        trace << spawn << '/';
+    if (forge.Healing)
+    {
+        auto const& heal = *forge.Healing;
+        trace << ",healPlan=" << heal.Caster.Guid << ':' << heal.Recipient.Guid << ':'
+              << heal.Spell << ':' << heal.FirstHealAtMs << ':' << heal.CadenceMs << ':'
+              << heal.HealingPerCastMinimum << ':' << heal.ManaPerCast;
+    }
+    if (forge.Damage)
+    {
+        trace << ",mageExtraMs=" << PveUkOpeningPartyEstimate{}.DamageStartupMs
+              << ",mageCredit=weakest-two";
+        trace << ",enemyHp=" << forge.Damage->EnemyHealth << ",magePlan=";
+        for (auto const& row : forge.Damage->Damage)
+            trace << row.Caster.Guid << ':' << row.LearnedSpell << ':' << row.MinimumDamage
+                  << ':' << row.FirstDamageAtMs << ':' << row.IntervalMs << ':'
+                  << row.PlannedCasts << ':' << row.PlannedMana << '/';
+    }
+}
+
+// A stationary throw can be authorized and consumed between two route polls.
+// Spell::prepare calls this on the owner map while the dispatch scope still exists.
+// Copy only the live diagnostic. A prepare is not a hit or a successful pull.
+class NativeForgeThrowProbe : public AllSpellScript
+{
+public:
+    NativeForgeThrowProbe() : AllSpellScript("pve_native_forge_throw_probe", {ALLSPELLHOOK_ON_PREPARE}) {}
+
+    void Begin(ObjectGuid tank, ObjectGuid group, uint32 instance, std::chrono::steady_clock::time_point started)
+    {
+        std::lock_guard lock(_mutex);
+        _tank = tank;
+        _group = group;
+        _instance = instance;
+        _started = started;
+        _pending.clear();
+    }
+
+    void End()
+    {
+        std::lock_guard lock(_mutex);
+        _instance = 0;
+    }
+
+    void Drain(std::ostream& trace)
+    {
+        std::lock_guard lock(_mutex);
+        if (!_pending.empty())
+        {
+            trace << _pending;
+            _pending.clear();
+        }
+    }
+
+    void OnSpellPrepare(Spell* spell, Unit* caster, SpellInfo const* info) override
+    {
+        using namespace PlayerbotPve;
+        if (!info || info->Id != PveHeroicThrow || !spell || spell->IsTriggered() || !caster || !caster->IsPlayer())
+            return;
+        std::lock_guard lock(_mutex);
+        auto* map = caster->FindMap();
+        if (!_instance || caster->GetGUID() != _tank || !map || map->GetId() != 574 ||
+            map->GetInstanceId() != _instance || !_pending.empty())
+            return;
+        auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                           std::chrono::steady_clock::now() - _started).count();
+        auto frame = PveRunMapStore::Instance().Read(_group.GetRawValue(), 574, _instance, MonotonicNow());
+        if (!frame)
+            return;
+        auto progress = ReadPveRouteProgressDiagnostic(*map, frame->Control.Run, _tank.GetRawValue());
+        auto target = spell->m_targets.GetUnitTargetGUID();
+        if (!progress || !progress->TaskId || !progress->TaskAuthorized || !progress->TaskOpeningPull ||
+            !progress->Forge || progress->Forge->Step != "heroic-throw" || !target ||
+            progress->Forge->Blocker != target.GetRawValue())
+            return;
+        std::ostringstream row;
+        WriteForgeRecord(row, elapsed, "route", *caster, target);
+        row << "frame=" << bool(frame) << ",progress=" << bool(progress) << ",goal=" << progress->Goal
+            << ",task=" << progress->TaskId << ",authorized=" << progress->TaskAuthorized << ",prepare=" << info->Id;
+        WriteForgeEstimate(row, *progress->Forge);
+        row << '\n';
+        _pending = row.str();
+    }
+
+private:
+    std::mutex _mutex;
+    ObjectGuid _tank, _group;
+    uint32 _instance = 0;
+    std::chrono::steady_clock::time_point _started{};
+    std::string _pending;
 };
 
 // Test-only observation of the original core packets, before its socket check.
@@ -524,6 +645,7 @@ protected:
         _combatCapture = std::make_shared<NativeCombatPacketCapture>();
         _priestCapture = std::make_shared<NativeCombatPacketCapture>();
         new NativeCombatPacketProbe(_combatCapture, _priestCapture);
+        _forgeThrow = new NativeForgeThrowProbe();
         if (std::getenv("PLAYERBOTS_NATIVE_MIXED_HEROIC_PARTY"))
             _mixedProbe = new NativeMixedProposalProbe();
         _corpseWorldportDelay = std::make_shared<NativeCorpseWorldportDelay>();
@@ -3078,6 +3200,12 @@ protected:
         ASSERT_TRUE(priest && priest->getClass() == CLASS_PRIEST);
         ASSERT_TRUE(_priestCapture->Begin("/pve-runtime/forge-priest-packets.tsv", _characters[1], started));
         ASSERT_TRUE(_combatCapture->Begin("/pve-runtime/forge-combat-packets.tsv", _characters.front(), started));
+        _forgeThrow->Begin(_characters.front(), _group, instance, started);
+        struct EndForgeProbe
+        {
+            NativeForgeThrowProbe& Probe;
+            ~EndForgeProbe() { Probe.End(); }
+        } endForgeProbe{*_forgeThrow};
         std::map<ObjectGuid, std::uint32_t> engaged;
         std::set<ObjectGuid> dead;
         std::set<std::pair<ObjectGuid, ObjectGuid>> links;
@@ -3100,14 +3228,7 @@ protected:
         std::size_t packs = 0, lastClearCount = 0;
         auto record = [&](std::string_view event, Unit& unit, ObjectGuid link = {})
         {
-            auto* creature = unit.ToCreature();
-            auto* victim = unit.GetVictim();
-            trace << elapsed << '\t' << event << '\t' << unit.GetGUID().GetRawValue() << '\t'
-                  << unit.GetOwnerGUID().GetRawValue() << '\t' << unit.GetEntry() << '\t'
-                  << (creature ? creature->GetSpawnId() : 0) << '\t' << unit.GetHealth() << '\t'
-                  << unit.GetPower(POWER_MANA) << '\t' << unit.IsInCombat() << '\t'
-                  << (victim ? victim->GetGUID().GetRawValue() : 0) << '\t' << unit.GetPositionX() << '\t'
-                  << unit.GetPositionY() << '\t' << unit.GetPositionZ() << '\t' << link.GetRawValue() << '\t';
+            WriteForgeRecord(trace, elapsed, event, unit, link);
         };
         auto fail = [&](std::string_view reason)
         {
@@ -3117,6 +3238,7 @@ protected:
         bool observed = WaitUntil(
             [&]
             {
+                _forgeThrow->Drain(trace);
                 elapsed = static_cast<std::uint64_t>(
                     std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started)
                         .count());
@@ -3329,37 +3451,7 @@ protected:
                             auto* enemy = actor ? actor->GetMap()->GetCreature(ObjectGuid(forge.Blocker)) : nullptr;
                             if (ai && enemy && !actor->IsInCombat() && !enemy->IsInCombat() && IsPveRunWaiting(*ai))
                                 EXPECT_FALSE(AllowPveRunWaitingSpell(*ai, PveHeroicThrow, enemy));
-                            trace << ",blocker=" << forge.Blocker << ",budget=" << int(forge.Budget.State)
-                                  << ",aura=" << forge.AuraLifetimeMs.value_or(0)
-                                  << ",auraSpell=" << forge.LimitingAuraSpell
-                                  << ",auraActor=" << forge.LimitingAuraActor << ",throwCd=" << forge.ThrowCooldownMs
-                                  << ",step=" << forge.Step << ",support=" << forge.SupportBlocker
-                                  << ",secondary=" << forge.SecondaryBlocker << ",direct=" << forge.Direct
-                                  << ",helpers=" << forge.Helpers << ",worker=" << forge.WorkerHelper
-                                  << ",patrol=" << bool(forge.FirstPatrolContactMs)
-                                  << ",horizon=" << (forge.Damage ? forge.Damage->HorizonMs : 0)
-                                  << ",heals=" << (forge.Healing ? int(forge.Healing->Casts) : -1)
-                                  << ",prefix=" << forge.Budget.BeforeFirstHeal
-                                  << ",reserve=" << forge.Budget.AfterReserve << ",spawns=";
-                            for (auto spawn : forge.Spawns)
-                                trace << spawn << '/';
-                            if (forge.Healing)
-                            {
-                                auto const& heal = *forge.Healing;
-                                trace << ",healPlan=" << heal.Caster.Guid << ':' << heal.Recipient.Guid << ':'
-                                      << heal.Spell << ':' << heal.FirstHealAtMs << ':' << heal.CadenceMs << ':'
-                                      << heal.HealingPerCastMinimum << ':' << heal.ManaPerCast;
-                            }
-                            if (forge.Damage)
-                            {
-                                trace << ",mageExtraMs=" << PveUkOpeningPartyEstimate{}.DamageStartupMs
-                                      << ",mageCredit=weakest-two";
-                                trace << ",enemyHp=" << forge.Damage->EnemyHealth << ",magePlan=";
-                                for (auto const& row : forge.Damage->Damage)
-                                    trace << row.Caster.Guid << ':' << row.LearnedSpell << ':' << row.MinimumDamage
-                                          << ':' << row.FirstDamageAtMs << ':' << row.IntervalMs << ':'
-                                          << row.PlannedCasts << ':' << row.PlannedMana << '/';
-                            }
+                            WriteForgeEstimate(trace, forge);
                         }
                     }
                     trace << '\n';
@@ -6024,6 +6116,7 @@ protected:
     ObjectGuid _group;
     uint32 _ukProbeInstance = 0;
     std::shared_ptr<NativeCombatPacketCapture> _priestCapture;
+    NativeForgeThrowProbe* _forgeThrow = nullptr;  // Owned by ScriptMgr.
     NativeMixedProposalProbe* _mixedProbe = nullptr;  // Owned by ScriptMgr.
     std::shared_ptr<NativeCombatPacketCapture> _combatCapture;
     std::shared_ptr<NativeCorpseWorldportDelay> _corpseWorldportDelay;
