@@ -5,6 +5,7 @@
  */
 
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <limits>
@@ -31,6 +32,7 @@
 #include "DatabaseEnv.h"
 #include "DruidTriggers.h"
 #include "DynamicObject.h"
+#include "EncounterTank.h"
 #include "EncounterCastObserver.h"
 #include "EncounterHelpers.h"
 #include "EncounterMarkers.h"
@@ -76,6 +78,7 @@
 #include "NexKeristrasza.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
+#include "OnyActions.h"
 #include "OnyHelpers.h"
 #include "OnyTriggers.h"
 #include "PartyMemberSnaredTargetValue.h"
@@ -151,6 +154,7 @@
 #include "ScriptDefines/DatabaseScript.h"
 #include "ScriptDefines/PetScript.h"
 #include "ScriptDefines/PlayerScript.h"
+#include "ScriptDefines/ServerScript.h"
 #include "ScriptDefines/UnitScript.h"
 #include "ScriptMgr.h"
 #include "SmartAI.h"
@@ -499,6 +503,14 @@ class WarderBoltImpact : public SpellScript
     {
         auto* caster = GetCaster();
         auto* target = GetHitUnit();
+        if (GetSpellInfo()->Id == PveHeroicThrow)
+        {
+            auto* targets = GetSpell()->GetUniqueTargetInfo();
+            if (caster && target && targets->size() == 1 && Throws.size() < 2)
+                Throws.push_back({caster->GetGUID(), target->GetGUID(), roll, GetHitDamage(),
+                                  targets->front().timeDelay, GameTime::GetGameTimeMS().count()});
+            return;
+        }
         if (!caster || !target || Impacts.size() >= 4)
             return;
         auto& ledger = target->GetThreatMgr();
@@ -519,6 +531,16 @@ public:
         float Threat;
         ObjectGuid Victim;
     };
+    struct ThrowImpact
+    {
+        ObjectGuid Caster;
+        ObjectGuid Target;
+        SpellMissInfo Roll;
+        std::int32_t Raw;
+        std::uint64_t Delay;
+        std::int64_t Uptime;
+    };
+    static inline std::vector<ThrowImpact> Throws;
     static inline std::vector<Impact> Impacts;
 };
 
@@ -537,6 +559,98 @@ public:
         script->_Register();
         auto scripts = &WarderBoltAccess::m_loadedScripts;
         (spell.*scripts).push_back(script.release());
+    }
+};
+
+// Paired Spell::DoAllEffectOnTarget computes a full block after the launch roll. The
+// native caster log preserves its amount even when the resulting damage is zero.
+// Observe only the current test thread and the cast owner's own packet, never nearby copies.
+struct WarderDamageLog
+{
+    WarderDamageLog(Player const& caster, Creature const& target, std::uint32_t spell)
+        : Session(caster.GetSession()), Caster(caster.GetGUID()), Target(target.GetGUID()), SpellId(spell)
+    {
+        Active = this;
+    }
+    ~WarderDamageLog() { Active = Previous; }
+    WarderDamageLog(WarderDamageLog const&) = delete;
+    WarderDamageLog& operator=(WarderDamageLog const&) = delete;
+
+    void Check(SpellMissInfo roll, std::uint32_t loss) const
+    {
+        if (roll != SPELL_MISS_NONE)
+        {
+            ASSERT_EQ(Count, 0u);
+            ASSERT_EQ(loss, 0u);
+            return;
+        }
+        ASSERT_EQ(Count, 1u) << "spell=" << SpellId;
+        ASSERT_EQ(Damage, loss);
+        if (!loss)
+        {
+            ASSERT_EQ(SpellId, 47488u);  // Only Shield Slam can block in this pair.
+            ASSERT_GT(Blocked, 0u) << "Unexplained zero damage for spell " << SpellId;
+            ASSERT_EQ(Absorb, 0u);
+            ASSERT_EQ(Resist, 0u);
+        }
+    }
+
+    static inline thread_local WarderDamageLog* Active = nullptr;
+    WarderDamageLog* const Previous = Active;
+    WorldSession const* const Session;
+    ObjectGuid const Caster;
+    ObjectGuid const Target;
+    std::uint32_t const SpellId;
+    std::uint32_t Count = 0;
+    std::uint32_t Damage = 0;
+    std::uint32_t Absorb = 0;
+    std::uint32_t Resist = 0;
+    std::uint32_t Blocked = 0;
+    std::uint32_t MissPackets = 0;
+    std::uint8_t MissReason = SPELL_MISS_NONE;
+};
+
+class WarderDamageProbe : public ServerScript
+{
+public:
+    WarderDamageProbe() : ServerScript("playerbots_warder_damage_fixture", {SERVERHOOK_ON_PACKET_SENT}) {}
+
+    void OnPacketSent(WorldSession* session, WorldPacket const& packet) override
+    {
+        auto* log = WarderDamageLog::Active;
+        if (!log || log->Session != session)
+            return;
+        // WorldObject::SendSpellMiss is separate from the launch roll and uses unpacked GUIDs.
+        if (packet.GetOpcode() == SMSG_SPELLLOGMISS)
+        {
+            WorldPacket miss(packet);
+            miss.rpos(0);
+            if (miss.read<std::uint32_t>() != log->SpellId || miss.read<std::uint64_t>() != log->Caster.GetRawValue())
+                return;
+            miss.read_skip<std::uint8_t>();
+            if (miss.read<std::uint32_t>() != 1 || miss.read<std::uint64_t>() != log->Target.GetRawValue())
+                return;
+            ++log->MissPackets;
+            miss >> log->MissReason;
+            return;
+        }
+        if (packet.GetOpcode() != SMSG_SPELLNONMELEEDAMAGELOG)
+            return;
+        // Unit::SendSpellNonMeleeDamageLog emits packed target, packed attacker, spell and mitigation.
+        WorldPacket data(packet);
+        data.rpos(0);
+        ObjectGuid target, caster;
+        data >> target.ReadAsPacked() >> caster.ReadAsPacked();
+        if (target != log->Target || caster != log->Caster || data.read<std::uint32_t>() != log->SpellId)
+            return;
+        ++log->Count;
+        data >> log->Damage;
+        data.read_skip<std::uint32_t>();  // overkill
+        data.read_skip<std::uint8_t>();   // school
+        data >> log->Absorb >> log->Resist;
+        data.read_skip<std::uint8_t>();  // physical log
+        data.read_skip<std::uint8_t>();  // unused
+        data >> log->Blocked;
     }
 };
 
@@ -582,6 +696,7 @@ public:
     static inline std::vector<ThrowLaunch> WarderSlams;
     static inline std::vector<ThrowLaunch> WarderBolts;
     static inline std::vector<ThrowLaunch> WarderLaunches;
+    static inline std::int32_t ThrowRaw = 0;
     static inline std::vector<GuardOutcome> GuardOutcomes;
     struct ForgeProcOutcome
     {
@@ -712,9 +827,14 @@ public:
         // before the missile impact. Never infer damage from the roll.
         if (spell && spell->GetSpellInfo()->Id == PveHeroicThrow && spell->GetCaster() &&
             spell->GetCaster()->GetMapId() == 249 && WarderLaunches.size() < 8)
+        {
             for (auto const& hit : *spell->GetUniqueTargetInfo())
                 WarderLaunches.push_back({spell->GetCaster()->GetGUID(), hit.targetGUID, hit.missCondition,
                                           hit.timeDelay, hit.processed, spell->IsTriggered()});
+            if (spell->GetUniqueTargetInfo()->size() == 1)
+                ThrowRaw = spell->GetUniqueTargetInfo()->front().damage;
+            WarderBoltAccess::Watch(*spell);
+        }
         if (spell && spell->GetSpellInfo()->Id == 48071 && spell->GetCaster() &&
             spell->GetCaster()->GetMapId() == 249 && WarderHeals.size() < 4)
             for (auto const& hit : *spell->GetUniqueTargetInfo())
@@ -1343,6 +1463,8 @@ public:
         // original spell data. No test-only SetCritCapable(true) or original DBC edits.
         sObjectMgr->InitializeSpellInfoPrecomputedData();
         std::make_unique<NativeEncounterCastHook>().release();
+        if (std::getenv("PLAYERBOTS_NATIVE_WARDER_THROW"))
+            std::make_unique<WarderDamageProbe>().release();
         std::make_unique<NativeAdmissionHook>().release();
         _ready = true;
     }
@@ -1820,10 +1942,122 @@ protected:
         }
     }
 
-    void CheckNativeOnyxiaFireball(std::uint8_t mode)
+    void CheckNativeOnyxiaEscape(Creature& boss, Player* client, Player* observer, Spell* cast)
+    {
+        ASSERT_TRUE(_map->GetMapCollisionData().GetMMapData().GetNavMesh());
+        ASSERT_TRUE(_map->GetMapCollisionData().GetStaticTreeSharedPtr());
+        auto* ai = _supportAis.back().get();
+        ASSERT_EQ(ai->GetBot(), observer);
+        ai->ClearStrategies(BOT_STATE_COMBAT);
+        ai->ChangeStrategy("+onyxia", BOT_STATE_COMBAT);
+        ASSERT_TRUE(ai->HasStrategy("onyxia", BOT_STATE_COMBAT));
+        ASSERT_TRUE(ai->CanMove());
+        ASSERT_FALSE(PlayerbotAI::IsTank(observer));
+        auto* action = dynamic_cast<RaidOnyxiaSpreadOutAction*>(ai->GetAiObjectContext()->GetAction("ony spread out"));
+        ASSERT_TRUE(action);
+        ASSERT_TRUE(SupportExecutionPolicy::AllowAction(*ai, *action));
+        ASSERT_TRUE(_supportGroup->SetFixtureMemberFlags(client->GetGUID(), MEMBER_FLAG_MAINTANK));
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        GroupRosterStore::Instance().MarkDirty(_supportGroup->GetGUID().GetRawValue());
+        ASSERT_FALSE(EncounterHelpers::CurrentNativeTankSource(observer));
+        ASSERT_FALSE(action->Execute(Event()));
+        ASSERT_TRUE(observer->movespline->Finalized());
+        ASSERT_TRUE(PublishWorldGroupRoster(_supportGroup.get(), MonotonicNow()));
+        auto roster = EncounterHelpers::CurrentNativeTankSource(observer);
+        ASSERT_TRUE(roster && roster->ExplicitMain);
+        ASSERT_EQ(roster->Main, client->GetGUID());
+        ASSERT_EQ(roster->Members.size(), 2u);
+        ASSERT_EQ(OnyxiaHelpers::CurrentFireballTarget(observer), client);
+        ASSERT_TRUE(client->movespline->Finalized());
+        auto const clientSpline = client->movespline->GetId();
+        auto const clientPosition = client->GetPosition();
+        auto const clientHealth = client->GetHealth();
+        auto const observerPosition = observer->GetPosition();
+        int const remaining = cast->GetCastTimeRemaining();
+        ASSERT_GT(remaining, 0);
+        ASSERT_LT(observer->GetExactDist(client), 8.0f);
+
+        // Only the registered action can launch a spline here. No fixture path or relocation after dispatch.
+        ASSERT_TRUE(action->Execute(Event()));
+        ASSERT_EQ(observer->GetMotionMaster()->GetCurrentMovementGeneratorType(), POINT_MOTION_TYPE);
+        ASSERT_FALSE(observer->movespline->Finalized());
+        auto const destination = observer->movespline->FinalDestination();
+        ASSERT_GT(client->GetExactDist2d(destination.x, destination.y), 8.0f);
+        ASSERT_GT(observer->movespline->Duration(), 0);
+        ASSERT_LT(observer->movespline->Duration(), remaining);
+        int elapsed = 0;
+        while (!observer->movespline->Finalized() && elapsed + 25 < remaining)
+        {
+            GameTime::UpdateGameTimers();
+            observer->Unit::Update(25);
+            boss.Unit::Update(25);
+            elapsed += 25;
+            ASSERT_FALSE(observer->IsBeingTeleported());
+            ASSERT_EQ(boss.GetCurrentSpell(CURRENT_GENERIC_SPELL), cast);
+            ASSERT_EQ(cast->getState(), SPELL_STATE_PREPARING);
+            ASSERT_EQ(cast->m_targets.GetUnitTargetGUID(), client->GetGUID());
+            ASSERT_EQ(client->movespline->GetId(), clientSpline);
+            ASSERT_TRUE(client->movespline->Finalized());
+            ASSERT_FLOAT_EQ(client->GetExactDist(&clientPosition), 0.0f);
+            ASSERT_EQ(client->GetHealth(), clientHealth);
+        }
+        ASSERT_TRUE(observer->movespline->Finalized());
+        ASSERT_GT(elapsed, 0);
+        ASSERT_LT(cast->GetCastTimeRemaining(), remaining);
+        ASSERT_GT(cast->GetCastTimeRemaining(), 0);
+        EXPECT_GT(observer->GetExactDist(&observerPosition), 1.0f);
+        EXPECT_GT(observer->GetExactDist2d(client), 8.0f);
+        EXPECT_FALSE(OnyxiaHelpers::CurrentFireballTarget(observer));
+        EXPECT_FALSE(action->Execute(Event()));
+        EXPECT_TRUE(observer->movespline->Finalized());
+        EXPECT_EQ(client->GetSession()->GetSessionOrigin(), SessionOrigin::HumanClient);
+        RecordProperty("native_onyxia_escape_ms", elapsed);
+        RecordProperty("native_onyxia_cast_remaining_ms", cast->GetCastTimeRemaining());
+        RecordProperty("native_onyxia_escape_distance", std::to_string(observer->GetExactDist2d(client)));
+    }
+
+    void CheckNativeOnyxiaFireball(std::uint8_t mode, bool move = false)
     {
         if (!std::getenv("PLAYERBOTS_NATIVE_ONYXIA_FIREBALL"))
             GTEST_SKIP() << "Requires the isolated Onyxia spawn, script and paired spells";
+        struct PhysicalScene
+        {
+            std::function<void()> Restore;
+            ~PhysicalScene()
+            {
+                if (Restore)
+                    Restore();
+            }
+        } physicalScene;
+        if (move)
+        {
+            auto* assets = std::getenv("PLAYERBOTS_NATIVE_ENCOUNTER_TEST_DATA");
+            ASSERT_TRUE(assets);
+            ASSERT_EQ(std::string_view(assets), "/pve-client-data");
+            auto previousDirectory = std::filesystem::current_path();
+            auto wait = sPlayerbotAIConfig.MaxWaitForMove;
+            auto search = sPlayerbotAIConfig.MaxMovementSearchTime;
+            auto spline = sPlayerbotAIConfig.DisableMoveSplinePath;
+            auto contact = sPlayerbotAIConfig.ContactDistance;
+            physicalScene.Restore = [=]
+            {
+                std::filesystem::current_path(previousDirectory);
+                sPlayerbotAIConfig.MaxWaitForMove = wait;
+                sPlayerbotAIConfig.MaxMovementSearchTime = search;
+                sPlayerbotAIConfig.DisableMoveSplinePath = spline;
+                sPlayerbotAIConfig.ContactDistance = contact;
+            };
+            std::filesystem::current_path(assets);
+            ON_CALL(*GetWorldMock(), GetDataPath())
+                .WillByDefault(::testing::ReturnRefOfCopy(std::string(assets) + "/"));
+            for (auto option : {CONFIG_ENABLE_MMAPS, CONFIG_VMAP_ENABLE_LOS, CONFIG_VMAP_ENABLE_HEIGHT})
+                ON_CALL(*GetWorldMock(), getBoolConfig(option)).WillByDefault(::testing::Return(true));
+            // Same configured defaults as production; the isolated fixture does not load module config.
+            sPlayerbotAIConfig.MaxWaitForMove = 5000;
+            sPlayerbotAIConfig.MaxMovementSearchTime = 3;
+            sPlayerbotAIConfig.DisableMoveSplinePath = 0;
+            sPlayerbotAIConfig.ContactDistance = 0.45f;
+        }
         ASSERT_TRUE(std::getenv("PLAYERBOTS_NATIVE_ONYXIA_TRIAL"));
         EnableSupport();
         if (!sMovementGeneratorRegistry->HasItem(IDLE_MOTION_TYPE))
@@ -1875,7 +2109,10 @@ protected:
             p->SetUInt32Value(UNIT_FIELD_DISPLAYID, 49);
             p->SetUInt32Value(UNIT_FIELD_NATIVEDISPLAYID, 49);
             p->SetObjectScale(1.0f);
-            p->Relocate(-36.0f, -219.0f + index, boss.GetPositionZ(), 0.0f);
+            float const y = -219.0f + index * (move ? 4.0f : 1.0f);
+            float const z = move ? boss.GetMapWaterOrGroundLevel(-36.0f, y, boss.GetPositionZ()) : boss.GetPositionZ();
+            ASSERT_TRUE(std::isfinite(z) && z > INVALID_HEIGHT);
+            p->Relocate(-36.0f, y, z, 0.0f);
             _map->InsertFixtureObject<Player>(*p);
             p->AddToWorld();
             p->GetMapRef().link(_map.get(), p);
@@ -1919,18 +2156,28 @@ protected:
         ASSERT_FLOAT_EQ(effect.CalcRadius(&boss), 8.0f);
         ASSERT_EQ(client->GetSession()->GetSessionOrigin(), SessionOrigin::HumanClient);
         ASSERT_EQ(observer->GetSession()->GetSessionOrigin(), SessionOrigin::Headless);
-        for (auto distance : {1.0f, 8.0f, 8.125f, 7.875f})
+        if (move)
         {
-            SCOPED_TRACE(distance);
-            observer->Relocate(client->GetPositionX(), client->GetPositionY() + distance, client->GetPositionZ(), 0);
-            ASSERT_FLOAT_EQ(observer->GetExactDist(client), distance);
-            EXPECT_EQ(OnyxiaHelpers::CurrentFireballTarget(observer), distance <= 8.0f ? client : nullptr);
-            EXPECT_EQ(trigger.IsActive(), distance <= 8.0f);
+            ASSERT_TRUE(trigger.IsActive());
+            ASSERT_NO_FATAL_FAILURE(CheckNativeOnyxiaEscape(boss, client, observer, cast));
+            EXPECT_FALSE(trigger.IsActive());
         }
-        _supportGroup->SetFixtureRaid(false);
-        EXPECT_FALSE(trigger.IsActive());
-        _supportGroup->SetFixtureRaid(true);
-        EXPECT_TRUE(trigger.IsActive());
+        else
+        {
+            for (auto distance : {1.0f, 8.0f, 8.125f, 7.875f})
+            {
+                SCOPED_TRACE(distance);
+                observer->Relocate(client->GetPositionX(), client->GetPositionY() + distance,
+                                   client->GetPositionZ(), 0);
+                ASSERT_FLOAT_EQ(observer->GetExactDist(client), distance);
+                EXPECT_EQ(OnyxiaHelpers::CurrentFireballTarget(observer), distance <= 8.0f ? client : nullptr);
+                EXPECT_EQ(trigger.IsActive(), distance <= 8.0f);
+            }
+            _supportGroup->SetFixtureRaid(false);
+            EXPECT_FALSE(trigger.IsActive());
+            _supportGroup->SetFixtureRaid(true);
+            EXPECT_TRUE(trigger.IsActive());
+        }
         boss.InterruptNonMeleeSpells(true);
         ASSERT_FALSE(boss.GetCurrentSpell(CURRENT_GENERIC_SPELL));
         EXPECT_FALSE(trigger.IsActive());
@@ -2509,6 +2756,7 @@ protected:
         ASSERT_FALSE(tank->GetSpellHistory()->HasCooldown(slam->Id));
         auto& slams = NativeEncounterCastHook::WarderSlams;
         slams.clear();
+        WarderDamageLog slamLog(*tank, enemy, slam->Id);
         auto result = tank->CastSpell(&enemy, slam->Id, TRIGGERED_NONE);
         RecordProperty("native_warder_slam_cast_result", static_cast<int>(result));
         ASSERT_EQ(static_cast<unsigned>(result), static_cast<unsigned>(SPELL_CAST_OK));
@@ -2540,9 +2788,13 @@ protected:
         ASSERT_EQ(enemy.GetVictim(), tank);
         ASSERT_TRUE(enemy.IsInCombatWith(tank));
         ASSERT_FLOAT_EQ(ledger.GetThreat(mage), 0.0f);
+        RecordProperty("native_warder_slam_damage_packets", static_cast<int>(slamLog.Count));
+        RecordProperty("native_warder_slam_blocked", static_cast<int>(slamLog.Blocked));
+        ASSERT_NO_FATAL_FAILURE(slamLog.Check(hit.Roll, damage));
         if (hit.Roll == SPELL_MISS_NONE)
         {
-            ASSERT_GT(damage, 0u);
+            // Spell::HandleThreatSpells uses the original roll for the flat 770 even on a full block.
+            ASSERT_TRUE(damage > 0u || slamLog.Blocked > 0u);
             EXPECT_NEAR(after - before, static_cast<float>(damage) + extra->flatMod, 0.5f);
         }
         else
@@ -3251,7 +3503,15 @@ protected:
             ASSERT_NO_FATAL_FAILURE(CheckWarderSpacing(scene, *enemy, true));
         }
         auto health = enemy->GetHealth();
+        ASSERT_TRUE(spell->HasAttribute(SPELL_ATTR0_NO_ACTIVE_DEFENSE));
+        ASSERT_EQ(spell->DmgClass, SPELL_DAMAGE_CLASS_MELEE);
+        auto const attackPower = tank->GetTotalAttackPowerValue(BASE_ATTACK);
+        ASSERT_GT(attackPower, 0.0f);
+        RecordProperty("native_warder_throw_ap", std::to_string(attackPower));
+        NativeEncounterCastHook::ThrowRaw = 0;
+        WarderBoltImpact::Throws.clear();
         NativeEncounterCastHook::WarderLaunches.clear();
+        WarderDamageLog throwLog(*tank, *enemy, PveHeroicThrow);
         auto result = tank->CastSpell(enemy, PveHeroicThrow, TRIGGERED_NONE);
         ASSERT_EQ(static_cast<unsigned>(result), static_cast<unsigned>(SPELL_CAST_OK));
         for (unsigned tick = 0; tick < 10 && NativeEncounterCastHook::WarderLaunches.empty(); ++tick)
@@ -3264,12 +3524,40 @@ protected:
         EXPECT_FALSE(launch.Processed);
         ASSERT_GT(launch.Delay, 0u);
         ASSERT_LT(launch.Delay, 3000u);
+        ASSERT_EQ(throwLog.Count, 0u);
         EXPECT_EQ(enemy->GetHealth(), health);
         ASSERT_TRUE(tank->GetSpellHistory()->HasCooldown(PveHeroicThrow));
-        // Let SpellEvent process the actual missile, including any
-        // native miss. Do not retry, clear cooldowns or inject threat.
+        ASSERT_TRUE(WarderBoltImpact::Throws.empty());
+        auto const raw = NativeEncounterCastHook::ThrowRaw;
+        RecordProperty("native_warder_throw_raw", raw);
+        if (launch.Roll == SPELL_MISS_NONE)
+            ASSERT_GT(raw, 0);
+
+        // Spell::handle_delayed replaces timeDelay with the elapsed event time. The Sanctuary
+        // guard in DoAllEffectOnTarget compares that to real process uptime before BeforeHit.
+        // Keep the 25 ms event clock and wall clock together during this one missile flight.
+        GameTime::UpdateGameTimers();
+        auto const startMs = GameTime::GetGameTimeMS().count();
+        RecordProperty("native_warder_throw_start_ms", std::to_string(startMs));
         for (unsigned ms = 0; ms < launch.Delay + 150; ms += 25)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
             advance();
+        }
+        RecordProperty("native_warder_throw_impacts", static_cast<int>(WarderBoltImpact::Throws.size()));
+        ASSERT_EQ(WarderBoltImpact::Throws.size(), 1u)
+            << "launch=" << startMs << " now=" << GameTime::GetGameTimeMS().count()
+            << " delay=" << launch.Delay << " raw=" << raw << " packets=" << throwLog.Count;
+        auto const impact = WarderBoltImpact::Throws.front();
+        RecordProperty("native_warder_throw_impact_ms", std::to_string(impact.Uptime));
+        RecordProperty("native_warder_throw_flight_ms", std::to_string(impact.Delay));
+        ASSERT_EQ(impact.Caster, launch.Caster);
+        ASSERT_EQ(impact.Target, launch.Recipient);
+        ASSERT_EQ(impact.Roll, launch.Roll);
+        ASSERT_EQ(impact.Raw, raw);
+        ASSERT_GE(impact.Delay, launch.Delay);
+        ASSERT_LT(impact.Delay, launch.Delay + 150);
+        ASSERT_GT(impact.Uptime, static_cast<std::int64_t>(impact.Delay));
         auto& ledger = enemy->GetThreatMgr();
         ledger.Update(ThreatManager::THREAT_UPDATE_INTERVAL);
         ASSERT_LE(enemy->GetHealth(), health);
@@ -3282,6 +3570,17 @@ protected:
         RecordProperty("native_warder_throw_roll", static_cast<int>(launch.Roll));
         RecordProperty("native_warder_throw_damage", static_cast<int>(damage));
         RecordProperty("native_warder_throw_threat", std::to_string(amount));
+        RecordProperty("native_warder_throw_damage_packets", static_cast<int>(throwLog.Count));
+        RecordProperty("native_warder_throw_blocked", static_cast<int>(throwLog.Blocked));
+        RecordProperty("native_warder_throw_miss_packets", static_cast<int>(throwLog.MissPackets));
+        RecordProperty("native_warder_throw_impact_miss", static_cast<int>(throwLog.MissReason));
+        RecordProperty("native_warder_throw_absorb", static_cast<int>(throwLog.Absorb));
+        RecordProperty("native_warder_throw_resist", static_cast<int>(throwLog.Resist));
+        ASSERT_EQ(throwLog.MissPackets, 0u)
+            << "impact miss=" << static_cast<int>(throwLog.MissReason) << " evade=" << enemy->IsInEvadeMode()
+            << " attackable=" << !enemy->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE);
+        ASSERT_NO_FATAL_FAILURE(throwLog.Check(launch.Roll, damage));
+        ASSERT_EQ(throwLog.Blocked, 0u);
         if (launch.Roll == SPELL_MISS_NONE)
         {
             ASSERT_GT(damage, 0u);
@@ -3295,10 +3594,9 @@ protected:
         }
         else
         {
-            EXPECT_TRUE(launch.Roll == SPELL_MISS_MISS || launch.Roll == SPELL_MISS_DODGE ||
-                        launch.Roll == SPELL_MISS_PARRY || launch.Roll == SPELL_MISS_BLOCK ||
-                        launch.Roll == SPELL_MISS_RESIST || launch.Roll == SPELL_MISS_DEFLECT)
-                << static_cast<unsigned>(launch.Roll);
+            // Unit::MeleeSpellHitResult rolls miss, then returns immediately on NO_ACTIVE_DEFENSE.
+            EXPECT_EQ(launch.Roll, SPELL_MISS_MISS);
+            EXPECT_FLOAT_EQ(amount, 0.0f);
             EXPECT_EQ(damage, 0u);
             RecordProperty("native_warder_throw_hit", 0);
         }
@@ -4927,40 +5225,53 @@ protected:
                 std::array hidden{268.927f, -73.4635f, 24.7641f};
                 std::array priest{264.882f, -61.5569f, 24.6786f};
                 std::array mage{264.176f, -58.5149f, 24.6786f};
-                unsigned returned = 0;
-                for (auto pos : {priest, priest, mage, priest})
+                auto checkReturns = [&](std::array<std::array<float, 3>, 4> const& positions, bool forward)
                 {
-                    ASSERT_LT(distance(pos, master), distance(lead, master));
-                    ASSERT_TRUE(PveFirstForgeSouthReturn(lead, pos));
-                    for (int i = 0; i < 4 && PveFirstForgeSouthReturn(lead, pos); ++i)
+                    unsigned returned = 0;
+                    for (auto pos : positions)
                     {
-                        _player->Relocate(pos[0], pos[1], pos[2], 0);
-                        auto check = [&](auto const& point)
+                        if (forward)
+                            ASSERT_LT(distance(pos, master), distance(lead, master));
+                        ASSERT_TRUE(PveFirstForgeSouthReturn(lead, pos));
+                        for (int i = 0; i < 4 && PveFirstForgeSouthReturn(lead, pos); ++i)
                         {
-                            auto leg = ObservePveLivingRouteStep(*_player, point);
-                            if (!leg || leg->Length <= 1 || leg->Length > 6 ||
-                                distance(leg->Destination, lead) + 0.25f >= distance(pos, lead) ||
-                                !PveForgeOutwardRegroup(hidden, 10, pos, leg->Points))
-                                return false;
-                            pos = leg->Destination;
-                            return true;
-                        };
-                        bool clear = check(lead);
-                        for (unsigned side = 0; !clear && side < PveForgeOffsets.size(); ++side)
-                            if (auto q = PveForgeSideStep(pos, lead, side))
+                            _player->Relocate(pos[0], pos[1], pos[2], 0);
+                            auto check = [&](auto const& point)
                             {
-                                (*q)[2] = _map->GetHeight(_player->GetPhaseMask(), (*q)[0], (*q)[1], pos[2] + 2,
-                                                          true, 4);
-                                if (std::abs((*q)[2] - pos[2]) <= 0.75f)
-                                    clear = check(*q);
-                            }
-                        ASSERT_TRUE(clear) << pos[0] << "/" << pos[1];
+                                auto leg = ObservePveLivingRouteStep(*_player, point);
+                                if (!leg || leg->Length <= 1 || leg->Length > 6 ||
+                                    distance(leg->Destination, lead) + 0.25f >= distance(pos, lead) ||
+                                    !PveForgeOutwardRegroup(hidden, 10, pos, leg->Points, 125899))
+                                    return false;
+                                pos = leg->Destination;
+                                return true;
+                            };
+                            bool clear = check(lead);
+                            for (unsigned side = 0; !clear && side < PveForgeOffsets.size(); ++side)
+                                if (auto q = PveForgeSideStep(pos, lead, side))
+                                {
+                                    (*q)[2] = _map->GetHeight(_player->GetPhaseMask(), (*q)[0], (*q)[1], pos[2] + 2,
+                                                              true, 4);
+                                    if (std::abs((*q)[2] - pos[2]) <= 0.75f)
+                                        clear = check(*q);
+                                }
+                            ASSERT_TRUE(clear) << pos[0] << "/" << pos[1];
+                        }
+                        EXPECT_FALSE(PveFirstForgeSouthReturn(lead, pos));
+                        EXPECT_GT(distance(pos, hidden), 15.0f);
+                        ++returned;
                     }
-                    EXPECT_FALSE(PveFirstForgeSouthReturn(lead, pos));
-                    EXPECT_GT(distance(pos, hidden), 15.0f);
-                    ++returned;
-                }
-                RecordProperty("native_uk_world136_support_returns", returned);
+                    RecordProperty(forward ? "native_uk_world136_support_returns" : "native_uk_world140_support_returns",
+                                   returned);
+                };
+                ASSERT_NO_FATAL_FAILURE(checkReturns({priest, priest, mage, priest}, true));
+                lead = {263.484f, -49.748f, 24.6786f};
+                priest = {264.815f, -60.8657f, 24.6786f};
+                std::array nearest{265.114f, -62.1349f, 24.6786f};
+                std::array last{264.436f, -60.9599f, 24.6786f};
+                ASSERT_LT(distance(nearest, hidden), 12.0f);
+                ASSERT_GT(distance(nearest, hidden), 11.5f);
+                ASSERT_NO_FATAL_FAILURE(checkReturns({priest, nearest, priest, last}, false));
             }
             // World south corner: a priest and two mages remained inside the
             // planning margin of 125899 while the tank had no sight on it.
@@ -21907,6 +22218,16 @@ TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTenFireballAroundClient)
 TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTwentyFiveFireballAroundClient)
 {
     CheckNativeOnyxiaFireball(RAID_DIFFICULTY_25MAN_NORMAL);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTenFireballEscapeAroundClient)
+{
+    CheckNativeOnyxiaFireball(RAID_DIFFICULTY_10MAN_NORMAL, true);
+}
+
+TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTwentyFiveFireballEscapeAroundClient)
+{
+    CheckNativeOnyxiaFireball(RAID_DIFFICULTY_25MAN_NORMAL, true);
 }
 
 TEST_F(PveNativeEncounterDatabaseTest, NativeOnyxiaTenOriginalWarderApproachAndHeroicThrow)

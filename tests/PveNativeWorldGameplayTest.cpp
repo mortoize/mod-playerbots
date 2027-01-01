@@ -75,6 +75,7 @@
 #include "PlayerbotsDatabase.h"
 #include "PveActorClaims.h"
 #include "PveCandidateDiscovery.h"
+#include "PveContentCatalog.h"
 #include "PveCorpseEntrance.h"
 #include "PveCorpseReturn.h"
 #include "PveCurrentRunRecovery.h"
@@ -108,6 +109,7 @@
 #include "QueryCallback.h"
 #include "QuestDef.h"
 #include "RandomPlayerbotMgr.h"
+#include "RBAC.h"
 #include "Realm.h"
 #include "ReleaseSpiritAction.h"
 #include "ScriptDefines/PlayerScript.h"
@@ -1037,6 +1039,124 @@ protected:
             ASSERT_NO_FATAL_FAILURE(WriteNativeCapacityInputs(*player, *ai, spec, facts));
     }
 
+    // Exercise the real discovery store, selector and assessment. The private world
+    // provides the five builds and a requested mode, never the party or matching result.
+    void DiscoverNativeEntry(PlayerbotPve::PveRandomCategory category,
+                             std::vector<PlayerbotPve::PveFormationCandidate>& candidates,
+                             PlayerbotPve::PveFormationRequest& formation)
+    {
+        using namespace PlayerbotPve;
+        auto& bots = sRandomPlayerbotMgr;
+        std::vector<PveActorIdentity> actors;
+        for (auto const& [guid, player] : bots.GetAllBots())
+        {
+            ASSERT_TRUE(IsPvePoolSessionAvailable(player) && bots.IsRandomBot(player));
+            ASSERT_TRUE(!player->GetGroup() && !player->GetGroupInvite());
+            ASSERT_FALSE(PlayerbotAdmin::IsBlocked(guid) || PlayerbotAdmin::IsHeld(guid) ||
+                         PlayerbotAdmin::IsSaving(guid) || SharedPveActorClaims()->Contains(guid.GetRawValue()));
+            ASSERT_EQ(sLFGMgr->GetState(guid), lfg::LFG_STATE_NONE);
+            ASSERT_TRUE(CanPreservePveSavesOnFormation(guid.GetRawValue()));
+            auto actor = CapturePveActor(player, sPlayerbotsMgr.GetLifecycleAI(player));
+            ASSERT_TRUE(actor.IsValid() && !actor.Human && actor.Guid == guid.GetRawValue());
+            actors.push_back(actor);
+        }
+        ASSERT_EQ(actors.size(), 5u);
+        // Keep discovery order independent of the order of the role requirements.
+        std::reverse(actors.begin(), actors.end());
+        PveReadinessQuery query{category.CategoryId, 1, {}, {}};
+        query.Spells.assign(PveRandomActionRoots.begin(), PveRandomActionRoots.end());
+        auto batch = DiscoverPveFormationCandidates(PveReadinessStore::Instance(), query, actors, MonotonicNow());
+        ASSERT_TRUE(batch.Valid);
+        ASSERT_EQ(batch.Requested, actors.size());
+        ASSERT_EQ(batch.Candidates.size(), actors.size())
+            << "pending=" << batch.Pending << ";unavailable=" << batch.Unavailable;
+        auto windows = CapturePveRandomLevelWindows(category);
+        ASSERT_TRUE(windows);
+        bool const requiresUk = std::any_of(category.Slots.begin(), category.Slots.end(),
+                                            [](auto const& s) { return s.MapId == 574 && s.ProfileVersion == 1; });
+        for (auto& candidate : batch.Candidates)
+        {
+            auto const& snapshot = candidate.Actor;
+            auto const& actor = snapshot.Ticket.Actor;
+            auto* p = bots.GetPlayerBot(ObjectGuid(actor.Guid));
+            ASSERT_TRUE(IsPvePoolSessionAvailable(p));
+            ASSERT_EQ(CapturePveActor(p, sPlayerbotsMgr.GetLifecycleAI(p)), actor);
+            ASSERT_EQ(p->GetLevel(), snapshot.Level);
+            ASSERT_EQ(candidate.Capacity, Readiness::Unknown);
+            if (requiresUk)
+            {
+                ASSERT_NE(EvaluatePveRandomUkLoadout(snapshot), Readiness::NotReady) << actor.Guid;
+                if (snapshot.CandidateRole == Role::Damage)
+                    if (auto floor = MeasurePveUkCastFloor(snapshot))
+                        ASSERT_TRUE(floor->Fits(1));
+            }
+            candidate.Applicant = PveRandomApplicant{actor, p->GetAverageItemLevelForDF(), uint8(p->GetTeamId()),
+                                                       uint8(p->GetDungeonDifficulty()), p->GetSession()->Expansion()};
+        }
+        // Existing solo lock maps were just refreshed for all five. Conservative:
+        // no simulated removal of locks for leader-only gates or completed instances.
+        PveRandomAccessProbe access = [&](PveRandomDungeonSlot const& slot, PveFormationCandidate const& candidate)
+        {
+            auto const& actor = candidate.Actor.Ticket.Actor;
+            auto* p = bots.GetPlayerBot(ObjectGuid(actor.Guid));
+            auto const* native = sLFGMgr->GetLFGDungeon(slot.DungeonId);
+            if (!IsPvePoolSessionAvailable(p) || !native || uint32(native->map) != slot.MapId ||
+                native->difficulty != slot.Difficulty || CapturePveActor(p, sPlayerbotsMgr.GetLifecycleAI(p)) != actor)
+                return Readiness::Unknown;
+            auto const* rbacData = p->GetSession()->GetRBACData();
+            if (!rbacData)
+                return Readiness::Unknown;
+            return rbacData->HasPermission(rbac::RBAC_PERM_JOIN_DUNGEON_FINDER) &&
+                           !sLFGMgr->GetLockedDungeons(p->GetGUID()).contains(native->Entry())
+                       ? Readiness::Ready
+                       : Readiness::NotReady;
+        };
+        // Input one: enable the declared destination profiles for this fixture only.
+        for (auto& slot : category.Slots)
+        {
+            auto const* profile = FindPveContentProfile(slot.MapId);
+            ASSERT_TRUE(profile && !profile->Raid && profile->Version && profile->Version == slot.ProfileVersion);
+            ASSERT_TRUE(profile->DifficultyMask & (1u << slot.Difficulty));
+            if (profile->Status == PveContentStatus::Declared)
+                slot.Content = Readiness::Ready;
+            ASSERT_EQ(slot.Content, Readiness::Ready);
+        }
+        auto request = BuildPveRandomFormationRequest(category);
+        ASSERT_TRUE(request && request->Random && request->Random->Cohort.empty());
+        auto now = MonotonicNow();
+        candidates = SelectPveRandomLevelCohort(*request, batch.Candidates, *windows, now,
+                                                sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_GROUP), access);
+        ASSERT_EQ(candidates.size(), 5u);
+        // Even a full accessible roster cannot form without a slot assessment.
+        auto unassessed = candidates;
+        auto blocked = AssessPveRandomFormation(category, unassessed, *windows, access, now);
+        ASSERT_TRUE(blocked);
+        ASSERT_FALSE(PlanPveFormation(*blocked, unassessed, now).Proposal);
+        // Input two: fill only unknown performance and mechanics for this protocol
+        // probe. Preserve every negative measurement and every failed native check.
+        auto fixture = [](PveRandomDungeonSlot const& slot, std::span<PveFormationCandidate const> selected)
+        {
+            auto work = MeasurePveRandomParty(slot, selected, MonotonicNow());
+            if (!work)
+                return PveRandomSlotAssessment{};
+            auto assessment = work->Assessment;
+            for (auto& state : assessment.Capacity)
+                if (state == Readiness::Unknown)
+                    state = Readiness::Ready;
+            if (assessment.Mechanics == Readiness::Unknown)
+                assessment.Mechanics = Readiness::Ready;
+            return assessment;
+        };
+        auto assessed = AssessPveRandomFormation(category, candidates, *windows, access, MonotonicNow(), fixture);
+        ASSERT_TRUE(assessed && assessed->Random);
+        ASSERT_EQ(assessed->Random->Cohort.size(), candidates.size());
+        formation = std::move(*assessed);
+        RecordProperty("native_five_entry_discovered", int(batch.Candidates.size()));
+        RecordProperty("native_five_entry_selected", int(candidates.size()));
+        RecordProperty("native_five_entry_unassessed_blocked", 1);
+        RecordProperty("native_five_entry_supplied_profile_capacity", 1);
+    }
+
     void CheckNativeControllerGroup()
     {
         using namespace PlayerbotPve;
@@ -1196,7 +1316,8 @@ protected:
         proposal.Reservation.Event.Operation = GeneratePveId();
         proposal.Reservation.Event.Step = "reserve";
         proposal.ProfileId = ownedRdfCycle ? categoryId : 574;
-        proposal.LeaderGuid = _characters.front().GetRawValue();
+        if (!entryMode)
+            proposal.LeaderGuid = _characters.front().GetRawValue();
         proposal.CreateOperation = GeneratePveId();
         proposal.Policy = policy.Capture();
         // Content and combat capacity are explicit protocol/recovery fixture inputs.
@@ -1215,8 +1336,8 @@ protected:
                 << ";group=" << (player && player->GetGroup() ? player->GetGroup()->GetGUID().GetRawValue() : 0)
                 << ";alive=" << (player && player->IsAlive()) << ";combat=" << (player && player->IsInCombat())
                 << ";map=" << (player ? player->GetMapId() : 0);
-            // Supply a selected difficulty on the leader before forming the party.
-            if (entryMode && index == 0)
+            // The requested mode is independent of which actor the planner will select to lead.
+            if (entryMode)
                 player->SetDungeonDifficulty(static_cast<Difficulty>(proposal.Reservation.Run.Difficulty));
             if (ownedRdfCycle)
                 ai->SetNextCheckDelay(1000);  // Fixture scheduling; no captured control/strategy mutation.
@@ -1231,21 +1352,25 @@ protected:
             PveReadinessQuery query{proposal.ProfileId, 1, {}, {}};
             if (ownedRdfCycle)
                 query.Spells.assign(PveRandomActionRoots.begin(), PveRandomActionRoots.end());
-            ASSERT_NE(store.Request(actor, query, now), 0u);
+            ASSERT_NE(entryMode ? store.RequestDiscovery(actor, query, now) : store.Request(actor, query, now), 0u);
             auto ticket = store.Begin(actor, now);
             ASSERT_TRUE(ticket);
             auto facts = CapturePveReadiness(*player, ai, *ticket);
-            auto role = index == 0 ? Role::Tank : index == 1 ? Role::Healer : Role::Damage;
-            ASSERT_EQ(facts.CandidateRole, role);
             ASSERT_EQ(facts.ActiveTalentPoints, ownedRdfCycle && !entryMode ? 59u : 71u);
             ASSERT_TRUE(store.Publish(facts, now));
-            auto slot = static_cast<std::uint16_t>(index + 1);
-            proposal.Roles.push_back({slot, role, {}, 0});
-            formationCandidates.push_back({facts, Readiness::Ready});
+            if (!entryMode)
+            {
+                auto role = index == 0 ? Role::Tank : index == 1 ? Role::Healer : Role::Damage;
+                ASSERT_EQ(facts.CandidateRole, role);
+                auto slot = static_cast<std::uint16_t>(index + 1);
+                proposal.Roles.push_back({slot, role, {}, 0});
+                formationCandidates.push_back({facts, Readiness::Ready});
+            }
             guids.push_back(actor.Guid);
             initialControl.push_back(facts.AiControlEpoch);
             initialAuthority.push_back(facts.Authority);
         }
+        PveFormationRequest formation;
         if (ownedRdfCycle)
         {
             auto category = CapturePveRandomCategory(categoryId);
@@ -1281,19 +1406,19 @@ protected:
                 RecordProperty("native_rdf_l68_uk_heal_cost", std::to_string(opening.HealCost.value_or(0)));
                 RecordProperty("native_rdf_l68_uk_first_cycle_ms",
                                int(window && window->FirstCycle ? window->FirstCycle->CompletionMs : 0));
-            }
-            proposal.Random = PveRdfPlan{*category, {}};
-            std::set<std::uint32_t> maps;
-            for (auto& slot : proposal.Random->Category.Slots)
-            {
-                slot.Content = Readiness::Ready;  // Fixture content decision; no production profile is enabled.
-                if (maps.insert(slot.MapId).second)
+                proposal.Random = PveRdfPlan{*category, {}};
+                std::set<std::uint32_t> maps;
+                for (auto& slot : proposal.Random->Category.Slots)
                 {
-                    proposal.Random->Coverage.push_back(
-                        {slot.MapId, slot.ProfileVersion, slot.Difficulty, Readiness::Ready});
-                    auto binding = CapturePveNativeBindings(slot.MapId, slot.Difficulty, proposal.LeaderGuid, guids);
-                    ASSERT_TRUE(binding);
-                    proposal.FormationBindings.push_back(*binding);
+                    slot.Content = Readiness::Ready;  // Fixture content decision; no production profile is enabled.
+                    if (maps.insert(slot.MapId).second)
+                    {
+                        proposal.Random->Coverage.push_back(
+                            {slot.MapId, slot.ProfileVersion, slot.Difficulty, Readiness::Ready});
+                        auto binding = CapturePveNativeBindings(slot.MapId, slot.Difficulty, proposal.LeaderGuid, guids);
+                        ASSERT_TRUE(binding);
+                        proposal.FormationBindings.push_back(*binding);
+                    }
                 }
             }
             for (auto guid : _characters)
@@ -1320,6 +1445,8 @@ protected:
                     { return std::find(eligible.begin(), eligible.end(), id) == eligible.end(); });
                 ASSERT_FALSE(commonDungeons.empty());
             }
+            if (entryMode)
+                ASSERT_NO_FATAL_FAILURE(DiscoverNativeEntry(*category, formationCandidates, formation));
         }
         else
         {
@@ -1341,23 +1468,48 @@ protected:
             RecordProperty("native_controller_fixture_cohort_sources",
                            static_cast<int>(proposal.Random->Cohort.size()));
         }
-        PveFormationRequest formation;
-        formation.ProfileId = proposal.ProfileId;
-        formation.ProfileVersion = proposal.Reservation.Run.ProfileVersion;
-        formation.Profile = proposal.Reservation.Run.Profile;
-        formation.Map = proposal.Reservation.Run.Map;
-        formation.Difficulty = proposal.Reservation.Run.Difficulty;
-        formation.Content = Readiness::Ready;  // Fixture decision; production profiles remain Declared.
-        formation.Roles = proposal.Roles;
-        formation.Random = proposal.Random;
+        if (!entryMode)
+        {
+            formation.ProfileId = proposal.ProfileId;
+            formation.ProfileVersion = proposal.Reservation.Run.ProfileVersion;
+            formation.Profile = proposal.Reservation.Run.Profile;
+            formation.Map = proposal.Reservation.Run.Map;
+            formation.Difficulty = proposal.Reservation.Run.Difficulty;
+            formation.Content = Readiness::Ready;  // Fixture decision; production profiles remain Declared.
+            formation.Roles = proposal.Roles;
+            formation.Random = proposal.Random;
+        }
         auto planNow = MonotonicNow();
         auto selected = PlanPveFormation(formation, formationCandidates, planNow);
         RecordProperty("native_controller_fixture_formation_age_ms", std::to_string(planNow - now));
         ASSERT_TRUE(selected.Proposal) << "state=" << int(selected.Composition.State)
                                        << ";reason=" << int(selected.Composition.Reason)
-                                       << ";cohort=" << (proposal.Random ? proposal.Random->Cohort.size() : 0)
+                                       << ";cohort=" << (formation.Random ? formation.Random->Cohort.size() : 0)
                                        << ";snapshot_age_ms=" << (planNow - now);
-        ASSERT_EQ(selected.Proposal->LeaderGuid, proposal.LeaderGuid);
+        if (entryMode)
+        {
+            auto& planned = *selected.Proposal;
+            ASSERT_TRUE(planned.Random && planned.LeaderGuid);
+            ASSERT_EQ(planned.ProfileId, categoryId);
+            ASSERT_EQ(planned.Reservation.Run.Difficulty, proposal.Reservation.Run.Difficulty);
+            ASSERT_EQ(EvaluatePveRandomCohortSource(*planned.Random, planned.Actors, planned.Reservation.Participants,
+                                                    planned.Reservation.Run.ProfileVersion, planNow),
+                      Readiness::Ready);
+            proposal.LeaderGuid = planned.LeaderGuid;
+            proposal.Reservation.Run.Profile = planned.Reservation.Run.Profile;
+            proposal.Reservation.Run.ProfileVersion = planned.Reservation.Run.ProfileVersion;
+            proposal.Roles = std::move(planned.Roles);
+            proposal.Random = std::move(planned.Random);
+            for (auto const& map : proposal.Random->Coverage)
+            {
+                auto binding = CapturePveNativeBindings(map.MapId, map.Difficulty, proposal.LeaderGuid, guids);
+                ASSERT_TRUE(binding);
+                proposal.FormationBindings.push_back(*binding);
+            }
+            RecordProperty("native_controller_fixture_cohort_sources", int(proposal.Random->Cohort.size()));
+        }
+        else
+            ASSERT_EQ(selected.Proposal->LeaderGuid, proposal.LeaderGuid);
         proposal.Reservation.Participants = std::move(selected.Proposal->Reservation.Participants);
         proposal.Actors = std::move(selected.Proposal->Actors);
         proposal.Composition = std::move(selected.Composition);
@@ -1896,34 +2048,70 @@ protected:
         }
         ASSERT_FALSE(common.empty());
         auto* healer = players[1];
-        auto& demand = sRandomPlayerbotMgr.LfgDungeons[healer->GetTeamId()];
-        ASSERT_TRUE(demand.empty());
+        auto& random = sRandomPlayerbotMgr;
+        auto const& demand = random.LfgDungeons[healer->GetTeamId()];
+        ASSERT_TRUE(random.GetPlayers().empty() && demand.empty());
+        auto const account = healer->GetSession()->GetAccountId();
+        auto& accounts = sPlayerbotAIConfig.RandomBotAccounts;
+        ASSERT_TRUE(sPlayerbotAIConfig.IsInRandomAccountList(account));
+        ASSERT_TRUE(random.IsRandomBot(healer));
+        ASSERT_EQ(random.GetPlayerBot(healer->GetGUID()), healer);
+        auto* healerAI = sPlayerbotsMgr.GetLifecycleAI(healer);
+        ASSERT_TRUE(healerAI && healerAI == sPlayerbotsMgr.GetPlayerbotAI(healer));
+        for (auto* p : players)
+        {
+            auto* ai = sPlayerbotsMgr.GetLifecycleAI(p);
+            ASSERT_TRUE(ai && !ai->GetMaster());
+        }
+        // All five fresh actors share this fixture account. Supply a non-pool account
+        // only for synchronous player registration. Do not edit the live bot set,
+        // currentBots events, queue state or the production classification rules.
+        auto loginAccounts = accounts;
+        std::erase(loginAccounts, account);
         struct Restore
         {
             std::array<Player*, 5> const& Players;
-            std::vector<uint32>& Demand;
+            bool LoginAttempted = false;
             ~Restore()
             {
                 for (auto state : {lfg::LFG_STATE_PROPOSAL, lfg::LFG_STATE_QUEUED})
                     for (auto* p : Players)
                         if (sLFGMgr->GetState(p->GetGUID()) == state)
                             sLFGMgr->LeaveLfg(p->GetGUID());
-                PlayerbotPve::ClearPveRandomDemand();
-                Demand.clear();
+                // OnPlayerLogout must run while the priest is still AI-free:
+                // DisablePlayerBot then leaves the owned headless session intact.
+                if (LoginAttempted)
+                    sRandomPlayerbotMgr.OnPlayerLogout(Players[1]);
+                sRandomPlayerbotMgr.CheckLfgQueue();
                 Players[1]->GetSession()->SetSessionOrigin(SessionOrigin::Headless);
                 if (!sPlayerbotsMgr.GetLifecycleAI(Players[1]))
                     sPlayerbotsMgr.AddPlayerbotData(Players[1], true);
             }
-        } restore{players, demand};
+        } restore{players};
 
-        // CanCreateLfgProposal checks actual AI ownership. Use an AI-free session during
-        // this synchronous opcode sequence, restoring ownership before the next world tick.
-        auto* healerAI = sPlayerbotsMgr.GetLifecycleAI(healer);
-        ASSERT_TRUE(healerAI && healerAI == sPlayerbotsMgr.GetPlayerbotAI(healer));
+        // No world tick until the registry, account classification and AI are restored.
         delete healerAI;
         healer->GetSession()->SetSessionOrigin(SessionOrigin::HumanClient);
         ASSERT_FALSE(sPlayerbotsMgr.GetLifecycleAI(healer));
         ASSERT_TRUE(IsRealPlayer(healer));
+        {
+            struct RestoreAccounts
+            {
+                std::vector<uint32>& Current;
+                std::vector<uint32>& Original;
+                ~RestoreAccounts() { Current.swap(Original); }
+            } scope{accounts, loginAccounts};
+            accounts.swap(loginAccounts);
+            ASSERT_FALSE(random.IsRandomBot(healer));
+            restore.LoginAttempted = true;
+            random.OnPlayerLogin(healer);
+        }
+        ASSERT_EQ(random.GetPlayers(), std::vector<Player*>({healer}));
+        ASSERT_TRUE(sPlayerbotAIConfig.IsInRandomAccountList(account));
+        ASSERT_TRUE(random.IsRandomBot(healer));
+        random.CheckLfgQueue();
+        ASSERT_TRUE(demand.empty());
+        ASSERT_FALSE(CanFillPveRandomDemand(*players.front(), category, lfg::PLAYER_ROLE_TANK));
         WorldPackets::LFG::LFGJoin packet{WorldPacket(CMSG_LFG_JOIN)};
         packet.Roles = lfg::PLAYER_ROLE_HEALER;
         packet.Slots.push_back(category);
@@ -1931,8 +2119,11 @@ protected:
         ASSERT_EQ(sLFGMgr->GetState(healer->GetGUID()), lfg::LFG_STATE_QUEUED);
         auto const selected = sLFGMgr->GetSelectedDungeons(healer->GetGUID());
         ASSERT_EQ(selected, lfg::LfgDungeonSet({category}));
-        demand.assign(selected.begin(), selected.end());
-        ObservePveRandomDemand(*healer, category);
+        ASSERT_TRUE(demand.empty());
+        ASSERT_FALSE(CanFillPveRandomDemand(*players.front(), category, lfg::PLAYER_ROLE_TANK));
+        random.CheckLfgQueue();
+        ASSERT_EQ(demand, std::vector<uint32>({category}));
+        RecordProperty("native_mixed_party_registered_demand", int(demand.front()));
         for (size_t i = 0; i < players.size(); ++i)
         {
             auto* p = players[i];
@@ -1959,6 +2150,11 @@ protected:
             if (_mixedProbe->Last(healer->GetGUID()))
                 break;
         }
+        ASSERT_EQ(sLFGMgr->GetState(healer->GetGUID()), lfg::LFG_STATE_PROPOSAL);
+        random.CheckLfgQueue();
+        ASSERT_TRUE(demand.empty());
+        ASSERT_EQ(random.GetPlayers(), std::vector<Player*>({healer}));
+        RecordProperty("native_mixed_party_proposal_demand_cleared", 1);
         auto offer = _mixedProbe->Last(healer->GetGUID());
         ASSERT_TRUE(offer && offer->size() == 15 + MAXGROUPSIZE * 9);
         offer->rpos(0);
@@ -5655,7 +5851,9 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
     }
     bool const ownedOpening = std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_OWNED_OPENING");
     std::array<uint32, 5> const specs =
-        ownedOpening ? std::array<uint32, 5>{2, 0, 2, 2, 2} : std::array<uint32, 5>{2, 0, 0, 1, 2};
+        (ownedOpening || std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_RDF_ENTRY"))
+            ? std::array<uint32, 5>{2, 0, 2, 2, 2}
+            : std::array<uint32, 5>{2, 0, 0, 1, 2};
     for (std::size_t index = 0; index < _characters.size(); ++index)
         ASSERT_NO_FATAL_FAILURE(
             ConfigureNativeBot(ObjectAccessor::FindConnectedPlayer(_characters[index]), specs[index],
@@ -5665,9 +5863,14 @@ TEST_F(PveNativeWorldGameplayTest, FiveHeadlessCharactersUseNativeCreationIdenti
         ASSERT_FALSE(std::getenv("PLAYERBOTS_NATIVE_CONTROLLER_GROUP"));
         ASSERT_FALSE(std::getenv("PLAYERBOTS_NATIVE_MIXED_HEROIC"));
         ASSERT_NO_FATAL_FAILURE(CheckMixedHeroicParty());
-        ASSERT_TRUE(sPlayerbotsMgr.GetLifecycleAI(ObjectAccessor::FindConnectedPlayer(_characters[1])));
-        ASSERT_EQ(ObjectAccessor::FindConnectedPlayer(_characters[1])->GetSession()->GetSessionOrigin(),
-                  SessionOrigin::Headless);
+        auto* healer = ObjectAccessor::FindConnectedPlayer(_characters[1]);
+        ASSERT_TRUE(healer && healer->GetSession() && sPlayerbotsMgr.GetLifecycleAI(healer));
+        ASSERT_EQ(healer->GetSession()->GetSessionOrigin(), SessionOrigin::Headless);
+        ASSERT_TRUE(sRandomPlayerbotMgr.GetPlayers().empty());
+        ASSERT_TRUE(sRandomPlayerbotMgr.LfgDungeons[healer->GetTeamId()].empty());
+        ASSERT_EQ(sRandomPlayerbotMgr.GetPlayerBot(healer->GetGUID()), healer);
+        ASSERT_TRUE(sRandomPlayerbotMgr.IsRandomBot(healer));
+        RecordProperty("native_mixed_party_registry_restored", 1);
         auto* nativeGroup = sGroupMgr->GetGroupByGUID(_group.GetCounter());
         ASSERT_TRUE(nativeGroup);
         PlayerbotPve::PveStoredRun oldGroup;

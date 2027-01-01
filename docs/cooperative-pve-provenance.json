@@ -9640,6 +9640,99 @@
         "tests/PveNativeEncounterDatabaseTest.cpp"
       ],
       "behavior": "Supply combat, flight flags, player positions and target. Exercise original DB spawn 47572 and trigger using non-triggered CastSpell, SpellDifficulty.dbc 1242, Spell.dbc 18392 and 68926, SpellRadius.dbc 14 (8 yards), SpellCastTimes.dbc 14 (3000 ms). Verify radius boundary, departure from raid mode and interruption. No claims about movement or boss scheduling."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Onyxia Fireball native movement in a mixed two-actor fixture at raid difficulties 0/1",
+      "paths": [
+        "src/server/scripts/Kalimdor/OnyxiasLair/boss_onyxia.cpp",
+        "src/server/scripts/Kalimdor/OnyxiasLair/instance_onyxias_lair.cpp",
+        "src/server/scripts/Kalimdor/OnyxiasLair/onyxias_lair.h",
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Maps/Map.cpp",
+        "src/server/shared/SharedDefines.h",
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/creature_template.sql",
+        "data/sql/base/db_world/creature_template_model.sql",
+        "data/sql/base/db_world/creature_template_addon.sql",
+        "data/sql/base/db_world/creature_model_info.sql",
+        "data/sql/base/db_world/creature_immunities.sql",
+        "data/sql/updates/db_world/2026_06_16_00.sql",
+        "src/server/game/Movement/MotionMaster.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Extend the previous two trigger controls using registered RaidOnyxiaSpreadOutAction around a HumanClient target. Publish group roles, revoke the first snapshot and publish fresh authority, assert point spline and physical escape before cast end. Observe client position, motion identity and health on each step. No supplied path, no engine-selection or hit claim."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Native client registration and queue demand lifecycle for mixed heroic formation",
+      "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/DungeonFinding/LFGQueue.cpp",
+        "src/server/game/Handlers/LFGHandler.cpp"
+      ],
+      "destinations": [
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/verify_full_world.py"
+      ],
+      "behavior": "Use the existing RandomPlayerbotMgr player login, CheckLfgQueue and logout callbacks for the simulated AI-free client. Only the synchronous registration sees a non-pool account. Require the queued category to appear without manual cache population and disappear when proposed."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Warder projectile timing and original combat packet verification",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Server/WorldSession.cpp",
+        "src/server/game/Time/GameTime.cpp",
+        "src/common/Utilities/Timer.h"
+      ],
+      "destinations": [
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Distinguish a launch roll from the BeforeHit observation, actual damage, mitigation and threat. Advance the missile with elapsed wall time as well as native event updates. Heroic Throw excludes active defense. A full Shield Slam block requires a server packet with the blocked amount."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Native pool discovery and role planning for the two Wrath random queues",
+      "paths": [
+        "src/server/game/DungeonFinding/LFGMgr.cpp",
+        "src/server/game/DungeonFinding/LFG.h"
+      ],
+      "destinations": [
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/verify_full_world.py"
+      ],
+      "behavior": "Reuse the module discovery query, selector, assessment and planner. Require current native lock maps, permissions, gear, role and availability. Supply the intended mode and fixture-only policy for declared profiles and unknown capacity. Never lift a measured rejection."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "UK first corner with a stationary worker and a caster already in the extra clearance buffer",
+      "paths": [
+        "data/sql/base/db_world/creature.sql",
+        "data/sql/base/db_world/creature_template.sql",
+        "src/server/game/Entities/Creature/Creature.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveUkForgeBudget.h",
+        "tests/PveNativeEncounterDatabaseTest.cpp",
+        "tests/PveOrderedPackGoalsTest.cpp"
+      ],
+      "behavior": "World140 had a tank farther north and the closest mage 11.95 yards from stationary 125899. Preserve native attack checks. Within the extra two yards require more than 1.5 yards beyond native range at the start, every segment outward and at least two yards gained. Other spawns retain the original limit."
     }
   ],
   "external_modules_added": [],

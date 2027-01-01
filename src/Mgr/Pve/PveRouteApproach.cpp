@@ -248,7 +248,7 @@ struct Clearance
                          ForgeMotionClear(Observer, *creature, Path, margin) &&
                          PveForgeOutwardRegroup(
                              {creature->GetPositionX(), creature->GetPositionY(), creature->GetPositionZ()}, aggro,
-                             Path.Start, Path.Points))
+                             Path.Start, Path.Points, creature->GetSpawnId()))
                     return;
                 else if (distance <= margin)
                     Stop("native-aggro-clearance", object);

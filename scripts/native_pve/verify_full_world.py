@@ -402,8 +402,8 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CORPSE_AUTO_CYCLE=1']
         if args.controller_rdf_entry:
             report['five_entry_mode'] = args.controller_rdf_entry
-            report['five_entry_inputs'] = ('Level 80 equipped actors, leader difficulty and explicit content/capacity '
-                                           'inputs. No destination override or automatic discovery claim.')
+            report['five_entry_inputs'] = ('Level 80 equipped pool and requested difficulty. Native selection with explicit content/capacity '
+                                           'inputs for missing profiles or assessments. No destination override or production activation.')
             combat_environment += ['--env', 'PLAYERBOTS_NATIVE_CONTROLLER_RDF_ENTRY=' + args.controller_rdf_entry]
         report['native_mixed_heroic_requested'] = args.mixed_heroic_demand
         report['native_mixed_party_requested'] = args.mixed_heroic_party
@@ -641,6 +641,9 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
                 report['native_five_entry'] = entry
                 heroic = args.controller_rdf_entry == 'heroic'
                 assert entry['native_five_entry_bots'] == '5'
+                assert entry['native_five_entry_discovered'] == entry['native_five_entry_selected'] == '5'
+                assert entry['native_five_entry_unassessed_blocked'] == '1'
+                assert entry['native_five_entry_supplied_profile_capacity'] == '1'
                 assert int(entry['native_five_entry_category']) == (262 if heroic else 261)
                 assert int(entry['native_five_entry_difficulty']) == int(heroic)
                 assert min(int(entry[key]) for key in ('native_five_entry_dungeon', 'native_five_entry_map',
@@ -652,6 +655,9 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
                 report['native_mixed_party'] = probe
                 assert probe['client_connections'] == '0' and probe['native_mixed_party_category'] == '262'
                 assert probe['native_mixed_party_ai_free_healer'] == '1'
+                assert probe['native_mixed_party_registered_demand'] == '262'
+                assert probe['native_mixed_party_proposal_demand_cleared'] == '1'
+                assert probe['native_mixed_party_registry_restored'] == '1'
                 assert probe['native_mixed_party_bot_answers'] == '4' and probe['native_mixed_party_human_fixture_answers'] == '1'
                 assert probe['native_mixed_party_entered'] == probe['native_mixed_party_returned'] == '5'
                 assert min(int(probe['native_mixed_party_' + key])

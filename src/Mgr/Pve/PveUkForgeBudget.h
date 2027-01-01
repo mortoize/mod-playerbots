@@ -74,9 +74,11 @@ inline bool PveFirstForgeSouthReturn(std::array<float, 3> tank, std::array<float
     auto range = [](auto const& p)
     { return std::hypot(p[0] - 268.927f, p[1] + 73.4635f, p[2] - 24.7641f); };
     auto gap = std::hypot(tank[0] - member[0], tank[1] - member[1], tank[2] - member[2]);
-    return tank[0] >= 260 && tank[0] <= 270 && tank[1] >= -58 && tank[1] <= -54 && tank[2] >= 24 && tank[2] <= 25 &&
-           member[2] >= 24 && member[2] <= 25 && member[1] < tank[1] && member[0] > tank[0] && gap > 5 && gap <= 12 &&
-           range(member) <= 16 && range(tank) > range(member) + 2;
+    // A tank that has already rounded the corner may be north of the pocket.
+    // Keep the first-forge floor and catch-up envelope, and require a safer rally.
+    return tank[0] >= 260 && tank[0] <= 270 && tank[1] >= -58 && tank[1] <= -35 && tank[2] >= 24 && tank[2] <= 25 &&
+           member[2] >= 24 && member[2] <= 25 && member[1] < tank[1] && gap > 5 && gap <= 35 &&
+           range(member) > 11.5f && range(member) <= 16 && range(tank) > range(member) + 2;
 }
 
 // If the direct approach clips a worker margin, try short planar
@@ -131,13 +133,15 @@ inline bool PveForgeExitWorker(std::uint32_t entry, std::uint32_t spawn, std::ar
 
 // Creature::CanStartAttack tests centre distance without either combat reach.
 // A trailing member already inside our extra margin may only move outward,
-// beyond the native radius plus two yards on every segment, never toward the worker.
+// never toward the worker. A verified idle 125899 can have a member already inside
+// the two-yard buffer. Require a larger outward gain and restoration of the buffer.
 inline bool PveForgeOutwardRegroup(std::array<float, 3> const& enemy, float aggro, std::array<float, 3> start,
-                                   std::span<std::array<float, 3> const> points)
+                                   std::span<std::array<float, 3> const> points, std::uint32_t spawn = 0)
 {
     auto range = [&](auto const& p) { return std::hypot(p[0] - enemy[0], p[1] - enemy[1], p[2] - enemy[2]); };
     float initial = range(start);
-    if (!std::isfinite(initial) || !std::isfinite(aggro) || aggro <= 0 || initial <= aggro + 2.0f ||
+    bool const recovering = spawn == 125899 && initial <= aggro + 2.0f;
+    if (!std::isfinite(initial) || !std::isfinite(aggro) || aggro <= 0 || initial <= aggro + (recovering ? 1.5f : 2.0f) ||
         points.size() < 2 || points.front() != start)
         return false;
     for (auto const& end : points)
@@ -150,7 +154,7 @@ inline bool PveForgeOutwardRegroup(std::array<float, 3> const& enemy, float aggr
             return false;
         start = end;
     }
-    return std::isfinite(range(start)) && range(start) >= initial + 0.5f;
+    return std::isfinite(range(start)) && range(start) >= initial + (recovering ? 2.0f : 0.5f);
 }
 
 // A stale shared waypoint can hide the independent regroup check. Permit a fresh

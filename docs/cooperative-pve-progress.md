@@ -1,6 +1,22 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2027-01-01 10:57 UTC
+Frissítve 2027-01-01 11:18 UTC
+
+## Ötbotos csapatválasztás és vegyes jelentkezés
+
+Az elkülönített szerver öt felszerelt 80-as botját a modul saját keresője találta meg. A tervező választotta ki a vezetőt és osztotta ki a tank, a gyógyító és a három sebző szerepét. A normál kereső 14 közös célból a 202-es, a heroic 12 közös célból a 242-es dungeont sorsolta. Mindkét csapat a megfelelő nehézségű Utgarde Keepbe érkezett. A bejutás 12 610 és 13 796 ms volt.
+
+A teszt adta a karaktereket, a kért módot, a még csak deklarált tartalmak jóváhagyását és az ismeretlen kapacitás vagy mechanika értékelését. E nélkül a tervező mindkét esetben megtagadta az indulást. A mérés az öt megfelelő jelöltből történő kiválasztást és a bejutást igazolja. A nagyobb jelöltkészlet, az automatikus időzítés és a teljes út külön feladat.
+
+A vegyes heroic próbában a botkezelő már a saját nyilvántartásából vette észre az AI nélküli pap jelentkezését. Az ajánlat elkészültekor törölte az igényt. Négy bot válaszolt, az ötödik választ a teszt küldte. Mind az öten beléptek Drak'Tharon Keepbe, majd visszatértek. A próba a pap regisztrációjára átmenetileg kivette a közös tesztfiókot a botfiókok listájából, még a jelentkezés előtt visszaállította. Külső kliens nem csatlakozott.
+
+## Mozgás és sebzés
+
+Onyxia 10 és 25 fős módjában a bot a regisztrált kitérési művelettel 725 ms alatt 9 yardra jutott a kliensnek jelölt célponttól. A Fireballból 2275 ms maradt. A teszt ellenőrizte a célpont helyzetét, mozgását és életerejét is. Két karakterrel, előkészített varázslattal és közvetlenül indított művelettel mértünk. Az őr elleni Heroic Throw becsapódását és sebzésüzenetét külön figyeljük. A korábbi egyszeri nulla sebzés oka továbbra is nyitott.
+
+A műhely második elakadásánál a legközelebbi mágus 11,95 yardra állt a 125899-es munkástól. Kizárólag ennél az igazoltan álló ellenfélnél, a natív sugáron legalább 1,5 yarddal kívül, folyamatos távolodással és legalább két yard nyereséggel engedhető a szűk visszaút. A két elakadás nyolc szereplőpozíciójából találtunk útvonalat. A teljes mozgás végrehajtását még ellenőrizni kell.
+
+23 sikeres jegyzőkönyvben 1887 különböző C++-teszt 1910 futása és 49 Python-teszt sikerült.
 
 ## Ötbotos normal és heroic belépés, vegyes heroic csapat
 

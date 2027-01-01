@@ -13,13 +13,20 @@ an encounter clear, calibrated role capacity, complete dungeon/raid support or p
 Use a fresh actor database for each run. These modes are mutually exclusive.
 
 * `--fresh-actor-databases --controller-rdf-entry normal` or `heroic` exercises the owned
-  five-bot controller. The fixture supplies the candidates and readiness assessments.
+  five-bot controller. Five fresh level 80 builds (Protection warrior, priest and three Frost mages) are
+  registered with the pool. The module discovers the actors, selects the roster, checks
+  the native lock lists and assigns roles. A negative control omits capacity assessments.
+  Only the declared profiles and unknown capacity or mechanics assessments receive test
+  approval. Explicitly rejected assessments cannot be promoted.
   The native queue chooses a destination from category 261 or 262. The test checks the
   actual dungeon ID against all five lock lists, then checks group identity, map,
   nonzero instance, difficulty and each member's live state. Combat is outside this test.
 * `--fresh-actor-databases --mixed-heroic-party` uses five independent heroic requests.
   During the synchronous handler sequence the priest has no AI and a simulated client
-  session. The fixture answers the healer's actual outbound proposal. The four bots
+  session. The fixture temporarily removes its account from
+  the pool list only during the simulated client login callback, then restores it before
+  queueing. The manager must discover the healer via CheckLfgQueue and remove the demand
+  at proposal time. The fixture answers the healer's actual outbound proposal. The four bots
   use their join and acceptance actions. The test checks the resulting group roles,
   common destination, five arrivals, five returns, AI restoration and logout.
   No external client connects. The two-actor demand test below only checks queue input.
