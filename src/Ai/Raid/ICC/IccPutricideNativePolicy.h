@@ -24,6 +24,38 @@ constexpr std::uint32_t Search = 70917;
 constexpr std::uint32_t Sickness = 70953;
 constexpr std::uint32_t Protection = 70955;
 
+constexpr std::uint32_t MutatedPlague = 72451;
+
+// boss_professor_putricide.cpp EVENT_MUTATED_PLAGUE strikes the current victim
+// every 10 seconds. Only the current victim's stacks may justify a swap.
+struct Tank
+{
+    std::uint64_t Guid = 0;
+    unsigned Stacks = 0;
+    bool Available = false;
+};
+
+constexpr bool PreferSuccessor(Tank holder, Tank candidate, Tank chosen)
+{
+    if (!holder.Guid || !holder.Available || !candidate.Guid || !candidate.Available ||
+        candidate.Guid == holder.Guid || candidate.Stacks >= holder.Stacks)
+        return false;
+    return !chosen.Guid || candidate.Stacks < chosen.Stacks ||
+           (candidate.Stacks == chosen.Stacks && candidate.Guid < chosen.Guid);
+}
+
+// A retained claim after control revocation must not authorize an owned swap.
+constexpr bool SameTankControl(bool actorClaimed, bool memberClaimed, bool currentControl)
+{
+    return actorClaimed == memberClaimed && (!memberClaimed || currentControl);
+}
+
+// Righteous Defense targets the friendly tank, other taunts target Putricide.
+constexpr bool ConflictingTaunt(bool direct, bool onBoss, bool defense, bool onHolder)
+{
+    return (direct && onBoss) || (defense && onHolder);
+}
+
 // boss_professor_putricide.cpp JustSummoned gives ooze state 19, gas state 22.
 // Spell.dbc 74118 and 74119 reduce damage versus the opposite state by 100%.
 inline bool CanFocus(std::uint32_t entry, bool oozeVariable, bool gasVariable)

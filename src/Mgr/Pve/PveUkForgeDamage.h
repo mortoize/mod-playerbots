@@ -38,8 +38,15 @@ struct PveUkForgeDamageEstimate
     std::vector<std::uint32_t> DefeatAtMs;
 };
 
+enum class PveUkBoltPolicy
+{
+    Focus,
+    Forge
+};
+
 std::optional<PveUkForgeDamageEstimate> EstimatePveUkForgeDamage(
-    std::span<PveUkOpeningDamageContribution const> casters, std::span<PveUkForgeDamageTarget const> targets);
+    std::span<PveUkOpeningDamageContribution const> casters, std::span<PveUkForgeDamageTarget const> targets,
+    PveUkBoltPolicy policy = PveUkBoltPolicy::Focus);
 
 // Instance thread only. Supply validated forge damage sources in focus order and five fresh aligned snapshots.
 std::optional<PveUkForgeDamageEstimate> ObservePveUkForgeDamage(std::span<Creature* const> sources,

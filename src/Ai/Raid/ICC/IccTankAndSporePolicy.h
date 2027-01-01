@@ -60,6 +60,7 @@ inline std::vector<Station> Stations(std::vector<Carrier> carriers, Point melee,
                          std::tuple(b.Movable, b.Location.Distance(melee), b.Guid);
               });
 
+    constexpr float radius = 8.0f;
     bool tankCovered = false;
     for (auto const& carrier : carriers)
     {
@@ -71,16 +72,17 @@ inline std::vector<Station> Stations(std::vector<Carrier> carriers, Point melee,
             else
                 for (auto anchor : ranged)
                 {
-                    if (anchor.Distance(melee) <= 16.0f || anchor.Distance(spot) > carrier.Travel ||
+                    if (anchor.Distance(melee) <= 2 * radius || anchor.Distance(spot) > carrier.Travel ||
                         std::any_of(result.begin(), result.end(), [anchor](Station const& assigned)
-                                    { return assigned.Location.Distance(anchor) <= 16.0f; }))
+                                    { return assigned.Location.Distance(anchor) <= 2 * radius; }))
                         continue;
 
                     spot = anchor;
                     break;
                 }
         }
-        tankCovered |= spot.Distance(melee) <= 6.0f;
+        // Observed coverage uses the spell radius. Followers still aim two yards inside it.
+        tankCovered |= spot.Distance(melee) <= radius;
         result.push_back({carrier.Guid, spot});
     }
     return result;

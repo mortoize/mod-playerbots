@@ -10,10 +10,52 @@
 #include <string_view>
 
 #include "BotActivityStore.h"
+#include "PveContentCatalog.h"
 #include "PveRunMapStore.h"
 
 namespace PlayerbotPve
 {
+// Catalogue availability is distinct from observed parties and live queue admission.
+struct ActivityProfileCounts
+{
+    std::size_t Dungeons = 0;
+    std::size_t Raids = 0;
+    std::size_t Normal = 0;
+    std::size_t Heroic = 0;
+    std::size_t Ten = 0;
+    std::size_t TwentyFive = 0;
+    std::size_t TenHeroic = 0;
+    std::size_t TwentyFiveHeroic = 0;
+};
+
+constexpr ActivityProfileCounts CountActivityProfiles(std::span<PveContentProfile const> profiles)
+{
+    ActivityProfileCounts counts;
+    for (auto const& profile : profiles)
+    {
+        if (profile.Raid)
+            ++counts.Raids;
+        else
+            ++counts.Dungeons;
+        if (profile.Status != PveContentStatus::Ready)
+            continue;
+        auto supports = [&](unsigned bit) { return (profile.DifficultyMask & (1u << bit)) != 0; };
+        if (profile.Raid)
+        {
+            counts.Ten += supports(0);
+            counts.TwentyFive += supports(1);
+            counts.TenHeroic += supports(2);
+            counts.TwentyFiveHeroic += supports(3);
+        }
+        else
+        {
+            counts.Normal += supports(0);
+            counts.Heroic += supports(1);
+        }
+    }
+    return counts;
+}
+
 struct ActivityLocationDetails
 {
     std::size_t Combat = 0;

@@ -1,6 +1,24 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2027-01-01 07:17 UTC
+Frissítve 2027-01-01 08:08 UTC
+
+## Harci döntések és szerepkiosztás
+
+A paladin közvetlenül a Divine Sacrifice előtt újra ellenőrzi, kiket véd már egy másik játékos Divine Guardian aurája. Ha két játékos helyet cserél, a foglalás címzettjei az élő lefedettséget követik. A vadász és a zsivány az előkészített Misdirection és Tricks of the Trade első fenyegetésátadó találatára is vár. Egyik döntéshez sem szükséges kliensaddon.
+
+Az önálló ICC-csoportban a tankcsere előtt a vezérlő újból ellenőrzi a két kijelölt tankot és a futás érvényességét. Putricide-nál a nehézséghez tartozó Mutated Plague számít. Festergutnál a nyolc yardon belül álló ember spórája is fedezheti a csoportot. A Nexusban Ormorok tükrözésekor a varázsló botok a varázslat és a csatornázott részvarázslat tulajdonságait is figyelembe veszik.
+
+A periodikus statisztika hat játékmód szerint mutatja a beállítást és az indítható profilok számát. Az Utgarde Keep műhelyében a becslés célpontonként a két gyengébb mágus sebzésével, mindhárom manaköltségével és három másodperc indítási tartalékkal számol. A sárkányteremben az idomár megközelítésekor a mozgási tartalék csak az igazolt párosra szűkíthető. További ellenfél vagy tényleges aggróveszély továbbra is kizárja a húzást.
+
+A 111. változatban a két paladincsoport között mozgó szereplők a natív térképcellában is helyet cserélnek. A teszt ellenőrzi a 64205-ös és 70940-es aurát, azok forrását és a bot által vállalt címzetteket. A 20 korábbi tesztcsoportban 1866 különböző C++-teszt és külön 46 Python-teszt sikerült. A külön indított két új Nexus-próba mindkét nehézségen a Coldarra temető és a 4983-as bejárat közötti első lépésen akadt el. A hiányos útvonal vége (3733.33, 6932.8, 126.095). Önálló visszatérést itt még nem engedélyeztünk.
+
+## Szerverpróba a 105. változattal
+
+Az elkülönített, normál Utgarde Keep-próbában az RDF-szerepválaszok és a belépés sikerültek. A próba 68-as belépést és 80-as, összehasonlító raidfelszerelésű harci csapatot használt. A tank, a pap és a három Frost mágus a két bejárati őr után tíz műhelyharcban összesen tizenkét ellenfelet győzött le, köztük a három Forge Mastert. A 125906-os és a 125904-es ellenfélnél a nyitó találat nem volt egyértelmű. Nyolc harcnál párosítható a terv, a dobás és a megfigyelt halál. A tank legalacsonyabb mintavételezett életereje ezekben 95,5% volt.
+
+A 125898-as munkásnál a dobás és az ellenfél halála között 10 102 ms telt el a becsült 9472 ms helyett. A 4. és az 5. karakter első Frostboltja 7093 és 7228 ms után talált, a 3. karakter közelharci találatát Frost Nova követte. A tervezett első találat 4618 ms volt. A pap és a tank külön csomagnaplója ugyanazokat az eseményeket is tartalmazhatja, így a két nézetet nem adtuk össze.
+
+A sárkányteremben a tank a (355.703, 133.234, 30.7454), a pap a (375.55, 136.126, 30.766) helyen állt. Az idomár felől indított ellenőrzés a távolabbi, 1971382-es idomárt is akadálynak tekintette. Az utolsó 145 teljes útvonalminta 154 másodpercen át változatlan elutasítást mutatott. A tesztet megszakítottuk, mind az öt bot élt. A saját tesztszolgáltatások leálltak. A 137-es kilépés sikertelen próbát jelent. Kelesethig nem jutott el a csapat.
 
 ## 107. változat
 

@@ -40,14 +40,18 @@ constexpr std::uint8_t DamageEffect = 1;
 }  // namespace
 
 std::optional<PveUkForgeDamageEstimate> EstimatePveUkForgeDamage(
-    std::span<PveUkOpeningDamageContribution const> casters, std::span<PveUkForgeDamageTarget const> targets)
+    std::span<PveUkOpeningDamageContribution const> casters, std::span<PveUkForgeDamageTarget const> targets,
+    PveUkBoltPolicy policy)
 {
     if (casters.size() != 3 || targets.empty() || targets.size() > MaximumPveUkForgeDamageSources)
         return std::nullopt;
     PveUkForgeDamageEstimate result;
     result.Damage.reserve(casters.size());
     std::set<std::uint64_t> seen;
+    // UK normal world 105, spawn 125898: first Frostbolts at +7093/+7228 ms, third mage in melee.
+    // Allow a second startup window and loss of any one mage's bolts per forge target.
     auto const startup = PveUkOpeningPartyEstimate{}.DamageStartupMs;
+    auto const extra = policy == PveUkBoltPolicy::Forge ? startup : 0u;
     for (auto const& caster : casters)
     {
         auto const& input = caster.Input;
@@ -62,7 +66,12 @@ std::optional<PveUkForgeDamageEstimate> EstimatePveUkForgeDamage(
         row.Input = input;
         row.MinimumDamage = std::numeric_limits<std::uint32_t>::max();
         row.IntervalMs = std::max(*input.GlobalCooldownMs, *input.CastOccupancyMs);
-        row.FirstDamageAtMs = startup + *input.StartDelayMs + *input.CastOccupancyMs;
+        std::uint64_t first = std::uint64_t{startup} + extra + *input.StartDelayMs + *input.CastOccupancyMs;
+        if (first > MaximumHorizonMs)
+            return std::nullopt;
+        row.FirstDamageAtMs = static_cast<std::uint32_t>(first);
+        // Any mage may still start early. Reserve that mana even when its damage is not credited.
+        row.PlannedCasts = extra ? 1 + (extra - 1) / row.IntervalMs : 0;
         result.Damage.push_back(row);
     }
     for (auto const& target : targets)
@@ -90,8 +99,15 @@ std::optional<PveUkForgeDamageEstimate> EstimatePveUkForgeDamage(
         auto enough = [&](std::uint32_t time)
         {
             std::uint64_t damage = 0;
+            std::uint64_t largest = 0;
             for (std::size_t i = 0; i < casters.size(); ++i)
-                damage += std::uint64_t{completed(result.Damage[i], time)} * target.MinimumDamage[i];
+            {
+                auto contribution = std::uint64_t{completed(result.Damage[i], time)} * target.MinimumDamage[i];
+                damage += contribution;
+                largest = std::max(largest, contribution);
+            }
+            if (policy == PveUkBoltPolicy::Forge)
+                damage -= largest;
             // Same 80 percent nominal landing credit as the entry estimate, with exact integer arithmetic.
             return damage * 4 >= std::uint64_t{target.Health} * 5;
         };
@@ -153,7 +169,8 @@ std::optional<PveUkForgeDamageEstimate> ObserveFocusDamage(std::span<Creature* c
                                                            std::span<Player* const> players,
                                                            std::span<PveReadinessSnapshot const> snapshots,
                                                            std::uint32_t phase,
-                                                           bool (*eligible)(Creature&, std::uint32_t))
+                                                           bool (*eligible)(Creature&, std::uint32_t),
+                                                           PveUkBoltPolicy policy = PveUkBoltPolicy::Focus)
 {
     if (!phase || sources.empty() || sources.size() > MaximumPveUkForgeDamageSources || players.size() != 5 ||
         snapshots.size() != players.size() || !players.front() || !players.front()->GetGroup())
@@ -237,7 +254,7 @@ std::optional<PveUkForgeDamageEstimate> ObserveFocusDamage(std::span<Creature* c
     }
     if (warriors != 1 || healers != 1)
         return std::nullopt;
-    return EstimatePveUkForgeDamage(casters, targets);
+    return EstimatePveUkForgeDamage(casters, targets, policy);
 }
 }  // namespace
 
@@ -246,7 +263,7 @@ std::optional<PveUkForgeDamageEstimate> ObservePveUkForgeDamage(std::span<Creatu
                                                                 std::span<PveReadinessSnapshot const> snapshots,
                                                                 std::uint32_t phase)
 {
-    return ObserveFocusDamage(sources, players, snapshots, phase, IsPveUkForgeDamageSource);
+    return ObserveFocusDamage(sources, players, snapshots, phase, IsPveUkForgeDamageSource, PveUkBoltPolicy::Forge);
 }
 
 std::optional<PveUkForgeDamageEstimate> ObservePveUkDrakeDamage(std::span<Creature* const> sources,

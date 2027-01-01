@@ -1998,6 +1998,21 @@ TEST(PveDungeonGoalsTest, StagedSupportDoesNotAddIdleNeighboursOnTheirSpeedAllow
     EXPECT_FALSE(PveUkAdjacentStaging(125950, 1971382, true, 0));
 }
 
+TEST(PveDungeonGoalsTest, StationaryHealerBesideIdleNeighbourNeedsConfirmedDrakeWhenHandlerAppearsFirst)
+{
+    PveUkStagingClearance clearance;
+    EXPECT_FALSE(clearance.Allows(1971381, 1971382, true, 0.26f, [] { return false; }));
+    EXPECT_FALSE(clearance.Allows(1971381, 1971382, false, 0.26f, [] { return true; }));
+    EXPECT_FALSE(clearance.Allows(1971381, 1971382, true, 1.26f, [] { return true; }));
+    EXPECT_FALSE(clearance.Allows(1971381, 1971383, true, 0.26f, [] { return true; }));
+    EXPECT_FALSE(clearance.Allows(1971382, 125950, true, 0.26f, [] { return true; }));
+    EXPECT_TRUE(clearance.Confirmed(1971381));
+    ASSERT_TRUE(clearance.Allows(1971381, 1971382, true, 0.26f, [] { return true; }));
+    EXPECT_FALSE(clearance.Confirmed(1971381));
+    EXPECT_FALSE(clearance.Confirmed(125950));
+    EXPECT_TRUE(clearance.Confirmed(125953));
+}
+
 TEST(PveDungeonGoalsTest, DrakeReturnCanFinishAfterFocusButCannotExtendAnAttack)
 {
     UkDrakeHall::FocusWindow window{101, 24083, 125953, 1000, 22416, 102};

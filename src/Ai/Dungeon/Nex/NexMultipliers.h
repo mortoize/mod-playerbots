@@ -9,6 +9,9 @@
 
 #include "Multiplier.h"
 
+class SpellInfo;
+class Unit;
+
 class FactionCommanderMultiplier : public Multiplier
 {
 public:
@@ -35,6 +38,10 @@ class OrmorokMultiplier : public Multiplier
 public:
     OrmorokMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "ormorok the tree-shaper") {}
     float GetValue(Action* action) override;
+    static bool Reflects(Unit const& boss, Unit const* target, SpellInfo const* info);
+
+private:
+    Unit* ReflectionSource() const;
 };
 
 #endif

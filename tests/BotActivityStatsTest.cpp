@@ -25,6 +25,25 @@ BotActivityRecord MakeSample(BotIdentity identity, Place place = Place::World, M
 }
 }  // namespace
 
+TEST(BotActivityStatsTest, DeclaredProfilesDoNotCountAsReadyAndDifficultyMasksStaySeparate)
+{
+    constexpr std::array profiles{
+        PveContentProfile{574, 1, "UK", {}, false, 3, PveContentStatus::Declared, {}},
+        PveContentProfile{576, 1, "NEX", {}, false, 1, PveContentStatus::Ready, {}},
+        PveContentProfile{533, 1, "NAXX", {}, true, 3, PveContentStatus::Declared, {}},
+        PveContentProfile{631, 1, "ICC", {}, true, 13, PveContentStatus::Ready, {}},
+        PveContentProfile{249, 1, "ONY", {}, true, 1, PveContentStatus::Ready, {}}};
+    auto counts = CountActivityProfiles(profiles);
+    EXPECT_EQ(counts.Dungeons, 2u);
+    EXPECT_EQ(counts.Raids, 3u);
+    EXPECT_EQ(counts.Normal, 1u);
+    EXPECT_EQ(counts.Heroic, 0u);
+    EXPECT_EQ(counts.Ten, 2u);
+    EXPECT_EQ(counts.TwentyFive, 0u);
+    EXPECT_EQ(counts.TenHeroic, 1u);
+    EXPECT_EQ(counts.TwentyFiveHeroic, 1u);
+}
+
 TEST(BotActivityStatsTest, AQueuedWorldBotIsNotInsideADungeon)
 {
     BotIdentity const id{1, 2, 3};

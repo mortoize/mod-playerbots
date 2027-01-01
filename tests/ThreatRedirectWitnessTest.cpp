@@ -40,4 +40,35 @@ TEST(ThreatRedirectWitnessTest, OnlyLiveOverlappingSameFamilyAndRecipientBlocksC
     task.State = TaskState::Cancelled;
     EXPECT_FALSE(CompetingThreatOpener(task, AbilityFamily::Misdirection, 2, 3, 1000));
 }
+
+TEST(ThreatRedirectWitnessTest, PreparedNativeOpenerProtectsTheTankUntilEffectExpiry)
+{
+    for (auto family : {AbilityFamily::Misdirection, AbilityFamily::TricksOfTheTrade})
+    {
+        SupportTask task;
+        task.Family = family;
+        task.TargetGuid = 2;
+        task.TargetSessionEpoch = 3;
+        task.CastWindow = {1000, 2500};
+        task.EffectWindow = {1000, 21000};
+        task.State = TaskState::Reserved;
+        task.PreparedAt = 2499;
+        task.PreparedIncarnation = 7;
+        EXPECT_TRUE(CompetingThreatOpener(task, family, 2, 3, 2500));
+        EXPECT_TRUE(CompetingThreatOpener(task, family, 2, 3, 20999));
+        EXPECT_FALSE(CompetingThreatOpener(task, family, 2, 3, 21000));
+        EXPECT_FALSE(CompetingThreatOpener(task, family, 2, 4, 2500));
+        auto other = family == AbilityFamily::Misdirection ? AbilityFamily::TricksOfTheTrade
+                                                            : AbilityFamily::Misdirection;
+        EXPECT_FALSE(CompetingThreatOpener(task, other, 2, 3, 2500));
+        task.CastIncarnation = 7;
+        EXPECT_FALSE(CompetingThreatOpener(task, family, 2, 3, 2500));
+        task.CastIncarnation = 0;
+        task.PreparedIncarnation = 0;
+        EXPECT_FALSE(CompetingThreatOpener(task, family, 2, 3, 2500));
+        task.PreparedIncarnation = 7;
+        task.State = TaskState::Cancelled;
+        EXPECT_FALSE(CompetingThreatOpener(task, family, 2, 3, 2500));
+    }
+}
 }  // namespace

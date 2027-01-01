@@ -246,6 +246,42 @@ bool NeedsDivineGuardian(Player& caster, std::span<std::uint64_t const> recipien
     return !caster.HasAura(64205) && !MissingGuardianRecipients(caster, recipients, roster, remaining).empty();
 }
 
+bool RefreshDivineGuardian(Player& caster, SupportTask const& task, GroupRosterSnapshot const& roster,
+                           SupportReservations& ledger, Milliseconds now)
+{
+    if (!task.CoverageWindow.IsValid() || now >= task.CoverageWindow.Begin || caster.HasAura(64205))
+        return false;
+
+    auto const remaining = task.CoverageWindow.Begin - now;
+    if (task.AssignmentAuthority || !task.Trigger.SourceExecutedAt)
+        return NeedsDivineGuardian(caster, task.Recipients, roster, remaining);
+
+    auto* source = caster.GetMap()->GetCreature(ObjectGuid(task.Trigger.SourceGuid));
+    if (!source || !source->IsAlive() || !source->IsInCombatWith(&caster) || !source->InSamePhase(&caster) ||
+        !task.Trigger.CanStart() || !GroupSupportMgr::Instance().IsTriggerCurrent(caster.GetMap(), task.Trigger) ||
+        roster.Members.size() > 25 || roster.Revision != task.Token.Context.WorldRosterRevision ||
+        caster.GetGUID().GetRawValue() != task.Token.Actor.Guid)
+        return false;
+
+    // A human Guardian area can move between the order and the cast. Recheck both wings of the raid.
+    std::vector<std::uint64_t> threatened;
+    for (auto const& member : roster.Members)
+    {
+        auto* player = ObjectAccessor::GetPlayer(caster, ObjectGuid(member.Guid));
+        if (player && player->GetMap() == caster.GetMap() && player->IsAlive() && player->InSamePhase(source) &&
+            player->IsInCombatWith(source) && source->IsValidAttackTarget(player))
+            threatened.push_back(member.Guid);
+    }
+    auto missing = MissingGuardianRecipients(caster, threatened, roster, remaining);
+    if (missing.empty() || !roster.Authority->load(std::memory_order_acquire))
+        return false;
+
+    if (task.PreparedIncarnation)
+        return task.Recipients == missing;
+
+    return ledger.RefreshGuardianRecipients(task.Token, std::move(missing), now);
+}
+
 bool EncounterSupportAssignments::Begin(GroupContextKey const& context, Milliseconds now)
 {
     if (!context.IsValid() || !now || now < _now)

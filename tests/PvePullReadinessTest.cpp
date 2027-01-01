@@ -834,6 +834,44 @@ TEST(PvePullReadinessTest, ForgeFrostboltsDiscardOverkillAndUseEachNativeTargets
     EXPECT_EQ(result->HorizonMs, 7000u);
 }
 
+TEST(PvePullReadinessTest, ForgeAllowsLateEngagementAndLossOfTheStrongestMageOnEachTarget)
+{
+    auto casters = ForgeCasters();
+    std::array targets{PveUkForgeDamageTarget{101, 240, {500, 100, 100}},
+                       PveUkForgeDamageTarget{102, 240, {100, 100, 500}}};
+    auto result = EstimatePveUkForgeDamage(casters, targets, PveUkBoltPolicy::Forge);
+    ASSERT_TRUE(result);
+    EXPECT_EQ(result->State, Readiness::Ready);
+    EXPECT_EQ(result->DefeatAtMs, (std::vector<std::uint32_t>{10000, 14000}));
+    for (auto const& row : result->Damage)
+    {
+        EXPECT_EQ(row.FirstDamageAtMs, 8000u);
+        EXPECT_EQ(row.PlannedCasts, 8u);  // Four scheduled, two early and two in flight.
+        EXPECT_EQ(row.PlannedMana, 800u);
+    }
+    casters[0].Input.Mana = 999;
+    result = EstimatePveUkForgeDamage(casters, targets, PveUkBoltPolicy::Forge);
+    ASSERT_TRUE(result);
+    EXPECT_EQ(result->State, Readiness::NotReady);
+    auto focus = EstimatePveUkForgeDamage(casters, targets);
+    ASSERT_TRUE(focus);
+    EXPECT_EQ(focus->HorizonMs, 7000u);
+}
+
+TEST(PvePullReadinessTest, ForgeWindowIncludesTheObservedDelayedMetalworkerFight)
+{
+    auto casters = ForgeCasters();
+    for (auto& row : casters)
+        row.Input = {1, 20000, 20000, 20000, Readiness::Ready, 359, 1618, 1500, 0, 0};
+    std::array targets{PveUkForgeDamageTarget{125898, 35928, {4235, 4235, 4235}}};
+    auto plan = EstimatePveUkForgeDamage(casters, targets, PveUkBoltPolicy::Forge);
+    ASSERT_TRUE(plan);
+    EXPECT_EQ(plan->State, Readiness::Ready);
+    EXPECT_EQ(plan->Damage.front().FirstDamageAtMs, 7618u);
+    EXPECT_EQ(plan->HorizonMs, 15708u);
+    EXPECT_GT(plan->HorizonMs, 10102u);
+}
+
 TEST(PvePullReadinessTest, ForgeDamageAccountsForInitialWaitGlobalCooldownAndIndividualMana)
 {
     auto casters = ForgeCasters();

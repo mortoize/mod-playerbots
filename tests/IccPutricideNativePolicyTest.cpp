@@ -4,6 +4,8 @@
  * or (at your option) any later version.
  */
 
+#include <array>
+
 #include <gtest/gtest.h>
 
 #include "IccPutricideNativePolicy.h"
@@ -11,6 +13,59 @@
 namespace
 {
 using namespace IccPutricideNativePolicy;
+
+TEST(IccPutricideNativePolicyTest, MutatedPlagueComparesOnlyAgainstTheLiveHolder)
+{
+    Tank const current{1, 1, true};
+    EXPECT_FALSE(PreferSuccessor(current, {2, 1, true}, {}));
+    EXPECT_FALSE(PreferSuccessor(current, {3, 4, true}, {}));
+    EXPECT_FALSE(PreferSuccessor({1, 0, true}, {2, 0, true}, {}));
+    EXPECT_FALSE(PreferSuccessor(current, {1, 0, true}, {}));
+    EXPECT_TRUE(PreferSuccessor(current, {2, 0, true}, {}));
+}
+
+TEST(IccPutricideNativePolicyTest, MutatedPlagueElectsOneReadySuccessorRegardlessOfRaidOrder)
+{
+    Tank const holder{1, 3, true};
+    Tank const low{4, 1, true};
+    Tank const tied{5, 1, true};
+    Tank const high{2, 2, true};
+    Tank const unavailable{3, 0, false};
+    for (auto order : {std::array{low, tied, high, unavailable}, std::array{unavailable, high, tied, low}})
+    {
+        Tank chosen;
+        for (auto tank : order)
+            if (PreferSuccessor(holder, tank, chosen))
+                chosen = tank;
+        EXPECT_EQ(chosen.Guid, low.Guid);
+    }
+}
+
+TEST(IccPutricideNativePolicyTest, MutatedPlagueYieldsToHumanOrUnavailableTanks)
+{
+    EXPECT_FALSE(PreferSuccessor({1, 2, false}, {2, 0, true}, {}));
+    EXPECT_FALSE(PreferSuccessor({1, 2, true}, {2, 0, false}, {}));
+    EXPECT_FALSE(PreferSuccessor({}, {2, 0, true}, {}));
+}
+
+TEST(IccPutricideNativePolicyTest, MutatedPlagueAllowsLiveOwnedAndOrdinaryPairsButRejectsStaleClaims)
+{
+    EXPECT_TRUE(SameTankControl(false, false, false));
+    EXPECT_TRUE(SameTankControl(true, true, true));
+    EXPECT_FALSE(SameTankControl(true, true, false));
+    EXPECT_FALSE(SameTankControl(true, false, false));
+    EXPECT_FALSE(SameTankControl(false, true, true));
+}
+
+TEST(IccPutricideNativePolicyTest, PreservesDefensivesAndOnlyBlocksCompetingTaunts)
+{
+    EXPECT_TRUE(ConflictingTaunt(true, true, false, false));
+    EXPECT_TRUE(ConflictingTaunt(false, false, true, true));
+    EXPECT_FALSE(ConflictingTaunt(false, false, false, true));
+    EXPECT_FALSE(ConflictingTaunt(false, true, false, false));
+    EXPECT_FALSE(ConflictingTaunt(true, false, false, false));
+    EXPECT_FALSE(ConflictingTaunt(false, false, true, false));
+}
 
 TEST(IccPutricideNativePolicyTest, VariablesNeverSelectTheImmuneExperiment)
 {

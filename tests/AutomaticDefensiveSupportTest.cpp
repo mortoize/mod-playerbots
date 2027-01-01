@@ -292,7 +292,15 @@ TEST(AutomaticDefensiveSupportTest, ExpiredUnusedGuardianReleasesItsCooldownForT
     task.EffectWindow = {15000, 24000};
     task.Claims = {{cooldown, {15000, 136750}}};
     ASSERT_TRUE(ledger.Reserve(task, 15000).Allowed);
+    EXPECT_FALSE(ledger.RefreshGuardianRecipients(DefensiveToken(), {20}, 15000));
+    EXPECT_FALSE(ledger.RefreshGuardianRecipients(task.Token, {}, 15000));
+    EXPECT_FALSE(ledger.RefreshGuardianRecipients(task.Token, {20, 0}, 15000));
+    EXPECT_FALSE(ledger.RefreshGuardianRecipients(task.Token, {20, 20}, 15000));
+    ASSERT_TRUE(ledger.RefreshGuardianRecipients(task.Token, {20}, 15000));
     ASSERT_TRUE(ledger.RecordPreparation(task.Token, 2, 15001));
+    EXPECT_FALSE(ledger.RefreshGuardianRecipients(task.Token, {21}, 15002));
+    ASSERT_TRUE(ledger.Find(task.Token));
+    EXPECT_EQ(ledger.Find(task.Token)->Recipients, std::vector<std::uint64_t>{20});
     ledger.Expire(16750);
     EXPECT_TRUE(ledger.HasResource(cooldown));
     ledger.Expire(24000);

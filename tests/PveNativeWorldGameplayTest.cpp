@@ -2469,6 +2469,8 @@ protected:
                             }
                             if (forge.Damage)
                             {
+                                trace << ",mageExtraMs=" << PveUkOpeningPartyEstimate{}.DamageStartupMs
+                                      << ",mageCredit=weakest-two";
                                 trace << ",enemyHp=" << forge.Damage->EnemyHealth << ",magePlan=";
                                 for (auto const& row : forge.Damage->Damage)
                                     trace << row.Caster.Guid << ':' << row.LearnedSpell << ':' << row.MinimumDamage

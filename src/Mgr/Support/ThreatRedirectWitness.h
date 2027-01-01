@@ -44,9 +44,12 @@ struct ThreatRedirectWitness
 inline bool CompetingThreatOpener(SupportTask const& task, AbilityFamily family, std::uint64_t tank,
                                   std::uint64_t session, Milliseconds now)
 {
+    // A prepared native opener can still start after the scheduling deadline, until effect expiry.
+    bool pending = task.PreparedIncarnation && !task.CastIncarnation && task.CastWindow.Contains(task.PreparedAt) &&
+                   task.PreparedAt <= now && now < task.EffectWindow.End;
     return (family == AbilityFamily::Misdirection || family == AbilityFamily::TricksOfTheTrade) &&
            task.Family == family && task.TargetGuid == tank && task.TargetSessionEpoch == session &&
-           !IsTerminal(task.State) && task.Trigger.IsCurrent() && task.CastWindow.Contains(now);
+           !IsTerminal(task.State) && task.Trigger.IsCurrent() && (task.CastWindow.Contains(now) || pending);
 }
 }  // namespace PlayerbotPve
 

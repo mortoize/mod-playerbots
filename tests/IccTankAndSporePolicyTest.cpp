@@ -83,6 +83,26 @@ TEST(IccTankAndSporePolicyTest, LowestGuidHumanStaysPutAndMovableBotCoversTank)
     EXPECT_FLOAT_EQ(Destination(stations, 3, near, near, 60).Distance(human), 0);
 }
 
+TEST(IccTankAndSporePolicyTest, HumanAtSporeEdgeFreesTheOtherCarrierForRanged)
+{
+    for (float distance : {7.0f, 8.0f, 8.1f})
+    {
+        Point human{distance, 0};
+        std::vector<Carrier> carriers{{1, human, false, 60}, {2, near, true, 60}};
+        for (int order = 0; order < 2; ++order)
+        {
+            auto stations = Stations(carriers, melee, {near, far});
+            ASSERT_EQ(stations.size(), 2u);
+            EXPECT_FLOAT_EQ(Destination(stations, 1, human, melee, 60).Distance(human), 0);
+            auto expected = distance <= 8.0f ? near : melee;
+            EXPECT_FLOAT_EQ(Destination(stations, 2, near, near, 60).Distance(expected), 0);
+            if (distance <= 8.0f)
+                EXPECT_FLOAT_EQ(Destination(stations, 3, near, near, 60).Distance(near), 0);
+            std::reverse(carriers.begin(), carriers.end());
+        }
+    }
+}
+
 TEST(IccTankAndSporePolicyTest, ThreeCarriersCoverTankAndTwoRangedStations)
 {
     auto stations = Stations({{4, melee, false, 0}, {2, melee, true, 80}, {3, melee, true, 80}}, melee, {near, far});

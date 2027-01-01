@@ -6,6 +6,7 @@
 
 #include "SupportReservations.h"
 
+#include <algorithm>
 #include <iterator>
 
 #include "AutomaticManaSupport.h"
@@ -265,6 +266,26 @@ SupportDecision SupportReservations::CheckUsage(ResourceKey const& resource, Tim
             if ((!assigned || held.TaskId != intent.Token.Id) && held.Window.Overlaps(usage))
                 return SupportDecision::Reject(SupportReason::ResourceReserved);
     return SupportDecision::Allow();
+}
+
+bool SupportReservations::RefreshGuardianRecipients(TaskToken const& token, std::vector<std::uint64_t> recipients,
+                                                     Milliseconds now)
+{
+    auto found = _tasks.find(token.Id);
+    if (found == _tasks.end() || token.Context != _context || found->second.Token != token || recipients.empty() ||
+        recipients.size() > 25)
+        return false;
+
+    auto& task = found->second;
+    if (!UntouchedEncounterGuardian(task) || task.AssignmentRevoked || IsTerminal(task.State) ||
+        task.State == TaskState::Blocked || !task.CastWindow.Contains(now) || now >= task.CoverageWindow.Begin)
+        return false;
+
+    std::sort(recipients.begin(), recipients.end());
+    if (!recipients.front() || std::adjacent_find(recipients.begin(), recipients.end()) != recipients.end())
+        return false;
+    task.Recipients = std::move(recipients);
+    return true;
 }
 
 bool SupportReservations::RecordPreparation(TaskToken const& token, std::uint64_t incarnation, Milliseconds now)

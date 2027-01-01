@@ -6687,18 +6687,22 @@ protected:
 
     void CheckNativeExteriorGhostGround(Player* fallen, Creature* enemy, PlayerbotAI* ai, bool owned = false)
     {
+        bool const nexus = _map->GetId() == 576;
+        auto const trigger = nexus ? 4983u : 4745u;
+        ASSERT_TRUE(nexus || ai);
         sObjectMgr->LoadAreaTriggers();
         sObjectMgr->LoadAreaTriggerTeleports();
-        auto const* entrance = sObjectMgr->GetAreaTrigger(4745);
-        auto const* teleport = sObjectMgr->GetAreaTriggerTeleport(4745);
+        auto const* entrance = sObjectMgr->GetAreaTrigger(trigger);
+        auto const* teleport = sObjectMgr->GetAreaTriggerTeleport(trigger);
         ASSERT_TRUE(entrance);
         ASSERT_TRUE(teleport);
         ASSERT_EQ(entrance->map, 571u);
-        ASSERT_EQ(teleport->target_mapId, 574u);
+        ASSERT_EQ(teleport->target_mapId, _map->GetId());
         Unit::DealDamage(enemy, fallen, fallen->GetHealth(), nullptr, DIRECT_DAMAGE, SPELL_SCHOOL_MASK_NORMAL, nullptr,
                          false);
         fallen->KillPlayer();
-        ai->ChangeEngine(BOT_STATE_DEAD);
+        if (ai)
+            ai->ChangeEngine(BOT_STATE_DEAD);
         fallen->BuildPlayerRepop();
         ASSERT_TRUE(fallen->HasPlayerFlag(PLAYER_FLAGS_GHOST));
         ASSERT_TRUE(fallen->GetCorpse());
@@ -6739,16 +6743,72 @@ protected:
         fallen->GetMapRef().link(exterior.get(), fallen);
         ASSERT_FALSE(fallen->GetCorpse());
         ASSERT_TRUE(fallen->HasCorpse());
-        ASSERT_EQ(fallen->GetCorpseLocation().GetMapId(), 574u);
+        ASSERT_EQ(fallen->GetCorpseLocation().GetMapId(), _map->GetId());
         ASSERT_TRUE(exterior->GetMapCollisionData().GetMMapData().GetNavMesh());
         ASSERT_TRUE(exterior->GetMapCollisionData().GetStaticTreeSharedPtr());
         auto portal = ObservePveCorpseEntrance(*fallen);
         ASSERT_TRUE(portal);
-        EXPECT_EQ(portal->Trigger, 4745u);
+        EXPECT_EQ(portal->Trigger, trigger);
         EXPECT_EQ(portal->Map, 571u);
-        EXPECT_EQ(portal->CorpseMap, 574u);
+        EXPECT_EQ(portal->CorpseMap, _map->GetId());
         EXPECT_TRUE(IsPveCorpseEntranceCurrent(*fallen, *portal));
         EXPECT_TRUE(IsAtPveCorpseEntrance(*fallen, *portal));
+        if (nexus)
+        {
+            // Coldarra GY 1319 and area trigger 4983, paired game_graveyard and areatrigger_teleport.
+            // Survey only. Supply the start and sample each verified endpoint without issuing a spline.
+            auto const* grave = sGraveyard->GetGraveyard(1319);
+            ASSERT_TRUE(grave);
+            ASSERT_EQ(grave->Map, 571u);
+            auto sample = [&](float x, float y, float z)
+            {
+                if (fallen->IsInGrid())
+                    fallen->RemoveFromGrid();
+                fallen->Relocate(x, y, z, 0.0f);
+                exterior->InsertFixtureObject<Player>(*fallen);
+                fallen->UpdatePositionData();
+            };
+            sample(grave->x, grave->y, grave->z);
+            unsigned segments = 0;
+            float yards = 0;
+            while (!IsAtPveCorpseEntrance(*fallen, *portal))
+            {
+                SCOPED_TRACE(::testing::Message() << "leg=" << segments << " at=" << fallen->GetPositionX() << "/"
+                                                  << fallen->GetPositionY() << "/" << fallen->GetPositionZ()
+                                                  << " yards=" << yards << " trigger=" << portal->Trigger);
+                ASSERT_LT(segments, 128u);
+                ASSERT_LT(yards, 1200.0f);
+                ASSERT_TRUE(IsPveCorpseEntranceCurrent(*fallen, *portal));
+                auto step = ObservePveCorpseEntranceRouteStep(*fallen, *portal);
+                if (!step)
+                {
+                    PathGenerator hint(fallen);
+                    hint.SetUseStraightPath(true);
+                    hint.SetPathLengthLimit(1200.0f);
+                    auto const& goal = portal->Ground;
+                    auto built = hint.CalculatePath(goal[0], goal[1], goal[2], false);
+                    std::ostringstream trace;
+                    trace << "built=" << built << " type=" << hint.GetPathType() << " speed=" << fallen->GetSpeed(MOVE_RUN)
+                          << " swimming=" << fallen->isSwimming() << " floor="
+                          << exterior->GetHeight(1, fallen->GetPositionX(), fallen->GetPositionY(),
+                                                 fallen->GetPositionZ() + 1, true, 3)
+                          << " goal=" << goal[0] << "/" << goal[1] << "/" << goal[2];
+                    for (auto const& point : hint.GetPath())
+                        trace << " [" << point.x << ',' << point.y << ',' << point.z << ']';
+                    FAIL() << trace.str();
+                }
+                ASSERT_GE(step->Points.size(), 2u);
+                auto const& end = step->Points.back();
+                ASSERT_GT(fallen->GetExactDist(end[0], end[1], end[2]), 0.5f);
+                yards += step->Length;
+                ++segments;
+                sample(end[0], end[1], end[2]);
+            }
+            ASSERT_GT(segments, 1u);
+            RecordProperty("native_nexus_corpse_steps", static_cast<int>(segments));
+            RecordProperty("native_nexus_corpse_yards", std::to_string(yards));
+            return;
+        }
         auto wrongPortal = *portal;
         ++wrongPortal.CorpseMap;
         EXPECT_FALSE(IsPveCorpseEntranceCurrent(*fallen, wrongPortal));
@@ -14046,6 +14106,17 @@ protected:
         }
         EXPECT_TRUE(boss->IsAlive());
         EXPECT_EQ(_instance->GetBossState(3), NOT_STARTED);
+        if (std::getenv("PLAYERBOTS_NATIVE_NEXUS_CORPSE_TEST"))
+        {
+            ASSERT_TRUE(survey);
+            ASSERT_FALSE(_player->GetGroup());
+            ASSERT_TRUE(_supportPlayers.empty());
+            _supportPlayers.push_back(_player);
+            _supportGroup = std::make_unique<NativeSupportFixtureGroup>(_supportPlayers);
+            _player->SetGroup(_supportGroup.get(), 0);
+            ASSERT_NO_FATAL_FAILURE(CheckNativeExteriorGhostGround(_player, boss, nullptr));
+            return;
+        }
         if (std::getenv("PLAYERBOTS_NATIVE_NEXUS_COLD_TEST"))
         {
             ASSERT_NO_FATAL_FAILURE(CheckNativeKeristrasza(*boss, difficulty));
@@ -16363,6 +16434,31 @@ protected:
         auto& ai = **actor;
         auto due = ai.GetSupportState().DueIntent();
         ASSERT_TRUE(due);
+        Player* remoteMember = nullptr;
+        if (mixedArea)
+        {
+            // Exchange one recipient from each area after assignment. The caster and human stay in place.
+            remoteMember = _supportPlayers[1] == ai.GetBot() ? _supportPlayers[2] : _supportPlayers[1];
+            auto moveMember = [&](Player* player, float x)
+            {
+                if (player->IsInGrid())
+                    player->RemoveFromGrid();
+                player->Relocate(x, 0.0f, 0.0f);
+                _map->InsertFixtureObject<Player>(*player);
+                player->UpdatePositionData();
+            };
+            moveMember(remoteMember, 41.0f);
+            moveMember(_supportPlayers.back(), 0.0f);
+            for (auto id : {64205u, 70940u})
+            {
+                SCOPED_TRACE(::testing::Message() << "human aura=" << id);
+                auto* area = _player->GetAura(id, _player->GetGUID());
+                ASSERT_TRUE(area);
+                area->UpdateTargetMap(_player);
+                ASSERT_TRUE(remoteMember->HasAura(id, _player->GetGUID()));
+                ASSERT_FALSE(_supportPlayers.back()->HasAura(id, _player->GetGUID()));
+            }
+        }
         if (lateHuman)
         {
             auto spare = std::find_if(_supportAis.begin(), _supportAis.end(),
@@ -16410,9 +16506,12 @@ protected:
         EXPECT_FALSE(ai.GetBot()->HasAura(64205));
         for (auto* recipient : _supportPlayers)
         {
-            auto* owner =
-                mixedArea && (recipient == _player || recipient == _supportPlayers.back()) ? _player : ai.GetBot();
+            auto* owner = mixedArea && (recipient == _player || recipient == remoteMember) ? _player : ai.GetBot();
             EXPECT_TRUE(recipient->HasAura(70940, owner->GetGUID()));
+            auto const& recipients = task->Recipients;
+            EXPECT_EQ(std::find(recipients.begin(), recipients.end(), recipient->GetGUID().GetRawValue()) !=
+                          recipients.end(),
+                      owner == ai.GetBot());
         }
         if (mixedArea)
             EXPECT_TRUE(_player->HasAura(64205, _player->GetGUID()));

@@ -118,6 +118,17 @@ class ForgeAttemptTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'different mage plan'):
             self.measure()
 
+    def test_delayed_mage_reserve_is_not_a_landing_or_a_third_damage_credit(self):
+        self.rows[0]['info'] += ',enemyHp=35928,mageExtraMs=3000,mageCredit=weakest-two,magePlan=' + ''.join(
+            f'{a}:42842:4235:7618:1618:9:3231/' for a in (3, 4, 5))
+        plan = self.measure()[0]['frostbolt_window']['forecast']
+        self.assertEqual(plan['damage_credit'], 'weakest-two')
+        self.assertEqual(plan['actors']['3']['early_reserve'], 2)
+        self.assertEqual(plan['actors']['3']['forecast_landings'], 6)
+        self.rows[0]['info'] = self.rows[0]['info'].replace('1618:9', '1618:2')
+        with self.assertRaisesRegex(ValueError, 'insufficient mage reserve'):
+            self.measure()
+
     def test_priest_cast_stages_and_first_effective_tank_heal(self):
         import struct
         from combat_packets import decode_packet

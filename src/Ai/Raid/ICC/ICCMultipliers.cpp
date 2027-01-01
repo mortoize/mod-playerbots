@@ -394,57 +394,16 @@ float IccAddsPutricideMultiplier::GetValue(Action* action)
     if (dynamic_cast<CastBlinkBackAction*>(action))
         return 0.0f;
 
-    if (PlayerbotAI::IsTank(bot))
+    // A tank with more stacks still needs its defensive and threat rotation
+    // until the boss changes victim. Only suppress a competing class taunt.
+    bool const direct = dynamic_cast<CastTauntAction*>(action) || dynamic_cast<CastDarkCommandAction*>(action) ||
+                        dynamic_cast<CastHandOfReckoningAction*>(action) || dynamic_cast<CastGrowlAction*>(action);
+    bool const defense = dynamic_cast<CastRighteousDefenseAction*>(action) != nullptr;
+    if ((direct || defense) && PlayerbotAI::IsTank(bot) && IccProtectCurrentTank(*bot, *boss))
     {
-        auto GetPlagueStacks = [&](Unit* unit) -> uint32
-        {
-            if (!unit)
-                return 0;
-            Aura* a = botAI->GetAura("mutated plague", unit, false, true);
-            return a ? a->GetStackAmount() : 0;
-        };
-
-        uint32 const myStacks = GetPlagueStacks(bot);
-
-        // Another tank has fewer stacks — they should be tanking instead of us.
-        // Block generic taunts (so we don't fight for aggro), keep movement, and
-        // cancel the rest of the rotation (IccPutricideMutatedPlagueAction owns
-        // the AttackStop/taunt handoff).
-        bool anotherTankHasFewer = false;
-        if (Group* group = bot->GetGroup())
-        {
-            for (GroupReference* itr = group->GetFirstMember(); itr; itr = itr->next())
-            {
-                Player* member = itr->GetSource();
-                if (!member || member == bot || !member->IsAlive() || !member->IsInWorld())
-                    continue;
-                if (!PlayerbotAI::IsTank(member))
-                    continue;
-
-                if (GetPlagueStacks(member) < myStacks)
-                {
-                    anotherTankHasFewer = true;
-                    break;
-                }
-            }
-        }
-
-        if (anotherTankHasFewer)
-        {
-            if (dynamic_cast<CastTauntAction*>(action) ||
-                dynamic_cast<CastDarkCommandAction*>(action) ||
-                dynamic_cast<CastHandOfReckoningAction*>(action) ||
-                dynamic_cast<CastGrowlAction*>(action))
-                return 0.0f;
-
-            if (dynamic_cast<MovementAction*>(action))
-                return 1.0f;
-
-            if (dynamic_cast<IccPutricideMutatedPlagueAction*>(action))
-                return 1.0f;
-
+        auto* target = action->GetTarget();
+        if (Pp::ConflictingTaunt(direct, target == boss, defense, target == boss->GetVictim()))
             return 0.0f;
-        }
     }
 
     if (hasGaseousBloat)

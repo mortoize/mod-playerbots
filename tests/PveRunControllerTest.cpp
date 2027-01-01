@@ -8,6 +8,7 @@
 #include <future>
 
 #include "DBCEnums.h"
+#include "IccTankHandoff.h"
 #include "InstanceScript.h"
 #include "PlayerbotAIConfig.h"
 #include "PveLfgCategory.h"
@@ -174,6 +175,37 @@ PveOwnedRunFrame OwnerForMapFrame(PveStagedRunFrame const& staged)
         frame.Members.push_back({member.Actor.Ticket.Actor, member.Role, member.Actor.AiControlEpoch,
                                  member.Actor.ControlAuthority, member.Actor.Subgroup});
     return frame;
+}
+
+TEST(PveRunControllerTest, IccTankSwapRequiresBothCurrentAssignmentsInTheSameRunningRaid)
+{
+    for (std::uint8_t mode = 0; mode < 4; ++mode)
+    {
+        auto owner = OwnerForMapFrame(RaidMapFrame(mode % 2 ? 25 : 10, mode));
+        auto next = owner.Members[0];
+        auto holder = owner.Members[1];
+        auto matches = [&]()
+        { return IccMatchesTankAssignments(owner, next, holder, owner.Group, owner.Instance, mode, 1000); };
+        EXPECT_FALSE(matches());
+        owner.State = PveRunState::Running;
+        ASSERT_TRUE(matches());
+        EXPECT_FALSE(IccMatchesTankAssignments(owner, next, next, owner.Group, owner.Instance, mode, 1000));
+        EXPECT_FALSE(IccMatchesTankAssignments(owner, next, holder, owner.Group, owner.Instance + 1, mode, 1000));
+        EXPECT_FALSE(IccMatchesTankAssignments(owner, next, holder, owner.Group + 1, owner.Instance, mode, 1000));
+        EXPECT_FALSE(IccMatchesTankAssignments(owner, next, holder, owner.Group, owner.Instance, mode, owner.LeaseDeadline));
+        ++holder.ControlEpoch;
+        EXPECT_FALSE(matches());
+        holder = owner.Members[1];
+        ++next.Actor.SessionEpoch;
+        EXPECT_FALSE(matches());
+        next = owner.Members.back();
+        EXPECT_FALSE(matches());
+        next.AssignedRole = Role::Tank;
+        EXPECT_FALSE(matches());
+        next = owner.Members[0];
+        holder.ControlAuthority = std::make_shared<std::atomic<bool>>(true);
+        EXPECT_FALSE(matches());
+    }
 }
 
 PveRunRecoveryFrame RecoveryForMapFrame(PveStagedRunFrame const& staged)

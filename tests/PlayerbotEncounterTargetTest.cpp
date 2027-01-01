@@ -11,6 +11,7 @@
 #include "AttackersValue.h"
 #include "EncounterTargetPolicy.h"
 #include "MovementGenerator.h"
+#include "NexMultipliers.h"
 #include "Pet.h"
 #include "PetAI.h"
 #include "PetsAction.h"
@@ -39,6 +40,12 @@ namespace
 class EncounterNativeTargetAccess : public Spell
 {
 public:
+    static bool CanReflect(Spell const& spell)
+    {
+        auto member = &EncounterNativeTargetAccess::m_canReflect;
+        return spell.*member;
+    }
+
     static void Add(Spell& spell, Unit* target)
     {
         auto add = &EncounterNativeTargetAccess::AddUnitTarget;
@@ -266,6 +273,62 @@ protected:
     std::unique_ptr<SpellInfo> _sourceInfo;
     SpellDurationEntry _sourceDuration{};
 };
+
+TEST_F(PlayerbotNativeCastGuardTest, OrmorokReflectionHoldsOnlyNativeReflectableAttacksOnTheShieldOwner)
+{
+    _sourceInfo = SpellInfoBuilder()
+                      .WithId(47981)
+                      .WithEffect(0, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_REFLECT_SPELLS)
+                      .WithEffectBasePoints(0, 99)
+                      .WithEffectDieSides(0, 1)
+                      .WithEffectImplicitTargets(0, TARGET_UNIT_CASTER)
+                      .WithProcCharges(4)
+                      .BuildUnique();
+    _sourceDuration.Duration[0] = _sourceDuration.Duration[2] = 10000;
+    _sourceInfo->DurationEntry = &_sourceDuration;
+    auto* info = const_cast<SpellInfo*>(sSpellMgr->GetSpellInfo(Ability));
+    info->DmgClass = SPELL_DAMAGE_CLASS_MAGIC;
+    info->AttributesCu = SPELL_ATTR0_CU_NEGATIVE_EFF0;
+    EXPECT_FALSE(OrmorokMultiplier::Reflects(*_add, _add, info));
+    auto* shield = _add->AddAura(_sourceInfo.get(), 1, _add);
+    ASSERT_TRUE(shield);
+    ASSERT_EQ(_add->GetTotalAuraModifier(SPELL_AURA_REFLECT_SPELLS), 100);
+    auto check = [&](bool expected)
+    {
+        Spell spell(_bot, info, TRIGGERED_NONE);
+        EXPECT_EQ(EncounterNativeTargetAccess::CanReflect(spell), expected);
+        EXPECT_EQ(OrmorokMultiplier::Reflects(*_add, _add, info), expected);
+        EXPECT_FALSE(OrmorokMultiplier::Reflects(*_add, _bot, info));
+        EXPECT_FALSE(OrmorokMultiplier::Reflects(*_add, _lichKing, info));
+    };
+    check(true);
+    auto channel = SpellInfoBuilder()
+                       .WithId(930008)
+                       .WithAttributesEx(SPELL_ATTR1_IS_CHANNELED)
+                       .WithEffect(0, SPELL_EFFECT_APPLY_AURA, SPELL_AURA_PERIODIC_TRIGGER_SPELL)
+                       .WithEffectTriggerSpell(0, Ability)
+                       .BuildUnique();
+    EXPECT_TRUE(OrmorokMultiplier::Reflects(*_add, _add, channel.get()));
+    info->AttributesEx = SPELL_ATTR1_NO_REFLECTION;
+    check(false);
+    EXPECT_FALSE(OrmorokMultiplier::Reflects(*_add, _add, channel.get()));
+    info->AttributesEx = 0;
+    for (auto flag : {SPELL_ATTR0_IS_ABILITY, SPELL_ATTR0_NO_IMMUNITIES, SPELL_ATTR0_PASSIVE})
+    {
+        info->Attributes = flag;
+        check(false);
+    }
+    info->Attributes = 0;
+    info->DmgClass = SPELL_DAMAGE_CLASS_MELEE;
+    check(false);
+    info->DmgClass = SPELL_DAMAGE_CLASS_MAGIC;
+    info->AttributesCu = 0;
+    check(false);
+    info->Effects[0].Effect = SPELL_EFFECT_DISPEL;
+    check(true);
+    shield->Remove();
+    EXPECT_FALSE(OrmorokMultiplier::Reflects(*_add, _add, info));
+}
 
 TEST_F(PlayerbotNativeCastGuardTest, TheRegisteredGuardRetainsAnOrdinaryNativeCast)
 {

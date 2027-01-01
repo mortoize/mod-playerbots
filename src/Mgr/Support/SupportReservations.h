@@ -48,6 +48,8 @@ public:
     SupportDecision CheckUsage(ResourceKey const& resource, TimeWindow usage, ExecutionIntent const& intent,
                                BotIdentity const& actor, std::uint64_t controlEpoch, Milliseconds now) const;
 
+    bool RefreshGuardianRecipients(TaskToken const& token, std::vector<std::uint64_t> recipients, Milliseconds now);
+
     bool RecordPreparation(TaskToken const& token, std::uint64_t incarnation, Milliseconds now);
 
     SupportDecision CheckPreparation(TaskToken const& token, std::uint64_t incarnation, BotIdentity const& actor,

@@ -60,15 +60,26 @@ def mage_forecast(plan, mages, targets):
     if 'magePlan' not in plan and 'enemyHp' not in plan:
         return None
     require('magePlan' in plan and int(plan.get('enemyHp', 0)) > 0, 'partial mage plan')
+    extra = int(plan.get('mageExtraMs', 0))
+    mode = plan.get('mageCredit')
+    require((mode is None and 'mageExtraMs' not in plan) or
+            (mode == 'weakest-two' and 0 < extra <= 120000), 'invalid mage allowance')
     actors = {}
     for value in plan['magePlan'].rstrip('/').split('/'):
         actor, spell, minimum, first, interval, casts, mana = map(int, value.split(':'))
         require(actor in mages and str(actor) not in actors and spell == 42842 and
                 min(minimum, first, interval, mana) > 0 and casts >= targets, 'different mage plan')
+        early = (extra + interval - 1) // interval
+        require(casts >= targets + early and first > extra, 'insufficient mage reserve')
         actors[str(actor)] = dict(minimum_across_pack=minimum, first_ms=first, interval_ms=interval,
-                                  forecast_landings=casts - targets, reserved_casts=casts, planned_mana=mana)
+                                  forecast_landings=casts - targets - early, reserved_casts=casts, planned_mana=mana)
+        if mode:
+            actors[str(actor)]['early_reserve'] = early
     require(len(actors) == len(mages), 'missing mage plan')
-    return dict(enemy_health=int(plan['enemyHp']), actors=actors)
+    result = dict(enemy_health=int(plan['enemyHp']), actors=actors)
+    if mode:
+        result.update(damage_credit=mode, extra_startup_ms=extra)
+    return result
 
 
 def frostbolt_window(plan, packets, roles, enemies, deaths, hit_ms):

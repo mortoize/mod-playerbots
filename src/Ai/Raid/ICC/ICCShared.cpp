@@ -25,6 +25,9 @@
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
 #include "Playerbots.h"
+#include "PveReadinessRuntime.h"
+#include "PveRunActionGuard.h"
+#include "PveRunMapStore.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
 #include "SpellHistory.h"
@@ -110,7 +113,7 @@ bool AssignedTankPair(Player& next, Player& current)
         if (assigned)
             ++tanks;
     }
-    return tanks == 2;
+    return tanks == 2 && IccTankControlMatches(next, current);
 }
 
 unsigned HandoffStacks(Player& player, Unit& boss)
@@ -122,6 +125,48 @@ unsigned HandoffStacks(Player& player, Unit& boss)
     return aura ? aura->GetStackAmount() : 0;
 }
 }  // namespace
+
+bool IccMatchesTankAssignments(PlayerbotPve::PveOwnedRunFrame const& owner,
+                               PlayerbotPve::PveOwnedRunMember const& candidate,
+                               PlayerbotPve::PveOwnedRunMember const& holder, std::uint64_t group,
+                               std::uint32_t instance, std::uint8_t difficulty, std::uint64_t now)
+{
+    using namespace PlayerbotPve;
+    return owner.ProfileId == 631 && owner.Instance == instance && owner.Group == group &&
+           owner.Difficulty == difficulty && owner.State == PveRunState::Running && owner.IsCurrent(now) &&
+           candidate.Actor.Guid != holder.Actor.Guid && candidate.AssignedRole == Role::Tank &&
+           holder.AssignedRole == Role::Tank &&
+           std::find(owner.Members.begin(), owner.Members.end(), candidate) != owner.Members.end() &&
+           std::find(owner.Members.begin(), owner.Members.end(), holder) != owner.Members.end();
+}
+
+bool IccTankControlMatches(Player& candidate, Player& holder)
+{
+    using namespace PlayerbotPve;
+    auto* next = sPlayerbotsMgr.GetLifecycleAI(&candidate);
+    auto* current = sPlayerbotsMgr.GetLifecycleAI(&holder);
+    auto* group = candidate.GetGroup();
+    if (!next || !current || !group || group != holder.GetGroup() || !candidate.FindMap() ||
+        holder.FindMap() != candidate.FindMap() || candidate.GetMapId() != 631)
+        return false;
+    if (!HasPveAutomaticRunHold(*next) && !HasPveAutomaticRunHold(*current))
+        return true;
+    if (!IsPveRunWaiting(*next) || !IsPveRunWaiting(*current))
+        return false;
+
+    // A claim can survive a control change. Require the exact two assignments in one current run.
+    auto tank = [](Player& player, PlayerbotAI& ai)
+    {
+        auto& state = ai.GetSupportState();
+        return PveOwnedRunMember{CapturePveActor(&player, &ai), Role::Tank, state.ControlEpoch(),
+                                 state.CaptureControlAuthority(), player.GetSubGroup()};
+    };
+    auto actor = tank(candidate, *next);
+    auto id = group->GetGUID().GetRawValue();
+    auto owner = PveRunOwnershipStore::Instance().Read(id, actor.Actor, MonotonicNow());
+    return owner && IccMatchesTankAssignments(*owner, actor, tank(holder, *current), id, candidate.GetInstanceId(),
+                                               candidate.GetMap()->GetDifficulty(), MonotonicNow());
+}
 
 bool IccProtectCurrentTank(Player& bot, Unit& boss)
 {

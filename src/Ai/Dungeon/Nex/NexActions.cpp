@@ -19,6 +19,7 @@
 #include "NativeMapParty.h"
 #include "NexCommander.h"
 #include "NexKeristrasza.h"
+#include "NexMultipliers.h"
 #include "NexRift.h"
 #include "NexTelestra.h"
 #include "NexTriggers.h"
@@ -409,6 +410,25 @@ bool ChaoticRiftTargetAction::Execute(Event)
 {
     auto* selected = GetTarget();
     return selected && AI_VALUE(Unit*, "current target") != selected && Attack(selected);
+}
+
+Unit* OrmorokMultiplier::ReflectionSource() const
+{
+    // Paired Nexus/nexus.h and boss_ormorok.cpp. The same spawn casts 47981 in both modes.
+    constexpr uint32 OrmorokEvent = 2;
+    constexpr NativeEncounterThreatSource source{576, 26794, "instance_nexus", NativeThreatSourceKind::Spawn, 126663};
+    if (!bot || !bot->IsInWorld() || bot->GetMapId() != source.Map)
+        return nullptr;
+
+    auto* instance = bot->GetInstanceScript();
+    if (!instance || instance->GetBossState(OrmorokEvent) != IN_PROGRESS)
+        return nullptr;
+
+    auto* boss = FindNativeEncounterSource(bot, source);
+    if (!boss || !boss->HasReflectSpellsAura() || !bot->IsInCombatWith(boss) || !AutomaticNexusActor(*botAI))
+        return nullptr;
+
+    return boss;
 }
 
 bool DodgeSpikesAction::isUseful()

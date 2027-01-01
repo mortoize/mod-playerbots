@@ -745,6 +745,25 @@ inline bool PveUkAdjacentStaging(std::uint32_t caller, std::uint32_t neighbour, 
     return normal && caller == 125953 && (neighbour == 125950 || neighbour == 1971382) && anchorDistance >= 0 &&
            anchorDistance <= 1.25f;
 }
+// The grid can report the handler before its drake. Only the motion buffer of an idle
+// neighbour is provisional. The caller must subsequently prove the reciprocal pair.
+struct PveUkStagingClearance
+{
+    bool RequiresDrake = false;
+
+    template <class Idle>
+    bool Allows(std::uint32_t caller, std::uint32_t neighbour, bool normal, float anchorDistance, Idle idle)
+    {
+        if ((caller != 125953 && caller != 1971381) ||
+            !PveUkAdjacentStaging(125953, neighbour, normal, anchorDistance) || !idle())
+            return false;
+        RequiresDrake |= caller == 1971381;
+        return true;
+    }
+
+    bool Confirmed(std::uint32_t resolved) const { return !RequiresDrake || resolved == 125953; }
+};
+
 std::optional<std::array<float, 3>> ObserveUkSpreadFloor(Player& member, std::array<float, 3> point);
 bool IsPveUnriddenUkDrake(Creature const& source);
 bool IsPveUkDrakeDamageSource(Creature const& source, std::uint32_t phase);

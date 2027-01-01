@@ -15,6 +15,7 @@
 #include "IccLichKingPolicy.h"
 #include "IccPutricideNativePolicy.h"
 #include "IccTankHandoff.h"
+#include "InstanceScript.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
 #include "PlayerbotAIConfig.h"
@@ -217,7 +218,14 @@ bool IccPutricideGasCloudTrigger::IsActive()
 
 bool IccPutricideMutatedPlagueTrigger::IsActive()
 {
-    return AI_VALUE2(Unit*, "find target", "professor putricide") != nullptr;
+    if (bot->GetMapId() != 631 || !PlayerbotAI::IsTank(bot) || bot->GetVehicle())
+        return false;
+    auto* instance = bot->GetInstanceScript();
+    auto* boss = instance && instance->GetBossState(6) == IN_PROGRESS ? instance->GetCreature(6) : nullptr;
+    auto* victim = boss ? boss->GetVictim() : nullptr;
+    return victim && victim != bot && victim->IsPlayer() &&
+           victim->HasAura(sSpellMgr->GetSpellIdForDifficulty(IccPutricideNativePolicy::MutatedPlague, boss),
+                           boss->GetGUID());
 }
 
 bool IccPutricideMalleableGooTrigger::IsActive()

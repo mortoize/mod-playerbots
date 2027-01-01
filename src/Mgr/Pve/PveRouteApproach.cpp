@@ -2783,6 +2783,8 @@ std::optional<PveUkDrakeContact> ObserveDrakeContact(Map& map, PveStagedRunFrame
             result.TankPath = std::move(path);
     }
 
+    PveUkStagingClearance staging;
+    float const anchorDistance = tank.GetExactDist(355.6f, 133.0f, 30.745f);
     std::array<PveUkDrakePresence, PveUkDrakeSources.size()> scene{};
     for (std::size_t i = 0; i < scene.size(); ++i)
     {
@@ -2827,12 +2829,11 @@ std::optional<PveUkDrakeContact> ObserveDrakeContact(Map& map, PveStagedRunFrame
             if (!std::isfinite(aggro) || !std::isfinite(distance) || !std::isfinite(margin) || aggro < 0 ||
                 distance < 0 || margin <= 0)
                 return std::nullopt;
-            bool const staged = PveUkAdjacentStaging(caller->GetSpawnId(), unit->GetSpawnId(),
-                                                     frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL,
-                                                     tank.GetExactDist(355.6f, 133.f, 30.745f));
             // The helper scan and every actually rejected corridor below
             // still use their original full envelope.
-            if (player->GetExactDist(unit) <= margin && !(staged && IsPveUkIdleHallSource(*player, *unit)))
+            if (player->GetExactDist(unit) <= margin &&
+                !staging.Allows(caller->GetSpawnId(), unit->GetSpawnId(), frame.Difficulty == DUNGEON_DIFFICULTY_NORMAL,
+                                anchorDistance, [&] { return IsPveUkIdleHallSource(*player, *unit); }))
                 actor.Direct = true;
             if (player->GetGUID().GetRawValue() == stop.Actor)
                 actor.Direct |= DistanceToPath(position, rejected) <= margin;
@@ -2860,6 +2861,8 @@ std::optional<PveUkDrakeContact> ObserveDrakeContact(Map& map, PveStagedRunFrame
             result.Source = {caller->GetEntry(), caller->GetSpawnId()};
         }
     }
+    if (!staging.Confirmed(result.Source.Spawn))
+        return std::nullopt;
     if (moving && moving->Move.Actor == result.Tank)
     {
         result.Spread = ObserveDrakeTankStage(map, frame, capture, party, tank, *caller, result, scene, moving);

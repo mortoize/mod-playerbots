@@ -9,21 +9,27 @@
 #include <limits>
 #include <tuple>
 
+#include "EncounterTank.h"
 #include "GenericSpellActions.h"
 #include "ICCActions.h"
 #include "ICCScripts.h"
 #include "ICCTriggers.h"
 #include "IccPutricideNativePolicy.h"
+#include "IccTankHandoff.h"
 #include "InstanceScript.h"
 #include "Multiplier.h"
+#include "NativeMapParty.h"
 #include "NearestNpcsValue.h"
 #include "ObjectAccessor.h"
 #include "PlayerbotAdminMgr.h"
 #include "PlayerbotMgr.h"
 #include "Playerbots.h"
+#include "PveRunActionGuard.h"
 #include "RtiValue.h"
+#include "Spell.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
+#include "SpellHistory.h"
 #include "SpellMgr.h"
 #include "Vehicle.h"
 #include "WorldSession.h"
@@ -114,57 +120,84 @@ bool PpClearOfHazards(Player& bot, Pp::Point to)
 // Professor Putricide
 bool IccPutricideMutatedPlagueAction::Execute(Event /*event*/)
 {
-    Unit* boss = AI_VALUE2(Unit*, "find target", "professor putricide");
-    if (!boss)
+    auto* instance = bot->GetInstanceScript();
+    Unit* boss = instance ? instance->GetCreature(6) : nullptr;
+    if (!OnPutricide(*bot, boss) || !bot->GetGroup()->isRaidGroup() || !EncounterHelpers::IsFreeEncounterTank(bot) ||
+        !boss->IsInCombatWith(bot) || boss->HasAuraType(SPELL_AURA_MOD_TAUNT))
         return false;
 
-    if (!PlayerbotAI::IsTank(bot))
+    auto* victim = boss->GetVictim() ? boss->GetVictim()->ToPlayer() : nullptr;
+    if (!victim || victim == bot || victim->GetGroup() != bot->GetGroup() ||
+        !EncounterHelpers::IsFreeEncounterTank(victim))
         return false;
 
-    if (bot->GetMotionMaster()->GetCurrentMovementGeneratorType() == FOLLOW_MOTION_TYPE)
+    auto const plague = PpSpell(Pp::MutatedPlague, boss);
+    auto stacks = [&](Player* player) -> unsigned
     {
-        bot->AttackStop();
-        bot->CastStop();
-        if (bot->GetTarget())
-            bot->SetTarget(ObjectGuid::Empty);
-        return false;
-    }
-
-    auto GetPlagueStacks = [&](Unit* unit) -> uint32
-    {
-        if (!unit)
-            return 0;
-
-        Aura* a = botAI->GetAura("mutated plague", unit, false, true);
-        return a ? a->GetStackAmount() : 0;
+        auto* aura = player->GetAura(plague, boss->GetGUID());
+        return aura ? aura->GetStackAmount() : 0;
     };
+    unsigned const current = stacks(victim);
+    if (!current || stacks(bot) >= current)
+        return false;
 
-    uint32 const myStacks = GetPlagueStacks(bot);
+    auto roster = EncounterHelpers::CurrentNativeTankSource(bot);
+    if (!roster || roster->Main.IsEmpty() || roster->Members.size() > 25)
+        return false;
 
-    bool shouldTaunt = false;
-    if (Group* group = bot->GetGroup())
+    // A human, commanded tank or pending taunt takes precedence. Do not spend
+    // someone else's cooldown or stop the holder's rotation before a swap.
+    bool const owned = PlayerbotPve::HasPveAutomaticRunHold(*botAI);
+    auto available = [owned](Player* member)
     {
-        for (GroupReference* itr = group->GetFirstMember(); itr; itr = itr->next())
-        {
-            Player* member = itr->GetSource();
-            if (!member || member == bot || !member->IsAlive() || !member->IsInWorld())
-                continue;
-
-            if (!PlayerbotAI::IsTank(member))
-                continue;
-
-            if (myStacks < GetPlagueStacks(member))
-            {
-                shouldTaunt = true;
-                break;
-            }
-        }
+        auto* ai = sPlayerbotsMgr.GetLifecycleAI(member);
+        if (!ai || !EncounterHelpers::IsFreeEncounterTank(member) || member->GetSession()->IsLoggingOut())
+            return false;
+        bool const claimed = PlayerbotPve::HasPveAutomaticRunHold(*ai);
+        return Pp::SameTankControl(owned, claimed, claimed && PlayerbotPve::IsPveRunWaiting(*ai));
+    };
+    Pp::Tank holder{victim->GetGUID().GetRawValue(), current, false};
+    for (auto const& row : roster->Members)
+    {
+        auto* member = row.Actor;
+        if (!member->IsAlive())
+            continue;
+        if (member == victim)
+            holder.Available = available(member);
+        auto* cast = member->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        if (!cast || cast->GetCaster() != member || !cast->GetSpellInfo() || cast->getState() == SPELL_STATE_FINISHED)
+            continue;
+        auto const* info = cast->GetSpellInfo();
+        auto const target = cast->m_targets.GetUnitTargetGUID();
+        if (Pp::ConflictingTaunt(info->HasEffect(SPELL_EFFECT_ATTACK_ME), target == boss->GetGUID(),
+                                  info->Id == 31789, target == victim->GetGUID()))
+            return false;
     }
 
-    if (shouldTaunt && boss->GetVictim() != bot)
-        IccCastClassTaunt(bot, botAI, boss);
+    Pp::Tank chosen;
+    for (auto const& row : roster->Members)
+    {
+        auto* member = row.Actor;
+        if (member == victim || !available(member) || !IccTankControlMatches(*member, *victim) ||
+            !boss->IsInCombatWith(member) || member->IsCrowdControlled() ||
+            member->IsNonMeleeSpellCast(false) || member->HealthBelowPct(70) || member->GetExactDist(victim) > 6.0f ||
+            !member->IsWithinMeleeRange(boss) || !member->IsWithinLOSInMap(boss))
+            continue;
+        auto id = EncounterHelpers::EncounterTauntSpell(*member);
+        auto const* info = id ? sSpellMgr->GetSpellInfo(id) : nullptr;
+        bool ready = info && member->HasActiveSpell(id) && member->GetSpellHistory()->IsReady(info) &&
+                     !member->GetSpellHistory()->HasGlobalCooldown(info) &&
+                     info->CheckShapeshift(member->GetShapeshiftForm()) == SPELL_CAST_OK &&
+                     !boss->IsImmunedToSpell(info, member) &&
+                     PlayerbotPve::AllowPveRunWaitingSpell(*sPlayerbotsMgr.GetLifecycleAI(member), id, boss);
+        Pp::Tank candidate{member->GetGUID().GetRawValue(), stacks(member), ready};
+        if (Pp::PreferSuccessor(holder, candidate, chosen))
+            chosen = candidate;
+    }
 
-    return false;
+    return chosen.Guid == bot->GetGUID().GetRawValue() && boss->GetVictim() == victim &&
+           IccTankControlMatches(*bot, *victim) &&
+           IccCastClassTaunt(bot, botAI, boss);
 }
 
 bool IccPutricideGrowingOozePuddleAction::Execute(Event /*event*/)

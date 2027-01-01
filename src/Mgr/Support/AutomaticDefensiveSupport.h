@@ -24,6 +24,9 @@ bool ReceivesDivineGuardian(Player& player, GroupRosterSnapshot const& roster);
 bool NeedsDivineGuardian(Player& caster, std::span<std::uint64_t const> recipients, GroupRosterSnapshot const& roster,
                          Milliseconds remaining);
 
+bool RefreshDivineGuardian(Player& caster, SupportTask const& task, GroupRosterSnapshot const& roster,
+                           SupportReservations& ledger, Milliseconds now);
+
 class EncounterSupportAssignments
 {
 public:

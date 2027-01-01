@@ -17,7 +17,9 @@
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
+#include "PlayerbotAIConfig.h"
 #include "PlayerbotMgr.h"
+#include "PveContent.h"
 #include "RandomPlayerbotMgr.h"
 #include "ScopedQueueTelemetry.h"
 #include "WorldSession.h"
@@ -125,6 +127,15 @@ void UpdateWorldActivity()
 
 void PrintActivityStats()
 {
+    constexpr auto profiles = CountActivityProfiles(PveContentProfiles);
+    LOG_INFO("playerbots",
+             "PvE scheduling: configured={} groupSupport={} pairedCore={} poolPercent={} maxDungeons={} maxRaids={} "
+             "dungeonProfiles={} readyNormal={} readyHeroic={} raidProfiles={} ready10={} ready25={} "
+             "ready10H={} ready25H={}",
+             sPlayerbotAIConfig.AutonomousPveEnabled, sPlayerbotAIConfig.GroupSupportEnabled, IsPveContentCoreCurrent(),
+             sPlayerbotAIConfig.AutonomousPvePoolPercent, sPlayerbotAIConfig.AutonomousPveMaxDungeons,
+             sPlayerbotAIConfig.AutonomousPveMaxRaids, profiles.Dungeons, profiles.Normal, profiles.Heroic, profiles.Raids,
+             profiles.Ten, profiles.TwentyFive, profiles.TenHeroic, profiles.TwentyFiveHeroic);
     auto const dropped = ReadScopedQueueDrops();
     LOG_INFO("playerbots", "PvE queues: scopedDrops={} emergencyDrops={} scope=serverLifetime", dropped.Scoped,
              dropped.Emergency);

@@ -651,7 +651,7 @@ SupportDecision SupportExecutionPolicy::CheckNativeContext(PlayerbotAI& ai, Exec
                 return SupportDecision::Reject(SupportReason::StaleContext);
 
             if (!KnownSupportSpell(*bot, task->Family) ||
-                !NeedsDivineGuardian(*bot, task->Recipients, *roster, task->CoverageWindow.Begin - now))
+                !RefreshDivineGuardian(*bot, *task, *roster, *reservations, now))
                 return SupportDecision::Reject(SupportReason::NativeUnavailable);
         }
         if (intent.Origin == ExecutionOrigin::AssignedTask && task->OpenerEnemyGuid && !task->CastIncarnation)
