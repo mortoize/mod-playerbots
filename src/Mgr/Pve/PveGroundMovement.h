@@ -16,6 +16,7 @@ class PlayerbotAI;
 
 namespace PlayerbotPve
 {
+struct PveGroundPathObservation;
 struct PveCorpseEntrance;
 struct PveRaidStepGrant;
 
@@ -74,12 +75,16 @@ struct PveGroundMovementTask
     PveGroundMovementStatus Status = PveGroundMovementStatus::Pending;
 };
 
+// Only confirms an existing, owned UK regroup spline. Never starts or extends a task.
+bool FollowsPveRegroupPath(Player& player, PveGroundMovementTask const& task, PveGroundPathObservation const& plan);
+
 // Owner-map execution only, following a fresh complete native ground path. This low-level executor
 // does not issue a task, bypass the AI action policy, prove safe muster, authorize a pull or clear.
 // Native Unit owns the spline; caller owns/revokes the shared task. Completion means
 // native spline arrival AND native position, never a successful dispatch or forced relocation.
 bool StartPveGroundMovement(PlayerbotAI& ai, std::array<float, 3> const& destination,
-                            std::shared_ptr<PveGroundMovementTask> const& task);
+                            std::shared_ptr<PveGroundMovementTask> const& task,
+                            PveGroundPathObservation const* expected = nullptr);
 // Separate issuer-granted corpse-entry subtask. Consume an issued owner-map serial once and
 // invoke the original CMSG_AREATRIGGER handler only while physically inside the current portal.
 // True means dispatch only. The core owns admission/resurrection/worldport and their completion.

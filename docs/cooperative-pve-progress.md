@@ -1,6 +1,16 @@
 # Playerbots — aktuális fejlesztési riport
 
-Frissítve 2027-01-01 11:18 UTC
+Frissítve 2027-01-01 11:38 UTC
+
+## Belépés, mozgás és tartalék gyógyító
+
+Normál Azjol-Nerubban, a The Culling of Stratholme normál változatában és heroic Utgarde Keepben öt friss botminta alapján egy tank, egy gyógyító és három sebző jelent meg a naplóban. A teszt a modul saját statisztikai kiírását hívta meg. Az időzítőt külön kell igazolni. Az utgarde-i nyitó páros életerejét és a varázslatok erőforrásigényét már a modul saját megfigyelője méri a tesztben is. A belépés továbbra is előkészített engedélyt kapott.
+
+A visszazárás során a mozgó botot már a jóváhagyott útján ellenőrizzük. A natív próbán 30 mozgás közbeni ellenőrzés után a mágus célba ért. Idegen mozgásra ez az engedély nem vonatkozik.
+
+Az Onyxia előtti őrnél a kiosztás már a némítást és a célpont segíthetőségét is ellenőrzi. Az eredeti újratöltési ellenőrzés megmaradt. Az első 10 fős futásban nem kellett gyógyítani. Az ismétlésben a második pap 10 fős módban 1905, 25 fősben 2174 életpontot gyógyított egyetlen Flash Heallel. A teszt állította be az első pap akadályoztatását.
+
+26 jegyzőkönyvben 1888 különböző C++-teszt 1915 futása és 53 Python-teszt sikerült.
 
 ## Ötbotos csapatválasztás és vegyes jelentkezés
 

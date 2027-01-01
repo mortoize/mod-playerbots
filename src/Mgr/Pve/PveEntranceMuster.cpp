@@ -632,7 +632,7 @@ void UpdatePveEntranceMuster(Map& map)
             {
                 auto const& task = regroupMove->second;
                 if (task->Movement->Source.Deadline > MonotonicNow() &&
-                    CanContinuePveForgeRegroup(map, frame, *task->Regroup))
+                    CanContinuePveForgeRegroup(map, frame, *task->Regroup, *task->Movement))
                     retained.insert(regroupMove->first);
                 continue;
             }
@@ -1304,7 +1304,8 @@ bool ExecuteMuster(PlayerbotAI& ai, bool route, bool opening = false)
                       task->Movement->Source.Actor.Guid, task->ForgeTarget, task->PullSpell, task->ReversePatrol);
         return cast;
     }
-    bool started = StartPveGroundMovement(ai, task->Destination, task->Movement);
+    bool started = StartPveGroundMovement(ai, task->Destination, task->Movement,
+                                          task->Regroup ? &task->Regroup->Path : nullptr);
     if (started && route)
         LOG_DEBUG("playerbots", "PvE {} actor={} goal={} task={} map={} instance={}",
                   opening ? "opening contact" : "route approach", task->Movement->Source.Actor.Guid, task->RouteGoal,

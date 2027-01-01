@@ -32,6 +32,7 @@
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotMgr.h"
 #include "PveCombatStrategyConstraints.h"
+#include "PveGroundMovement.h"
 #include "PveMusterClearance.h"
 #include "PveNexusSpheres.h"
 #include "PveNpcCombatInput.h"
@@ -154,6 +155,7 @@ struct Clearance
     PveOwnedRunFrame const* ReturningParty = nullptr;
     bool DrakeStaging = false;
     Creature* IncomingKeeper = nullptr;
+    bool FollowingRegroup = false;
     std::size_t Visited = 0;
     bool Blocked = false;
     bool Unknown = false;
@@ -243,8 +245,9 @@ struct Clearance
                          !ForgeWalkClear(*creature, Path, margin))
                     Stop("native-aggro-clearance", object);
                 else if (Regroup && ForgeMotion && distance <= margin && creature->GetEntry() == 24078 &&
-                         Observer.IsStopped() && Observer.m_Controlled.empty() &&
-                         Observer.GetExactDist(Path.Start[0], Path.Start[1], Path.Start[2]) <= 0.01f &&
+                         Observer.m_Controlled.empty() &&
+                         (FollowingRegroup || (Observer.IsStopped() &&
+                          Observer.GetExactDist(Path.Start[0], Path.Start[1], Path.Start[2]) <= 0.01f)) &&
                          ForgeMotionClear(Observer, *creature, Path, margin) &&
                          PveForgeOutwardRegroup(
                              {creature->GetPositionX(), creature->GetPositionY(), creature->GetPositionZ()}, aggro,
@@ -328,7 +331,7 @@ bool Clear(Player& player, PveGroundPathObservation const& path, std::uint64_t g
            PveRouteApproachDiagnostic* diagnostic, std::span<std::uint64_t const> intendedGuards = {},
            bool forgeMotion = false, bool regroup = false, bool forgeExit = false, std::uint64_t frozenBoss = 0,
            PveOwnedRunFrame const* returningParty = nullptr, bool drakeStaging = false,
-           Creature* incomingKeeper = nullptr)
+           Creature* incomingKeeper = nullptr, PveGroundMovementTask const* regroupMotion = nullptr)
 {
     auto fail = [&](std::string_view reason, std::uint64_t blocker = 0)
     {
@@ -362,6 +365,16 @@ bool Clear(Player& player, PveGroundPathObservation const& path, std::uint64_t g
     }
     Clearance clearance{player,  path,      group,      intendedGuards, forgeMotion,
                         regroup, forgeExit, frozenBoss, returningParty, drakeStaging, incomingKeeper};
+    if (regroupMotion)
+    {
+        // Keep checking the entire original path, including the tight start. Reapplying
+        // the stationary launch predicate here revokes a legitimate escape on the next tick.
+        std::array here{player.GetPositionX(), player.GetPositionY(), player.GetPositionZ()};
+        if (!regroup || !forgeMotion || !FollowsPveRegroupPath(player, *regroupMotion, path) ||
+            !(DistanceToPath(here, path) <= 0.25))
+            return fail("regroup-spline");
+        clearance.FollowingRegroup = true;
+    }
     Cell::VisitObjects(path.Start[0], path.Start[1], map, clearance, 80.0f);
     if (clearance.Blocked || clearance.Unknown)
         return fail(clearance.Reason, clearance.Blocker);
@@ -4157,7 +4170,8 @@ std::optional<PveOnyxiaWarderContact> ObservePveOnyxiaWarderContact(Map& map, Pv
     return result;
 }
 
-bool CanContinuePveForgeRegroup(Map& map, PveStagedRunFrame const& frame, PveEntranceMusterMember const& move)
+bool CanContinuePveForgeRegroup(Map& map, PveStagedRunFrame const& frame, PveEntranceMusterMember const& move,
+                                PveGroundMovementTask const& movement)
 {
     auto now = MonotonicNow();
     if (!sPlayerbotAIConfig.AutonomousPveEnabled || !frame.IsCurrent(now) || frame.ProfileId != 574 ||
@@ -4197,7 +4211,7 @@ bool CanContinuePveForgeRegroup(Map& map, PveStagedRunFrame const& frame, PveEnt
         return PveUkFirstDrakeRegroupPoint(move.Path.Destination) &&
                std::all_of(move.Path.Points.begin(), move.Path.Points.end(), PveUkFirstDrakeRegroupPoint) &&
                FirstDrakePairDown(map, *actor) && ClearDrakeStaging(*actor, move.Path, frame.Group);
-    return Clear(*actor, move.Path, frame.Group, nullptr, {}, true, true);
+    return Clear(*actor, move.Path, frame.Group, nullptr, {}, true, true, false, 0, nullptr, false, nullptr, &movement);
 }
 
 std::optional<PveEntranceMusterObservation> ObservePveRouteApproach(

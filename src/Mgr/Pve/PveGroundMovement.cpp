@@ -250,8 +250,40 @@ bool IsPveGroundMovementSourceCurrent(PlayerbotAI& ai, PveGroundMovementSource c
     return player && Current(*player, source);
 }
 
+namespace
+{
+bool SameGroundCorridor(PveGroundPathObservation const& left, PveGroundPathObservation const& right)
+{
+    // Independent observations have different timestamps, but no point may change.
+    return left.Actor == right.Actor && left.Map == right.Map && left.Instance == right.Instance &&
+           left.Phase == right.Phase && left.Start == right.Start && left.Destination == right.Destination &&
+           left.Length == right.Length && left.Points == right.Points;
+}
+}  // namespace
+
+bool FollowsPveRegroupPath(Player& player, PveGroundMovementTask const& task, PveGroundPathObservation const& plan)
+{
+    auto* map = player.FindMap();
+    if (!map || map->GetId() != 574 || map->GetDifficulty() != DUNGEON_DIFFICULTY_NORMAL ||
+        task.Source.Purpose != PveGroundMovementPurpose::LivingRun || task.Status != PveGroundMovementStatus::Moving ||
+        plan.Length <= 1 || plan.Length > 6 || !Current(player, task.Source))
+        return false;
+    auto board = Movements().Find(*map);
+    if (!board || board->Incarnation != task.Source.MapIncarnation)
+        return false;
+    auto it = board->Actors.find(task.Source.Actor.Guid);
+    if (it == board->Actors.end())
+        return false;
+    auto const& active = it->second;
+    return active.Task.get() == &task && active.Source == task.Source && active.Elapsed < active.Budget &&
+           active.Owns(player) && !player.movespline->Finalized() && player.GetSpeed(MOVE_RUN) == active.Speed &&
+           player.GetMotionMaster()->GetCurrentMovementGeneratorType() == IDLE_MOTION_TYPE &&
+           SameGroundCorridor(active.Path, plan);
+}
+
 bool StartPveGroundMovement(PlayerbotAI& ai, std::array<float, 3> const& destination,
-                            std::shared_ptr<PveGroundMovementTask> const& task)
+                            std::shared_ptr<PveGroundMovementTask> const& task,
+                            PveGroundPathObservation const* expected)
 {
     auto* player = ai.GetBot();
     auto now = MonotonicNow();
@@ -273,7 +305,8 @@ bool StartPveGroundMovement(PlayerbotAI& ai, std::array<float, 3> const& destina
                 : task->Source.Purpose == PveGroundMovementPurpose::CorpseReturn
                     ? ObservePveCorpseGroundPath(*player, destination)
                     : ObservePveGroundPath(*player, destination);
-    if (!path || path->Length < 1.0f || !Current(*player, task->Source))
+    if (!path || path->Length < 1.0f || (expected && !SameGroundCorridor(*path, *expected)) ||
+        !Current(*player, task->Source))
         return false;
     ::Movement::PointsArray points;
     for (auto const& point : path->Points)

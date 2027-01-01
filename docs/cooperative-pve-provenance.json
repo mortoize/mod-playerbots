@@ -9733,6 +9733,79 @@
         "tests/PveOrderedPackGoalsTest.cpp"
       ],
       "behavior": "World140 had a tank farther north and the closest mage 11.95 yards from stationary 125899. Preserve native attack checks. Within the extra two yards require more than 1.5 yards beyond native range at the start, every segment outward and at least two yards gained. Other spawns retain the original limit."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Warder Flash Heal backup selection when a higher-priority healer is unavailable",
+      "paths": [
+        "src/server/game/Spells/Spell.cpp",
+        "src/server/game/Spells/SpellHistory.cpp",
+        "src/server/game/Entities/Unit/Unit.cpp",
+        "src/server/game/Entities/Unit/Unit.h",
+        "src/server/shared/SharedDefines.h",
+        "src/server/shared/DataStores/DBCStructure.h"
+      ],
+      "destinations": [
+        "src/Mgr/Support/GroupSupportAi.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Spell.dbc 48071 fields 205/206/214 are 133/1500/1. Apply SpellHistory::IsReady and HasGlobalCooldown, silence prevention and IsValidAssistTarget before selecting a healer in existing roster order. Keep current threat, role, reservation, in-flight heal and execution authority checks. Test two priests silenced, restoration, stale event and a separately supplied GCD before dispatch. No profile, host or roster changes."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Native UK active regroup spline continuation",
+      "paths": [
+        "src/server/game/Movement/Spline/MoveSpline.h",
+        "src/server/game/Movement/Spline/MoveSplineInit.cpp",
+        "src/server/game/Entities/Creature/Creature.cpp"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveGroundMovement.cpp",
+        "src/Mgr/Pve/PveGroundMovement.h",
+        "src/Mgr/Pve/PveRouteApproach.cpp",
+        "src/Mgr/Pve/PveRouteApproach.h",
+        "src/Mgr/Pve/PveEntranceMuster.cpp",
+        "tests/PveNativeEncounterDatabaseTest.cpp"
+      ],
+      "behavior": "Match an authorized path point by point before launch. The original task, native spline identity, time, speed and on-path check distinguish continued travel from new movement. Keep native attack checks and original full path clearance."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Real dungeon activity and composition report at RDF admission",
+      "paths": [
+        "src/server/game/Maps/Map.h",
+        "src/server/game/Groups/Group.h",
+        "src/server/game/Server/WorldSession.h"
+      ],
+      "destinations": [
+        "tests/PveNativeWorldGameplayTest.cpp",
+        "scripts/native_pve/entry_activity.py",
+        "scripts/native_pve/verify_full_world.py"
+      ],
+      "behavior": "Use the existing module activity samples after worldport and regular ownership records. Call the standard reporter in the controlled test and verify per-instance location, fresh actors, team type and roles in its emitted log."
+    },
+    {
+      "repository": "mortoize/azerothcore-wotlk",
+      "commit": "0f6350f552cd8d99d011cc7df4dc2b5d05556c29",
+      "license": "GPL-2.0-or-later",
+      "kind": "Shared native UK opening measurements for the admission probe",
+      "paths": [
+        "src/server/game/Entities/Creature/Creature.cpp",
+        "src/server/game/Spells/SpellInfo.cpp",
+        "data/sql/base/db_world/creature.sql"
+      ],
+      "destinations": [
+        "src/Mgr/Pve/PveCandidateDiscovery.h",
+        "src/Mgr/Pve/PveRunRuntime.cpp",
+        "tests/PveNativeWorldGameplayTest.cpp"
+      ],
+      "behavior": "Run the same world-thread template and spell observation for random formation and the native test. Record original pair HP and unmitigated damage margin separately from supplied capacity."
     }
   ],
   "external_modules_added": [],

@@ -6,6 +6,7 @@ Source/cache identities and original SQL are checked. No object-tree/data copies
 import argparse
 import csv
 from world_binary import snapshot_binary
+from entry_activity import verify_entry_activity
 import datetime
 import fcntl
 import hashlib
@@ -270,6 +271,7 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
                                                        Path(__file__).with_name('forge_attempts.py'),
                                                        Path(__file__).with_name('route_progress.py'),
                                                        Path(__file__).with_name('combat_packets.py'),
+                                                       Path(__file__).with_name('entry_activity.py'),
                                                        Path(__file__).with_name('actor_databases.py')]},
         bootstrap_receipt=str(args.prepared_receipt), source_manifest=str(source / 'source-manifest.json'),
         native_seed_receipt=str(args.build_receipt), module_commit=subprocess.check_output(['git', '-C', str(MODULE), 'rev-parse', 'HEAD'], text=True).strip(),
@@ -648,6 +650,7 @@ with snapshot_binary(BUILD, args.build_lock, EVIDENCE, seed['binary_sha256']) as
                 assert int(entry['native_five_entry_difficulty']) == int(heroic)
                 assert min(int(entry[key]) for key in ('native_five_entry_dungeon', 'native_five_entry_map',
                            'native_five_entry_candidates', 'native_controller_rdf_original_instance')) > 0
+                report['native_five_entry_activity'] = verify_entry_activity(run, entry)
             if args.mixed_heroic_party:
                 probe, = [{k: v for k, v in test.items() if k.startswith('native_mixed_party_') or k == 'client_connections'}
                           for suite in result['testsuites'] for test in suite['testsuite']

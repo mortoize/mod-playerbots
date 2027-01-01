@@ -143,6 +143,10 @@ std::optional<PveRandomPartyWork> MeasurePveRandomParty(PveRandomDungeonSlot con
                                                         std::span<PveFormationCandidate const> selected,
                                                         Milliseconds now, std::optional<PveRandomUkWork> uk = {});
 
+// World owner only. Include native creature templates and original spell data where available.
+std::optional<PveRandomPartyWork> MeasurePveNativeRandomParty(PveRandomDungeonSlot const& slot,
+                                                              std::span<PveFormationCandidate const> selected);
+
 using PveRandomSlotEvaluator = PveRandomSlotAssessment (*)(PveRandomDungeonSlot const&,
                                                            std::span<PveFormationCandidate const>);
 

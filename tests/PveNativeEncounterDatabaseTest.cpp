@@ -2886,19 +2886,71 @@ protected:
         ASSERT_TRUE(action->isPossible());
         ASSERT_TRUE(HasWarderHealBudget(*spare, *tank, enemy));
         ASSERT_FLOAT_EQ(enemy.GetThreatMgr().GetThreat(first), 0.0f);
-        _warderHealMana = first->GetPower(POWER_MANA);
+        auto const* flash = sSpellMgr->GetSpellInfo(48071);
+        ASSERT_TRUE(flash);
+        ASSERT_EQ(flash->PreventionType, SPELL_PREVENTION_TYPE_SILENCE);
+        ASSERT_FALSE(first->HasUnitFlag(UNIT_FLAG_SILENCED));
+        ASSERT_FALSE(spare->HasUnitFlag(UNIT_FLAG_SILENCED));
+        ASSERT_TRUE(first->GetSpellHistory()->IsReady(flash));
+        ASSERT_TRUE(spare->GetSpellHistory()->IsReady(flash));
+        ASSERT_FALSE(first->GetSpellHistory()->HasGlobalCooldown(flash));
+        ASSERT_FALSE(spare->GetSpellHistory()->HasGlobalCooldown(flash));
+
+        // Only the two supplied priests have a support AI. Check both blocked, then release
+        // the backup. A stale event must not override restored priority or start a second heal.
+        first->SetUnitFlag(UNIT_FLAG_SILENCED);
+        spare->SetUnitFlag(UNIT_FLAG_SILENCED);
+        EXPECT_FALSE(trigger->IsActive());
+        EXPECT_FALSE(alternative->IsActive());
+        spare->RemoveUnitFlag(UNIT_FLAG_SILENCED);
+        ASSERT_FALSE(trigger->IsActive());
+        ASSERT_TRUE(alternative->IsActive());
+        ASSERT_EQ(second->GetTarget(), tank);
+        ASSERT_TRUE(second->isPossible());
+        auto stale = alternative->Check();
+        ASSERT_EQ(stale.GetSource(), "warder tank heal");
+        first->RemoveUnitFlag(UNIT_FLAG_SILENCED);
+        ASSERT_TRUE(trigger->IsActive());
+        ASSERT_FALSE(alternative->IsActive());
+        ASSERT_FALSE(second->Execute(stale));
+        ASSERT_FALSE(spare->GetCurrentSpell(CURRENT_GENERIC_SPELL));
+        RecordProperty("native_warder_heal_silence_handoff", 1);
+
         auto event = trigger->Check();
         ASSERT_EQ(event.GetSource(), "warder tank heal");
-        ASSERT_TRUE(action->Execute(event));
-        auto* cast = first->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+        bool const handoff = std::getenv("PLAYERBOTS_NATIVE_WARDER_HEAL_HANDOFF");
+        if (handoff)
+        {
+            // Supply a native GCD between trigger and execution. Do not clear it or alter a spell result.
+            ASSERT_GT(flash->StartRecoveryTime, 0u);
+            ASSERT_TRUE(HasWarderHealBudget(*first, *tank, enemy));
+            first->GetSpellHistory()->AddGlobalCooldown(flash, flash->StartRecoveryTime);
+            ASSERT_TRUE(first->GetSpellHistory()->HasGlobalCooldown(flash));
+            ASSERT_FALSE(HasWarderHealBudget(*first, *tank, enemy));
+            ASSERT_FALSE(action->Execute(event));
+            ASSERT_FALSE(first->GetCurrentSpell(CURRENT_GENERIC_SPELL));
+            ASSERT_TRUE(alternative->IsActive());
+            ASSERT_EQ(second->GetTarget(), tank);
+            ASSERT_TRUE(second->isPossible());
+            event = alternative->Check();
+            ASSERT_EQ(event.GetSource(), "warder tank heal");
+        }
+        auto* healer = handoff ? spare : first;
+        auto* waiting = handoff ? first : spare;
+        _warderHealMana = healer->GetPower(POWER_MANA);
+        ASSERT_TRUE((handoff ? second : action)->Execute(event));
+        auto* cast = healer->GetCurrentSpell(CURRENT_GENERIC_SPELL);
         ASSERT_TRUE(cast && !cast->IsTriggered());
         ASSERT_EQ(cast->GetSpellInfo()->Id, 48071u);
         ASSERT_EQ(cast->m_targets.GetUnitTargetGUID(), tank->GetGUID());
-        _warderHealingPriest = first;
+        _warderHealingPriest = healer;
+        EXPECT_FALSE(trigger->IsActive());
         EXPECT_FALSE(alternative->IsActive());
+        EXPECT_FALSE(action->isPossible());
         EXPECT_FALSE(second->isPossible());
-        EXPECT_FALSE(spare->GetCurrentSpell(CURRENT_GENERIC_SPELL));
-        RecordProperty("native_warder_heal_actor", std::to_string(first->GetGUID().GetRawValue()));
+        EXPECT_FALSE(waiting->GetCurrentSpell(CURRENT_GENERIC_SPELL));
+        RecordProperty("native_warder_heal_gcd_handoff", handoff ? 1 : 0);
+        RecordProperty("native_warder_heal_actor", std::to_string(healer->GetGUID().GetRawValue()));
     }
 
     void CheckWarderHealResult(Creature& enemy)
@@ -5779,6 +5831,7 @@ protected:
             _player->GetMotionMaster()->MovePoint(77, start[0], start[1], start[2], FORCED_MOVEMENT_NONE, 0.0f, 0.0f,
                                                   true, false);
             auto foreignSpline = _player->movespline->GetId();
+            EXPECT_FALSE(FollowsPveRegroupPath(*_player, *task, *reverse));
             EXPECT_NE(foreignSpline, ownedSpline);
             EXPECT_EQ(task->Status, PveGroundMovementStatus::Moving);  // Await the native observer callback.
             EXPECT_FALSE(_player->movespline->Finalized());
@@ -5825,6 +5878,54 @@ protected:
             EXPECT_NE(PveGroundMovementMapIncarnation(*_map), oldMapIncarnation);
             task->Status = PveGroundMovementStatus::Pending;
             EXPECT_FALSE(StartPveGroundMovement(*ai, start, task));
+
+            // World140's closest mage starts 11.95 yd from 125899. Supply only the fixture
+            // start; all subsequent positions must come from the owned native movement.
+            std::array pocket{265.114f, -62.1349f, 24.6786f};
+            std::array lead{263.484f, -49.748f, 24.6786f};
+            std::array hidden{268.927f, -73.4635f, 24.7641f};
+            _player->Relocate(pocket[0], pocket[1], pocket[2], 0);
+            task = issue();
+            auto leg = ObservePveLivingRouteStep(*_player, lead);
+            auto usable = [&]
+            {
+                return leg && leg->Length > 1 && leg->Length <= 6 &&
+                       PveForgeOutwardRegroup(hidden, 10, pocket, leg->Points, 125899);
+            };
+            for (unsigned side = 0; !usable() && side < PveForgeOffsets.size(); ++side)
+                if (auto q = PveForgeSideStep(pocket, lead, side))
+                {
+                    (*q)[2] = _map->GetHeight(_player->GetPhaseMask(), (*q)[0], (*q)[1], pocket[2] + 2, true, 4);
+                    if (std::abs((*q)[2] - pocket[2]) <= 0.75f)
+                        leg = ObservePveLivingRouteStep(*_player, *q);
+                }
+            ASSERT_TRUE(usable());
+            auto different = *leg;
+            different.Points.front()[0] += 0.25f;
+            EXPECT_FALSE(StartPveGroundMovement(*ai, leg->Destination, task, &different));
+            ASSERT_TRUE(StartPveGroundMovement(*ai, leg->Destination, task, &*leg));
+            auto copy = *task;
+            EXPECT_FALSE(FollowsPveRegroupPath(*_player, copy, *leg));
+            EXPECT_FALSE(FollowsPveRegroupPath(*_player, *task, different));
+            unsigned movingChecks = 0;
+            for (unsigned tick = 0; tick < 200 && task->Status == PveGroundMovementStatus::Moving; ++tick)
+            {
+                _player->Unit::Update(25);
+                if (task->Status == PveGroundMovementStatus::Moving && !_player->movespline->Finalized() &&
+                    _player->GetExactDist(pocket[0], pocket[1], pocket[2]) > 0.01f)
+                {
+                    ASSERT_FALSE(_player->IsStopped());
+                    ASSERT_TRUE(FollowsPveRegroupPath(*_player, *task, *leg));
+                    PrunePveGroundMovements(*_map);
+                    ASSERT_EQ(task->Status, PveGroundMovementStatus::Moving);
+                    ++movingChecks;
+                }
+            }
+            EXPECT_GT(movingChecks, 0u);
+            RecordProperty("native_uk_world140_moving_checks", movingChecks);
+            EXPECT_EQ(task->Status, PveGroundMovementStatus::Arrived);
+            EXPECT_FALSE(FollowsPveRegroupPath(*_player, *task, *leg));
+            EXPECT_GT(_player->GetExactDist(hidden[0], hidden[1], hidden[2]), 13.5f);
         }
         ClearEncounter();
     }

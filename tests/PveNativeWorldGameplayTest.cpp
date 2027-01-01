@@ -30,6 +30,8 @@
 #include "AiFactory.h"
 #include "AiObjectContext.h"
 #include "BattlegroundMgr.h"
+#include "BotActivityLocation.h"
+#include "BotActivityRuntime.h"
 #include "CharacterCache.h"
 #include "CharacterChangeMgr.h"
 #include "CombatManager.h"
@@ -1136,9 +1138,23 @@ protected:
         // probe. Preserve every negative measurement and every failed native check.
         auto fixture = [](PveRandomDungeonSlot const& slot, std::span<PveFormationCandidate const> selected)
         {
-            auto work = MeasurePveRandomParty(slot, selected, MonotonicNow());
+            auto work = MeasurePveNativeRandomParty(slot, selected);
             if (!work)
                 return PveRandomSlotAssessment{};
+            if (slot.MapId == 574)
+            {
+                EXPECT_TRUE(work->UkOpening);
+                EXPECT_GT(work->PackMinimumHealth, 0u);
+                EXPECT_GE(work->PackMaximumHealth, work->PackMinimumHealth);
+                RecordProperty("native_five_entry_uk_min_hp", std::to_string(work->PackMinimumHealth));
+                RecordProperty("native_five_entry_uk_max_hp", std::to_string(work->PackMaximumHealth));
+                RecordProperty("native_five_entry_uk_slap_margin", std::to_string(work->RawSlapMargin));
+                if (auto window = work->UkManaWindow; window && window->FirstCycle)
+                {
+                    RecordProperty("native_five_entry_uk_first_ms", int(window->FirstCycle->CompletionMs));
+                    RecordProperty("native_five_entry_uk_funded", int(window->FirstCycle->Funded()));
+                }
+            }
             auto assessment = work->Assessment;
             for (auto& state : assessment.Capacity)
                 if (state == Readiness::Unknown)
@@ -1155,6 +1171,93 @@ protected:
         RecordProperty("native_five_entry_selected", int(candidates.size()));
         RecordProperty("native_five_entry_unassessed_blocked", 1);
         RecordProperty("native_five_entry_supplied_profile_capacity", 1);
+    }
+
+    void CheckNativeEntryActivity(PlayerbotPve::PveRunRecord const& run, std::function<bool()> const& updateOwner)
+    {
+        using namespace PlayerbotPve;
+        auto const started = MonotonicNow();
+        ASSERT_EQ(run.GroupGuid, _group.GetRawValue());
+        ASSERT_EQ(_characters.size(), 5u);
+        std::vector<BotActivityEntry> samples;
+        bool current = true;
+        // PlayerbotAI::UpdateAI and the world hook sample independently every two
+        // seconds. Require both samples after arrival, while the actual owner is live.
+        ASSERT_TRUE(WaitUntil(
+            [&]
+            {
+                if (!(current = updateOwner()))
+                    return true;
+                samples = BotActivityStore::Instance().Snapshot();
+                if (samples.size() != _characters.size())
+                    return false;
+                for (auto const& entry : samples)
+                    if (!entry.Local || !entry.World || entry.Local->SampledAt <= started ||
+                        entry.World->SampledAt <= started)
+                        return false;
+                return true;
+            },
+            std::chrono::seconds(6))) << DescribeNativeParty();
+        ASSERT_TRUE(current) << DescribeNativeParty();
+        auto const now = MonotonicNow();
+        for (auto guid : _characters)
+        {
+            auto* p = ObjectAccessor::FindConnectedPlayer(guid);
+            ASSERT_TRUE(p && p->IsInWorld() && !p->IsBeingTeleported() && p->GetGroup());
+            ASSERT_EQ(p->GetGroup()->GetGUID(), _group);
+            auto const identity = CaptureIdentity(p, sPlayerbotsMgr.GetLifecycleAI(p));
+            ASSERT_TRUE(identity.IsValid());
+            auto sample = std::find_if(samples.begin(), samples.end(),
+                                       [&](auto const& entry) { return entry.Identity == identity; });
+            ASSERT_NE(sample, samples.end());
+            auto const& local = *sample->Local;
+            auto const& world = *sample->World;
+            ASSERT_TRUE(local.Identity == identity && world.Identity == identity);
+            ASSERT_TRUE(IsFresh(local.SampledAt, now, ActivityMaximumAge));
+            ASSERT_TRUE(IsFresh(world.SampledAt, now, ActivityMaximumAge));
+            ASSERT_GT(local.Sequence, 0u);
+            ASSERT_EQ(local.Location.Kind, Place::Dungeon);
+            ASSERT_EQ(local.Location.MapId, run.Map);
+            ASSERT_EQ(local.Location.InstanceId, run.Instance);
+            ASSERT_EQ(local.Location.Difficulty, run.Difficulty);
+            ASSERT_EQ(local.Location.MapId, p->GetMapId());
+            ASSERT_EQ(local.Location.InstanceId, p->GetInstanceId());
+            ASSERT_EQ(local.Location.Difficulty, p->GetMap()->GetDifficulty());
+            ASSERT_EQ(world.Kind, BotKind::Random);
+            ASSERT_EQ(world.GroupGuid, run.GroupGuid);
+            ASSERT_EQ(world.GroupBots, 5u);
+            ASSERT_FALSE(world.GroupHumans || world.GroupUnknown || world.Queued || world.RaidGroup);
+        }
+        auto const summary = SummarizeActivity(samples, now);
+        ASSERT_EQ(summary.Fresh, 5u);
+        ASSERT_EQ(summary.Dungeon, 5u);
+        ASSERT_EQ(summary.DungeonGroups, 1u);
+        ASSERT_EQ(summary.BotOnlyGroups, 1u);
+        ASSERT_FALSE(summary.MixedGroups || summary.UnknownGroups || summary.RosterUnknown);
+        ASSERT_EQ(summary.Locations.size(), 1u);
+        auto const& location = summary.Locations.begin()->first;
+        auto const details = DescribeBotLocations(samples, now);
+        auto const assignments =
+            DescribeActivityAssignments(samples, now, [](auto group, auto const& actor, auto at)
+                                        { return PveRunOwnershipStore::Instance().Read(group, actor, at); });
+        ASSERT_TRUE(details.contains(location) && assignments.contains(location));
+        auto const& detail = details.at(location);
+        auto const& roles = assignments.at(location);
+        ASSERT_EQ(detail.BotOnly, 5u);
+        ASSERT_FALSE(detail.Mixed || detail.Unclassified);
+        ASSERT_EQ(roles.Tanks, 1u);
+        ASSERT_EQ(roles.Healers, 1u);
+        ASSERT_EQ(roles.Damage, 3u);
+        ASSERT_FALSE(roles.Other || roles.Unknown);
+        RecordProperty("native_five_entry_activity_group", std::to_string(run.GroupGuid));
+        RecordProperty("native_five_entry_activity_wait_ms", std::to_string(now - started));
+        RecordProperty("native_five_entry_activity_zone", std::to_string(location.ZoneId));
+        RecordProperty("native_five_entry_activity_area", std::to_string(location.AreaId));
+        // Invoke the same reporter used by RandomPlayerbotMgr::PrintStats. Neither
+        // timer firing nor the caller's unrelated RPG counter resets are under test.
+        LOG_INFO("playerbots", "Native RDF activity begin group={}", run.GroupGuid);
+        PrintActivityStats();
+        LOG_INFO("playerbots", "Native RDF activity end group={}", run.GroupGuid);
     }
 
     void CheckNativeControllerGroup()
@@ -1674,6 +1777,8 @@ protected:
                 auto current = controller.Inspect(run);
                 return current && current->Phase == PveAdmissionPhase::RdfStaged;
             };
+            if (entryMode)
+                ASSERT_NO_FATAL_FAILURE(CheckNativeEntryActivity(progress->Run, updateOwner));
             if (ownedOpening)
             {
                 ASSERT_NO_FATAL_FAILURE(CheckNativeOwnedOpening(updateOwner));

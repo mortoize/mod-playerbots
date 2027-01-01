@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "at": "2027-01-01T11:18:31.140747+00:00",
+  "at": "2027-01-01T11:38:18.864043+00:00",
   "status": "in_progress",
   "branch": "feature/playerbots-cooperative-pve",
   "own_repository": "mortoize/mod-playerbots",
@@ -6394,7 +6394,7 @@
       "Whole feature incomplete;25 profiles Declared/autonomy off."
     ]
   },
-  "latest_verified_checkpoint": "uk_raid_and_externals_log144",
+  "latest_verified_checkpoint": "uk_raid_and_externals_log146",
   "native_automatic_corpse_return": {
     "status": "verified_checkpoint_whole_feature_incomplete",
     "changes": [
@@ -69036,6 +69036,506 @@
     ],
     "limits": [
       "First Warder zero damage cause unresolved. Observe impact packets and real-time flight in new runs. Movement fixture uses two characters, supplied victim and explicit action dispatch. No timer or live player. UK paths tested separately from live continuation."
+    ],
+    "full_feature_complete": false
+  },
+  "uk_raid_and_externals_log146": {
+    "at": "2027-01-01T11:38:18.864043+00:00",
+    "proofs": [
+      {
+        "kind": "foundation",
+        "receipt": "source-engine-foundation-20270101T112631183759/validation/receipt.json",
+        "receipt_sha256": "13a3716a606283daab8a21cf6777fbbdc85e021e3bbe0a0d8eb57660c8bc2818",
+        "tests": {
+          "tests": 1617,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "31.054s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "hero99",
+        "receipt": "source-native-encounter-debug-20270101T113626898712/validation/receipt.json",
+        "receipt_sha256": "0e13828a4d68581ec3ab3e0183a4052610699a6ed358b226323b59ba8d64348e",
+        "tests": {
+          "tests": 14,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.201s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "hor_next",
+        "receipt": "source-native-encounter-debug-20270101T113304232540/validation/receipt.json",
+        "receipt_sha256": "dbcb715046ae955db74c9aa67f0d5ca054dfb50cd9d1f9be1804981256a99018",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.372s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "ldw135",
+        "receipt": "source-native-encounter-debug-20270101T113036002577/validation/receipt.json",
+        "receipt_sha256": "975c0e6cc88da5854f7c44adabdc5dddafd461f0595cfa601a564de81017e09e",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.418s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "lfg18",
+        "receipt": "source-native-encounter-debug-20270101T113005107365/validation/receipt.json",
+        "receipt_sha256": "e94d741ed0435b5c66e562f66d4a663d121e64cdc21a9d499802ae66bc9ba016",
+        "tests": {
+          "tests": 20,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "10.373s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "mimiron_loot_next",
+        "receipt": "source-native-encounter-debug-20270101T113522386358/validation/receipt.json",
+        "receipt_sha256": "33fe6aab81716078a452c3fae803e914de27a38cfdc13c03434d2cf09631a7ef",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.153s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "mimiron_next",
+        "receipt": "source-native-encounter-debug-20270101T113523188223/validation/receipt.json",
+        "receipt_sha256": "d325f049a86cfea3dc62227bedab6e646c584906299b2304e45d0935ca39556a",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.476s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "nexus_cold_next",
+        "receipt": "source-native-encounter-debug-20270101T113555758863/validation/receipt.json",
+        "receipt_sha256": "101368fc8adb03b454210730ca7428514433dfdcbf8fa4e95d30db94230e1382",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.466s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "nexus_ghost110",
+        "receipt": "source-native-encounter-debug-20270101T113112512846/validation/receipt.json",
+        "receipt_sha256": "0b4a85f9d93686d049735637292dc88128e84ebf116386bc6786cd38cbfce9ec",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.739s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "nexus_next",
+        "receipt": "source-native-encounter-debug-20270101T113628112074/validation/receipt.json",
+        "receipt_sha256": "982a023de8a2f304ed5517a74eafc146909c1d851db2d3f93162f4190738f121",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.389s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "nexus_route_next",
+        "receipt": "source-native-encounter-debug-20270101T113555732342/validation/receipt.json",
+        "receipt_sha256": "73e686748737fe1f8f50cd5ca25340732003d5c5b61cf62f7b63d74e9480b9f0",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.418s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "ony141",
+        "receipt": "source-native-encounter-debug-20270101T113006236026/validation/receipt.json",
+        "receipt_sha256": "34ff83f7d917fc0a7b5f9b734f123a0e0a6bcbb4505e3f46016bd55c7116f06c",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.481s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "onyxia25",
+        "receipt": "source-native-encounter-debug-20270101T113239647794/validation/receipt.json",
+        "receipt_sha256": "b59652a521432bda15ba5a2e18a957f807776615ab76375a33bc4f4948334735",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.48s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "onyxia_independent",
+        "receipt": "source-native-encounter-debug-20270101T113139436574/validation/receipt.json",
+        "receipt_sha256": "6dd8e613980c3242975b6826a6905ce253b8618ae5d2d1320a63926190a3ef54",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.262s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "onyxia_raid_armored",
+        "receipt": "source-native-encounter-debug-20270101T113451169865/validation/receipt.json",
+        "receipt_sha256": "eeec0196bf4d6b95453c84dcabe5324b1620092762ca46e3c0382263f4934dd3",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "3.353s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "onyxia_raid_budgeted",
+        "receipt": "source-native-encounter-debug-20270101T113405734934/validation/receipt.json",
+        "receipt_sha256": "c1df8e1a8af9c3e479701710179fc81454ae398d339f4d50469a68de35a2411e",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "8.504s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "onyxia_raid_healing",
+        "receipt": "source-native-encounter-debug-20270101T113404186574/validation/receipt.json",
+        "receipt_sha256": "5d632cd56e1c4847fc74f9643d3bf7196a820dffa9434a35de2f4ffd188b1f78",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "15.071s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "onyxia_raid_rotation",
+        "receipt": "source-native-encounter-debug-20270101T113446728431/validation/receipt.json",
+        "receipt_sha256": "e8e1b1a9f1a15b1c177fd4d760f25dbafbf7a7f972550e04d1a13127a9246571",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "8.682s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "onyxia_throw",
+        "receipt": "source-native-encounter-debug-20270101T113333713855/validation/receipt.json",
+        "receipt_sha256": "7673b0d5b97d8dd63212d044e1d0a967fc88bf46f6b6c415d2cf7e0b67e3fc3c",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "2.247s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "repo_raid73",
+        "receipt": "source-pve-repository-raid-20270101T113157004605/validation/receipt.json",
+        "receipt_sha256": "57f7a93b589203b63a586e7df45023d446c6505848fca9e99d4a2af409e99f12",
+        "tests": {
+          "tests": 100,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "6.366s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "tocr_next",
+        "receipt": "source-native-encounter-debug-20270101T113333162292/validation/receipt.json",
+        "receipt_sha256": "83f481223fee4d43712fa0f7e86d67326d2e1d5ef77e31c20016017131eb9a23",
+        "tests": {
+          "tests": 4,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.447s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "uk94",
+        "receipt": "source-native-encounter-debug-20270101T113049780826/validation/receipt.json",
+        "receipt_sha256": "e7515df2ffbbb3b92a60d409135df773e371fbe8ff5243180edc4e0d7a90f5ea",
+        "tests": {
+          "tests": 104,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "132.261s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "uk98_quick",
+        "receipt": "source-native-encounter-debug-20270101T113658979998/validation/receipt.json",
+        "receipt_sha256": "4f5491f1dc963ef7e3b4d27a7098ec371658458aba7916045f18e0944431bc7e",
+        "tests": {
+          "tests": 17,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "1.912s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "warder145",
+        "receipt": "source-native-encounter-debug-20270101T112924663422/validation/receipt.json",
+        "receipt_sha256": "9ff1ae8888f1385af7748903ec3b91fe0582aa74a6620895a02a0b54531ae59d",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "15.309s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "warder_handoff_repeat",
+        "receipt": "source-native-encounter-debug-20270101T113021234826/validation/receipt.json",
+        "receipt_sha256": "b5e750e8461c0222a6f6a2b4100d029a494c65b50315f20f65b5dff06b3113f7",
+        "tests": {
+          "tests": 2,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "15.186s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      },
+      {
+        "kind": "uk_moving",
+        "receipt": "source-native-encounter-debug-20270101T113756722110/validation/receipt.json",
+        "receipt_sha256": "501edcdb7c44427ff7b33137d5b5a00eadd1e5cd7586e2c51cf152ace7658476",
+        "tests": {
+          "tests": 1,
+          "failures": 0,
+          "disabled": 0,
+          "errors": 0,
+          "time": "0.428s"
+        },
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2"
+      }
+    ],
+    "source_files": 2014,
+    "distinct_cpp_tests": 1888,
+    "python_tests": 53,
+    "scope": "Warder healer fallback, moving regroup continuation, native UK admission inputs and module activity reporter.",
+    "world_runs": [
+      {
+        "receipt": "native-full-world-integration-20270101T112228744753/receipt.json",
+        "receipt_sha256": "0f639db8ab9e2194994921dbbed0ab58d7119611bf0e3a1478cafca5d23a6565",
+        "binary_sha256": "09137743185032854e5e85eaa6eda4e50d4b458a3347e013952acbc556003c04",
+        "status": "passed",
+        "exit_code": 0,
+        "inputs": "Level 80 equipped pool and requested difficulty. Native selection with explicit content/capacity inputs for missing profiles or assessments. No destination override or production activation.",
+        "observed": {
+          "native_five_entry_uk_min_hp": "71856",
+          "native_five_entry_uk_max_hp": "71856",
+          "native_five_entry_uk_slap_margin": "21651",
+          "native_five_entry_uk_first_ms": "5060",
+          "native_five_entry_uk_funded": "1",
+          "native_five_entry_discovered": "5",
+          "native_five_entry_selected": "5",
+          "native_five_entry_unassessed_blocked": "1",
+          "native_five_entry_supplied_profile_capacity": "1",
+          "native_five_entry_category": "261",
+          "native_five_entry_candidates": "14",
+          "native_five_entry_dungeon": "204",
+          "native_five_entry_map": "601",
+          "native_five_entry_difficulty": "0",
+          "native_five_entry_bots": "5",
+          "native_five_entry_activity_group": "2256303413312618497",
+          "native_five_entry_activity_wait_ms": "1297",
+          "native_five_entry_activity_zone": "4277",
+          "native_five_entry_activity_area": "4405",
+          "native_controller_rdf_original_instance": "1"
+        },
+        "activity": {
+          "sha256": "0e2361e5abce41ab02e2deca6f5069371a8ccccd355324ed36b9aa65f57d688a",
+          "first_line": 8753,
+          "last_line": 8759,
+          "totals": "PvE activity: tracked=5 fresh=5 stale=0 unknown=0; world=0 dungeon=5 raid=0 other=0",
+          "groups": "PvE groups: dungeon=1 raid=0 botOnly=1 mixed=0 unknown=0 rosterUnknown=0; queued=0 recovery=0 combat=0 paused=0",
+          "place": "PvE place: map=601 instance=1 difficulty=0 zone=4277 area=4405 kind=2 bots=5 mapName='Azjol-Nerub' areaName='Passage of Lost Fiends' mode=normal maxPlayers=5 combat=0 recovery=0 inMixed=0 inBotOnly=5 unclassified=0 assignedTanks=1 assignedHealers=1 assignedDamage=3 assignedOther=0 assignmentUnknown=0",
+          "triggered_by_test": true
+        }
+      },
+      {
+        "receipt": "native-full-world-integration-20270101T112906854776/receipt.json",
+        "receipt_sha256": "f910529f6efc84ad6f27d47ab1ef66002e37d8256b1a9582e914b97302341ed8",
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2",
+        "status": "passed",
+        "exit_code": 0,
+        "inputs": "Level 80 equipped pool and requested difficulty. Native selection with explicit content/capacity inputs for missing profiles or assessments. No destination override or production activation.",
+        "observed": {
+          "native_five_entry_uk_min_hp": "126000",
+          "native_five_entry_uk_max_hp": "130330",
+          "native_five_entry_uk_slap_margin": "13251",
+          "native_five_entry_uk_first_ms": "5060",
+          "native_five_entry_uk_funded": "1",
+          "native_five_entry_discovered": "5",
+          "native_five_entry_selected": "5",
+          "native_five_entry_unassessed_blocked": "1",
+          "native_five_entry_supplied_profile_capacity": "1",
+          "native_five_entry_category": "262",
+          "native_five_entry_candidates": "12",
+          "native_five_entry_dungeon": "242",
+          "native_five_entry_map": "574",
+          "native_five_entry_difficulty": "1",
+          "native_five_entry_bots": "5",
+          "native_five_entry_activity_group": "2256303413312618497",
+          "native_five_entry_activity_wait_ms": "1792",
+          "native_five_entry_activity_zone": "206",
+          "native_five_entry_activity_area": "206",
+          "native_controller_rdf_original_instance": "1"
+        },
+        "activity": {
+          "sha256": "8014eee7fc672d84cf10fd40c2637aeffdc290799fd6630ba6cc350c09c220b2",
+          "first_line": 8752,
+          "last_line": 8758,
+          "totals": "PvE activity: tracked=5 fresh=5 stale=0 unknown=0; world=0 dungeon=5 raid=0 other=0",
+          "groups": "PvE groups: dungeon=1 raid=0 botOnly=1 mixed=0 unknown=0 rosterUnknown=0; queued=0 recovery=0 combat=0 paused=0",
+          "place": "PvE place: map=574 instance=1 difficulty=1 zone=206 area=206 kind=2 bots=5 mapName='Utgarde Keep' areaName='Utgarde Keep' mode=heroic maxPlayers=5 combat=0 recovery=0 inMixed=0 inBotOnly=5 unclassified=0 assignedTanks=1 assignedHealers=1 assignedDamage=3 assignedOther=0 assignmentUnknown=0",
+          "triggered_by_test": true
+        }
+      },
+      {
+        "receipt": "native-full-world-integration-20270101T113215337699/receipt.json",
+        "receipt_sha256": "4dae98216f1979a8862ca30135b623dc35677ceec293155d272be0214ffb8aef",
+        "binary_sha256": "e328753298f6bae70a82dcc722bc8bba8cf9cd6520bc474008a29e07e68551e2",
+        "status": "passed",
+        "exit_code": 0,
+        "inputs": "Level 80 equipped pool and requested difficulty. Native selection with explicit content/capacity inputs for missing profiles or assessments. No destination override or production activation.",
+        "observed": {
+          "native_five_entry_uk_min_hp": "71856",
+          "native_five_entry_uk_max_hp": "71856",
+          "native_five_entry_uk_slap_margin": "21651",
+          "native_five_entry_uk_first_ms": "5060",
+          "native_five_entry_uk_funded": "1",
+          "native_five_entry_discovered": "5",
+          "native_five_entry_selected": "5",
+          "native_five_entry_unassessed_blocked": "1",
+          "native_five_entry_supplied_profile_capacity": "1",
+          "native_five_entry_category": "261",
+          "native_five_entry_candidates": "14",
+          "native_five_entry_dungeon": "209",
+          "native_five_entry_map": "595",
+          "native_five_entry_difficulty": "0",
+          "native_five_entry_bots": "5",
+          "native_five_entry_activity_group": "2256303413312618497",
+          "native_five_entry_activity_wait_ms": "1980",
+          "native_five_entry_activity_zone": "4100",
+          "native_five_entry_activity_area": "4100",
+          "native_controller_rdf_original_instance": "1"
+        },
+        "activity": {
+          "sha256": "9188d59261491d4de986ba96229c58be1d67483cf8773eb2bc869ab71eb839c1",
+          "first_line": 8752,
+          "last_line": 8758,
+          "totals": "PvE activity: tracked=5 fresh=5 stale=0 unknown=0; world=0 dungeon=5 raid=0 other=0",
+          "groups": "PvE groups: dungeon=1 raid=0 botOnly=1 mixed=0 unknown=0 rosterUnknown=0; queued=0 recovery=0 combat=0 paused=0",
+          "place": "PvE place: map=595 instance=1 difficulty=0 zone=4100 area=4100 kind=2 bots=5 mapName='The Culling of Stratholme' areaName='The Culling of Stratholme' mode=normal maxPlayers=5 combat=0 recovery=0 inMixed=0 inBotOnly=5 unclassified=0 assignedTanks=1 assignedHealers=1 assignedDamage=3 assignedOther=0 assignmentUnknown=0",
+          "triggered_by_test": true
+        }
+      }
+    ],
+    "warder": [
+      {
+        "native_warder_heal_eligible": "1",
+        "native_warder_heal_silence_handoff": "1",
+        "native_warder_heal_gcd_handoff": "1",
+        "native_warder_heal_actor": "974604",
+        "native_warder_heal_count": "1",
+        "native_warder_heal_gain": "1905",
+        "native_warder_heal_ms": "1500",
+        "native_warder_heal_mana": "695",
+        "native_warder_heal_threat": "1031.500000"
+      },
+      {
+        "native_warder_heal_eligible": "1",
+        "native_warder_heal_silence_handoff": "1",
+        "native_warder_heal_gcd_handoff": "1",
+        "native_warder_heal_actor": "974704",
+        "native_warder_heal_count": "1",
+        "native_warder_heal_gain": "2174",
+        "native_warder_heal_ms": "1500",
+        "native_warder_heal_mana": "695",
+        "native_warder_heal_threat": "1166.000000"
+      }
+    ],
+    "uk_regroup": [
+      {
+        "native_uk_world140_moving_checks": "30"
+      }
+    ],
+    "limits": [
+      "Normal Azjol-Nerub ran on the preceding build. Controlled five-actor pool and mode, supplied content admission and capacity, no clear. Reporter called directly after regular map and world samples.",
+      "The first ten-player handoff trial had no heal demand. Repeat positive in both sizes. Supplied silence and native GCD in fixture. No autonomous raid kill."
     ],
     "full_feature_complete": false
   }

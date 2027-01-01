@@ -63,8 +63,14 @@ bool AvailableWarderHealer(PlayerbotAI& ai, Player& tank, Creature& warder)
     for (auto const& task : state.Reservations()->Snapshot(priest.GetGUID().GetRawValue()))
         if (!IsTerminal(task.State))
             return false;
+    // HasWarderHealBudget already requires native spell and global cooldown readiness.
+    // Reject silenced casters and invalid assists before GUID order can suppress a backup.
     auto const* info = sSpellMgr->GetSpellInfo(WarderFlashHeal);
-    auto budget = info ? ForecastSupportPower(priest, *info) : std::nullopt;
+    if (!info ||
+        (info->PreventionType == SPELL_PREVENTION_TYPE_SILENCE && priest.HasUnitFlag(UNIT_FLAG_SILENCED)) ||
+        !priest.IsValidAssistTarget(&tank))
+        return false;
+    auto budget = ForecastSupportPower(priest, *info);
     return budget && budget->IsAffordable() && HasWarderHealBudget(priest, tank, warder);
 }
 

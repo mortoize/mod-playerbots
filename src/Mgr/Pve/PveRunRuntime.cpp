@@ -257,11 +257,10 @@ std::optional<PveRandomUkWork> CaptureRandomUkWork(std::uint8_t mode)
 PveRandomSlotAssessment AssessNativeRandomSlot(PveRandomDungeonSlot const& slot,
                                                std::span<PveFormationCandidate const> selected)
 {
-    auto uk = slot.MapId == 574 && slot.ProfileVersion == 1 ? CaptureRandomUkWork(slot.Difficulty) : std::nullopt;
-    auto report = MeasurePveRandomParty(slot, selected, MonotonicNow(), uk);
+    auto report = MeasurePveNativeRandomParty(slot, selected);
     if (!report)
         return {};
-    if (uk)
+    if (report->PackMinimumHealth)
         LOG_DEBUG("playerbots",
                   "RDF UK mode={} guards-template-hp={}-{} raw-double-slap-margin={} tank-taunt={} "
                   "tank-reset-ms={} direct-heal-rank={} heal-base={} heal-cost={} solo-base={} until-ms=4499",
@@ -741,6 +740,13 @@ void DiscoverCandidates(Milliseconds now)
     }
 }
 }  // namespace
+
+std::optional<PveRandomPartyWork> MeasurePveNativeRandomParty(PveRandomDungeonSlot const& slot,
+                                                              std::span<PveFormationCandidate const> selected)
+{
+    auto uk = slot.MapId == 574 && slot.ProfileVersion == 1 ? CaptureRandomUkWork(slot.Difficulty) : std::nullopt;
+    return MeasurePveRandomParty(slot, selected, MonotonicNow(), uk);
+}
 
 PveId GeneratePveId()
 {
